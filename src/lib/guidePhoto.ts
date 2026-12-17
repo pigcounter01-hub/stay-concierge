@@ -1,3 +1,4 @@
+import type { Locale } from './i18n'
 import { reencodeImage } from './image'
 
 /**
@@ -46,20 +47,50 @@ export function guidePhotoMimeType(file: Pick<File, 'name' | 'type'>): GuidePhot
   return null
 }
 
+const PHOTO_MESSAGES: Record<
+  Locale,
+  { type: string; empty: string; originalTooLarge: string; uploadTooLarge: string }
+> = {
+  ko: {
+    type: '사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.',
+    empty: '빈 파일은 올릴 수 없어요.',
+    originalTooLarge: '원본 사진은 15MB 이하만 선택할 수 있어요.',
+    uploadTooLarge: '압축한 사진이 5MB를 넘어 업로드할 수 없어요. 더 작은 사진을 선택해 주세요.',
+  },
+  en: {
+    type: 'Only JPEG, PNG, or WebP photo files can be uploaded.',
+    empty: 'Empty files cannot be uploaded.',
+    originalTooLarge: 'Original photos must be 15MB or smaller.',
+    uploadTooLarge: 'The compressed photo exceeds 5MB and cannot be uploaded. Choose a smaller photo.',
+  },
+  ja: {
+    type: '写真はJPEG、PNG、WebPファイルのみアップロードできます。',
+    empty: '空のファイルはアップロードできません。',
+    originalTooLarge: '元の写真は15MB以下のみ選択できます。',
+    uploadTooLarge: '圧縮した写真が5MBを超えるためアップロードできません。より小さい写真を選んでください。',
+  },
+  zh: {
+    type: '照片只能上传 JPEG、PNG、WebP 文件。',
+    empty: '无法上传空文件。',
+    originalTooLarge: '原图只能选择 15MB 以下的照片。',
+    uploadTooLarge: '压缩后的照片超过 5MB，无法上传。请选择较小的照片。',
+  },
+}
+
 export function validateGuidePhotoFile(
   file: Pick<File, 'name' | 'type' | 'size'>,
   stage: 'original' | 'upload' = 'original',
+  locale: Locale = 'ko',
 ): string | null {
+  const m = PHOTO_MESSAGES[locale]
   if (!guidePhotoMimeType(file)) {
-    return '사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.'
+    return m.type
   }
-  if (file.size <= 0) return '빈 파일은 올릴 수 없어요.'
+  if (file.size <= 0) return m.empty
   const limit =
     stage === 'original' ? GUIDE_PHOTO_MAX_ORIGINAL_BYTES : GUIDE_PHOTO_MAX_UPLOAD_BYTES
   if (file.size > limit) {
-    return stage === 'original'
-      ? '원본 사진은 15MB 이하만 선택할 수 있어요.'
-      : '압축한 사진이 5MB를 넘어 업로드할 수 없어요. 더 작은 사진을 선택해 주세요.'
+    return stage === 'original' ? m.originalTooLarge : m.uploadTooLarge
   }
   return null
 }
