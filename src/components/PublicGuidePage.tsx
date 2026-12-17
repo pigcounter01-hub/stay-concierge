@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { fetchPublicGuide, type PublicGuide } from '../lib/api'
+import { fetchPublicGuide, recordSelfHelp, type PublicGuide } from '../lib/api'
+import { requestFormUrl, requestTypeForCategory } from '../lib/requests'
 import type { ContentItem, Property } from '../lib/properties'
 import { filterPublicContents, guideContentUrl, guideUrl, priorityContents } from '../lib/publicGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -42,6 +43,7 @@ export default function PublicGuidePage({
   const [guide, setGuide] = useState<PublicGuide | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selfHelp, setSelfHelp] = useState<'resolved' | 'unresolved' | ''>('')
 
   useEffect(() => {
     let cancelled = false
@@ -137,6 +139,56 @@ export default function PublicGuidePage({
                 참고 링크 열기
               </a>
             )}
+            <section className="mt-8 rounded-xl border p-4">
+              <h2 className="font-bold">이 안내로 해결됐나요?</h2>
+              {selfHelp === 'resolved' ? (
+                <p className="mt-2 text-sm text-neutral-700">
+                  다행이에요. 응답해 주셔서 감사합니다.
+                </p>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => {
+                      setSelfHelp('resolved')
+                      if (isSupabaseConfigured) {
+                        void recordSelfHelp({
+                          slug,
+                          contentId: selected.id,
+                          result: 'resolved',
+                        }).catch(() => undefined)
+                      }
+                    }}
+                    className="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+                  >
+                    해결됐어요
+                  </button>
+                  <a
+                    href={requestFormUrl(
+                      origin,
+                      slug,
+                      requestTypeForCategory(selected.category),
+                    )}
+                    onClick={() => {
+                      setSelfHelp('unresolved')
+                      if (isSupabaseConfigured) {
+                        void recordSelfHelp({
+                          slug,
+                          contentId: selected.id,
+                          result: 'unresolved',
+                        }).catch(() => undefined)
+                      }
+                    }}
+                    className="rounded-lg border px-4 py-2 font-semibold"
+                  >
+                    해결 안 됐어요 · 도움 요청
+                  </a>
+                </div>
+              )}
+              <p className="mt-3 text-xs text-neutral-500">
+                화재·가스 냄새·누수 등 긴급 상황에서는 안전한 곳으로 이동한 뒤 119와
+                운영자에게 연락하세요.
+              </p>
+            </section>
           </article>
         ) : (
           <p className="mt-6 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
@@ -176,13 +228,13 @@ export default function PublicGuidePage({
                 <span className="mt-1 block font-semibold break-words">{item.title}</span>
               </a>
             ))}
-            <div className="rounded-xl border border-dashed p-3">
+            <a href={requestFormUrl(origin, slug)} className="rounded-xl border p-3">
               <span className="text-xs font-semibold text-neutral-500">도움 요청</span>
-              <span className="mt-1 block font-semibold">준비 중이에요</span>
+              <span className="mt-1 block font-semibold">운영자에게 요청하기</span>
               <span className="mt-1 block text-xs text-neutral-600">
-                지금은 예약 플랫폼 메시지로 운영자에게 연락해 주세요.
+                사진 첨부 가능, 접수 후 확인 링크를 드려요.
               </span>
-            </div>
+            </a>
           </div>
         </section>
       )}

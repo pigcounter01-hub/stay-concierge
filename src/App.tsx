@@ -4,6 +4,8 @@ import PublicGuidePage, {
   DEMO_PROPERTIES_KEY,
 } from './components/PublicGuidePage'
 import QrCode from './components/QrCode'
+import { MyRequestPage, RequestFormPage } from './components/GuestRequestPage'
+import OperatorRequests from './components/OperatorRequests'
 import {
   deleteContent,
   fetchContents,
@@ -46,6 +48,8 @@ export default function App() {
   if (route.kind === 'guideContent') {
     return <PublicGuidePage slug={route.slug} contentId={route.contentId} />
   }
+  if (route.kind === 'requestForm') return <RequestFormPage slug={route.slug} />
+  if (route.kind === 'myRequest') return <MyRequestPage slug={route.slug} />
   return <OperatorApp />
 }
 
@@ -486,6 +490,8 @@ function OperatorApp() {
           </article>
         ))}
       </section>
+
+      <OperatorRequests properties={mine} demo={demo} />
 
       {selected && (
         <>

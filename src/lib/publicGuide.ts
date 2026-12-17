@@ -26,6 +26,8 @@ export type Route =
   | { kind: 'operator' }
   | { kind: 'guide'; slug: string }
   | { kind: 'guideContent'; slug: string; contentId: string }
+  | { kind: 'requestForm'; slug: string }
+  | { kind: 'myRequest'; slug: string }
 
 export function parseRoute(pathname: string): Route {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent)
@@ -34,6 +36,12 @@ export function parseRoute(pathname: string): Route {
   }
   if (parts[0] === 'g' && parts[1] && parts[2] === 'c' && parts[3] && parts.length === 4) {
     return { kind: 'guideContent', slug: parts[1], contentId: parts[3] }
+  }
+  if (parts[0] === 'g' && parts[1] && parts[2] === 'request' && parts.length === 3) {
+    return { kind: 'requestForm', slug: parts[1] }
+  }
+  if (parts[0] === 'g' && parts[1] && parts[2] === 'my-request' && parts.length === 3) {
+    return { kind: 'myRequest', slug: parts[1] }
   }
   return { kind: 'operator' }
 }
