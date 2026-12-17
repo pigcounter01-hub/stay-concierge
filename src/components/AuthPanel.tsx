@@ -11,12 +11,12 @@ import {
   validatePasswordResetRequest,
   validateSignupPassword,
 } from '../lib/auth'
-import { LEGAL_DRAFT_NOTICE, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../lib/legal'
+import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../lib/legal'
 import { supabase } from '../lib/supabase'
 import { checkAndMarkCooldown } from '../lib/rateLimit'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
-import { APP_ENV_LABELS } from '../lib/env'
+import { APP_ENV_LABEL_KEYS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
 import { sampleUrl } from '../lib/publicGuide'
 import PasswordInput from './PasswordInput'
@@ -53,7 +53,7 @@ export default function AuthPanel({
   const [message, setMessage] = useState(initialMessage)
   const [busy, setBusy] = useState(false)
   const [showResend, setShowResend] = useState(false)
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
 
   // GitHub Pages처럼 하위 경로 배포에서도 앱 루트로 돌아오게 base를 포함한다.
   const origin = appRootUrl(window.location.origin)
@@ -63,19 +63,19 @@ export default function AuthPanel({
     if (busy) return
     setMessage('')
     if (!supabase) {
-      setMessage('Supabase가 아직 연결되지 않았어요. 아래 데모 로그인을 사용해 주세요.')
+      setMessage(t('supabaseNotConnectedDemo'))
       return
     }
 
     if (mode === 'forgot') {
-      const error = validatePasswordResetRequest(email)
+      const error = validatePasswordResetRequest(email, locale)
       if (error) {
         setMessage(error)
         return
       }
       const cooldown = checkAndMarkCooldown(`reset:${email.trim().toLowerCase()}`, 60_000)
       if (cooldown > 0) {
-        setMessage(`재설정 메일은 1분에 한 번만 보낼 수 있어요. ${Math.ceil(cooldown / 1000)}초 뒤 다시 시도해 주세요.`)
+        setMessage(t('resetCooldown', { seconds: Math.ceil(cooldown / 1000) }))
         return
       }
       setBusy(true)
@@ -87,25 +87,25 @@ export default function AuthPanel({
       // 가입 여부와 무관하게 같은 안내를 보여 이메일 존재 여부를 노출하지 않는다.
       setMessage(
         resetError
-          ? `재설정 메일을 보내지 못했어요: ${friendlyErrorMessage(resetError)}`
-          : '가입된 이메일이면 비밀번호 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정해 주세요.',
+          ? t('resetEmailFailed', { error: friendlyErrorMessage(resetError, locale) })
+          : t('resetEmailSent'),
       )
       return
     }
 
-    const emailError = validateEmail(email)
+    const emailError = validateEmail(email, locale)
     if (emailError) {
       setMessage(emailError)
       return
     }
 
     if (mode === 'signup') {
-      const consentError = validateConsent(termsAgreed, privacyAgreed)
+      const consentError = validateConsent(termsAgreed, privacyAgreed, locale)
       if (consentError) {
         setMessage(consentError)
         return
       }
-      const passwordError = validateSignupPassword(password)
+      const passwordError = validateSignupPassword(password, locale)
       if (passwordError) {
         setMessage(passwordError)
         return
@@ -127,17 +127,15 @@ export default function AuthPanel({
       })
       setBusy(false)
       if (error) {
-        setMessage(`가입하지 못했어요: ${friendlyErrorMessage(error)}`)
+        setMessage(t('signupFailed', { error: friendlyErrorMessage(error, locale) }))
         return
       }
       if (data.session) {
-        setMessage('가입이 완료됐어요.')
+        setMessage(t('signupDone'))
       } else {
         // 이메일 인증이 켜진 프로젝트: 인증 전에는 로그인할 수 없다.
         setShowResend(true)
-        setMessage(
-          '가입했어요. 입력한 이메일로 인증 메일을 보냈으니, 메일의 링크를 눌러 인증을 마친 뒤 로그인해 주세요. 메일이 안 보이면 스팸함을 확인하거나 아래에서 다시 보내세요.',
-        )
+        setMessage(t('signupVerifyEmail'))
       }
       return
     }
@@ -152,18 +150,16 @@ export default function AuthPanel({
     if (error) {
       if (isEmailNotConfirmedError(error)) {
         setShowResend(true)
-        setMessage(
-          '아직 이메일 인증이 끝나지 않았어요. 가입할 때 받은 인증 메일의 링크를 눌러 주세요. 메일이 없으면 아래에서 다시 보낼 수 있어요.',
-        )
+        setMessage(t('emailNotVerifiedYet'))
       } else {
-        setMessage(`로그인하지 못했어요: ${friendlyErrorMessage(error)}`)
+        setMessage(t('loginFailed', { error: friendlyErrorMessage(error, locale) }))
       }
     }
   }
 
   async function handleResend() {
     if (busy) return
-    const emailError = validateEmail(email)
+    const emailError = validateEmail(email, locale)
     if (emailError) {
       setMessage(emailError)
       return
@@ -171,7 +167,7 @@ export default function AuthPanel({
     if (!supabase) return
     const cooldown = checkAndMarkCooldown(`resend:${email.trim().toLowerCase()}`, 60_000)
     if (cooldown > 0) {
-      setMessage(`인증 메일은 1분에 한 번만 보낼 수 있어요. ${Math.ceil(cooldown / 1000)}초 뒤 다시 시도해 주세요.`)
+      setMessage(t('verifyCooldown', { seconds: Math.ceil(cooldown / 1000) }))
       return
     }
     setBusy(true)
@@ -183,8 +179,8 @@ export default function AuthPanel({
     setBusy(false)
     setMessage(
       error
-        ? `인증 메일을 다시 보내지 못했어요: ${friendlyErrorMessage(error)}`
-        : '인증 메일을 다시 보냈어요. 메일의 링크를 눌러 인증을 마쳐 주세요.',
+        ? t('verifyResendFailed', { error: friendlyErrorMessage(error, locale) })
+        : t('verifyResent'),
     )
   }
 
@@ -196,7 +192,7 @@ export default function AuthPanel({
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10 sm:px-5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold tracking-wide text-neutral-500">
-          Stay Concierge LITE · {APP_ENV_LABELS[appEnv]}
+          Stay Concierge LITE · {t(APP_ENV_LABEL_KEYS[appEnv])}
         </p>
         <LanguageSwitcher />
       </div>
@@ -206,8 +202,7 @@ export default function AuthPanel({
       <p className="mt-2 text-sm text-neutral-700">{t('authIntro')}</p>
       {demo && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Supabase 프로젝트가 아직 연결되지 않아 로컬 데모 모드입니다. 실제 데이터는 서버에
-          저장되지 않습니다.
+          {t('demoModeServerNotice')}
         </p>
       )}
       <form onSubmit={handleSubmit} className="mt-6 space-y-3">
@@ -242,13 +237,13 @@ export default function AuthPanel({
                 className="mt-0.5"
               />
               <span>
-                이용약관에 동의합니다. (필수){' '}
+                {t('agreeTerms')}{' '}
                 <button
                   type="button"
                   onClick={() => setLegalView('terms')}
                   className="underline"
                 >
-                  전문 보기
+                  {t('viewFullText')}
                 </button>
               </span>
             </label>
@@ -260,17 +255,17 @@ export default function AuthPanel({
                 className="mt-0.5"
               />
               <span>
-                개인정보 수집·이용에 동의합니다. (필수){' '}
+                {t('agreePrivacy')}{' '}
                 <button
                   type="button"
                   onClick={() => setLegalView('privacy')}
                   className="underline"
                 >
-                  전문 보기
+                  {t('viewFullText')}
                 </button>
               </span>
             </label>
-            <p className="text-xs text-neutral-500">{LEGAL_DRAFT_NOTICE}</p>
+            <p className="text-xs text-neutral-500">{t('legalDraftNotice')} {t('legalKoreanOriginal')}</p>
           </div>
         )}
         <button
@@ -293,7 +288,7 @@ export default function AuthPanel({
           disabled={busy}
           className="mt-3 w-full rounded-lg border p-3 text-sm font-semibold disabled:opacity-50"
         >
-          인증 메일 다시 보내기
+          {t('resendVerifyEmail')}
         </button>
       )}
 
@@ -338,7 +333,7 @@ export default function AuthPanel({
           onClick={onDemoLogin}
           className="mt-4 w-full rounded-lg border p-3 font-semibold"
         >
-          데모로 둘러보기
+          {t('browseDemo')}
         </button>
       )}
       <a
@@ -363,6 +358,7 @@ export default function AuthPanel({
 
 /** 재설정 링크로 돌아왔을 때 새 비밀번호를 정하는 화면. */
 function RecoveryForm({ onDone }: { onDone: () => void }) {
+  const { locale, t } = useI18n()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [message, setMessage] = useState('')
@@ -372,13 +368,13 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (busy || done) return
-    const error = validateNewPassword(password, confirm)
+    const error = validateNewPassword(password, confirm, locale)
     if (error) {
       setMessage(error)
       return
     }
     if (!supabase) {
-      setMessage('Supabase가 연결되지 않아 비밀번호를 바꿀 수 없어요.')
+      setMessage(t('recoveryNotConnected'))
       return
     }
     setBusy(true)
@@ -387,21 +383,23 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
     if (updateError) {
       setMessage(
         isExpiredLinkError(updateError)
-          ? '재설정 링크가 만료됐거나 이미 사용됐어요. 로그인 화면에서 재설정 메일을 다시 요청해 주세요.'
-          : `비밀번호를 바꾸지 못했어요: ${friendlyErrorMessage(updateError)}`,
+          ? t('recoveryLinkExpired')
+          : t('passwordChangeFailed', {
+              error: friendlyErrorMessage(updateError, locale),
+            }),
       )
       return
     }
     setDone(true)
-    setMessage('비밀번호를 바꿨어요. 보안을 위해 로그아웃한 뒤 새 비밀번호로 로그인해 주세요.')
+    setMessage(t('passwordChanged'))
   }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
       <p className="text-sm font-semibold tracking-wide text-neutral-500">Stay Concierge LITE</p>
-      <h1 className="mt-2 text-3xl font-bold">새 비밀번호 정하기</h1>
+      <h1 className="mt-2 text-3xl font-bold">{t('setNewPassword')}</h1>
       <p className="mt-2 text-sm text-neutral-600">
-        재설정 링크로 확인됐어요. 앞으로 쓸 비밀번호를 정해 주세요.
+        {t('setNewPasswordHint')}
       </p>
       <form onSubmit={handleSubmit} className="mt-6 space-y-3">
         <PasswordInput
@@ -409,7 +407,7 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
-          placeholder="새 비밀번호 (8자 이상)"
+          placeholder={t('newPasswordPlaceholder')}
           className="w-full rounded-lg border p-3"
         />
         <PasswordInput
@@ -417,21 +415,21 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           autoComplete="new-password"
-          placeholder="새 비밀번호 확인"
+          placeholder={t('newPasswordConfirmPlaceholder')}
           className="w-full rounded-lg border p-3"
         />
         <button
           disabled={busy || done}
           className="w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50"
         >
-          {busy ? '처리 중…' : '비밀번호 바꾸기'}
+          {busy ? t('processing') : t('changePassword')}
         </button>
       </form>
       {message && (
         <p className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>
       )}
       <button onClick={onDone} className="mt-3 text-sm underline">
-        {done ? '로그인하러 가기' : '취소하고 로그인 화면으로'}
+        {done ? t('goLogin') : t('cancelToLogin')}
       </button>
     </main>
   )
@@ -444,8 +442,9 @@ function LegalModal({
   view: 'terms' | 'privacy'
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const sections = view === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS
-  const title = view === 'terms' ? '이용약관' : '개인정보 처리방침'
+  const title = view === 'terms' ? t('termsTitle') : t('privacyTitle')
   const version = view === 'terms' ? TERMS_VERSION : PRIVACY_VERSION
   return (
     <div
@@ -458,14 +457,14 @@ function LegalModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">{title}</h2>
-            <p className="text-xs text-neutral-500">버전 {version}</p>
+            <p className="text-xs text-neutral-500">{t('versionLabel', { version })}</p>
           </div>
           <button onClick={onClose} className="rounded-lg border px-3 py-1.5 text-sm">
-            닫기
+            {t('close')}
           </button>
         </div>
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          {LEGAL_DRAFT_NOTICE}
+          {t('legalDraftNotice')} {t('legalKoreanOriginal')}
         </p>
         <div className="mt-4 space-y-4 text-sm">
           {sections.map((section) => (
@@ -483,7 +482,7 @@ function LegalModal({
           onClick={onClose}
           className="mt-5 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white"
         >
-          확인했어요
+          {t('confirmed')}
         </button>
       </div>
     </div>

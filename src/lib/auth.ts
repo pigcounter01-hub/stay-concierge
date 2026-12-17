@@ -6,39 +6,55 @@
 export const TERMS_VERSION = '2026-12-17-draft-1'
 export const PRIVACY_VERSION = '2026-12-17-draft-1'
 
+import { MESSAGES, type Locale } from './i18n'
+
 export const MIN_PASSWORD_LENGTH = 8
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function validateEmail(email: string): string | null {
-  if (!EMAIL_PATTERN.test(email.trim())) return '올바른 이메일 주소를 입력해 주세요.'
+export function validateEmail(email: string, locale: Locale = 'ko'): string | null {
+  if (!EMAIL_PATTERN.test(email.trim())) return MESSAGES[locale].invalidEmail
   return null
 }
 
 /** 가입 시 이용약관·개인정보 수집/이용 동의는 둘 다 필수다. */
-export function validateConsent(termsAgreed: boolean, privacyAgreed: boolean): string | null {
-  if (!termsAgreed) return '이용약관에 동의해야 가입할 수 있어요.'
-  if (!privacyAgreed) return '개인정보 수집·이용에 동의해야 가입할 수 있어요.'
+export function validateConsent(
+  termsAgreed: boolean,
+  privacyAgreed: boolean,
+  locale: Locale = 'ko',
+): string | null {
+  if (!termsAgreed) return MESSAGES[locale].agreeTermsRequired
+  if (!privacyAgreed) return MESSAGES[locale].agreePrivacyRequired
   return null
 }
 
-export function validateSignupPassword(password: string): string | null {
+export function validateSignupPassword(
+  password: string,
+  locale: Locale = 'ko',
+): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return `비밀번호는 ${MIN_PASSWORD_LENGTH}자 이상으로 정해 주세요.`
+    return MESSAGES[locale].passwordMinLength.replace('{min}', String(MIN_PASSWORD_LENGTH))
   }
   return null
 }
 
 /** 비밀번호 재설정 메일 요청 입력 검증. */
-export function validatePasswordResetRequest(email: string): string | null {
-  return validateEmail(email)
+export function validatePasswordResetRequest(
+  email: string,
+  locale: Locale = 'ko',
+): string | null {
+  return validateEmail(email, locale)
 }
 
 /** 재설정 링크로 돌아온 뒤 새 비밀번호 입력 검증. */
-export function validateNewPassword(password: string, confirm: string): string | null {
-  const error = validateSignupPassword(password)
+export function validateNewPassword(
+  password: string,
+  confirm: string,
+  locale: Locale = 'ko',
+): string | null {
+  const error = validateSignupPassword(password, locale)
   if (error) return error
-  if (password !== confirm) return '새 비밀번호가 서로 다릅니다. 다시 확인해 주세요.'
+  if (password !== confirm) return MESSAGES[locale].passwordMismatch
   return null
 }
 
@@ -86,17 +102,20 @@ export function isExpiredLinkError(error: {
  * 예: #error=access_denied&error_code=otp_expired&error_description=...
  * 오류가 없으면 null.
  */
-export function parseAuthHashError(hash: string): string | null {
+export function parseAuthHashError(hash: string, locale: Locale = 'ko'): string | null {
   const params = new URLSearchParams(hash.replace(/^#/, ''))
   const code = params.get('error_code')
   const description = params.get('error_description')
   if (!code && !params.get('error')) return null
   if (code === 'otp_expired') {
-    return '메일 링크가 만료됐어요. 아래에서 인증 메일이나 비밀번호 재설정 메일을 다시 요청해 주세요.'
+    return MESSAGES[locale].authLinkExpired
   }
   return description
-    ? `인증 링크를 처리하지 못했어요: ${description.replaceAll('+', ' ')}`
-    : '인증 링크를 처리하지 못했어요. 메일을 다시 요청해 주세요.'
+    ? MESSAGES[locale].authLinkFailedDetail.replace(
+        '{detail}',
+        description.replaceAll('+', ' '),
+      )
+    : MESSAGES[locale].authLinkFailed
 }
 
 /** URL 해시가 비밀번호 재설정 링크(type=recovery)인지 판정한다. */

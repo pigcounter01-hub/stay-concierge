@@ -1,3 +1,4 @@
+import { MESSAGES, type Locale } from './i18n'
 /**
  * 경쟁사 기능(와이파이 QR·주변 장소·예약 안내·부가서비스·예약 메시지·다국어)
  * 순수 로직. DB·네트워크에 의존하지 않으며, 서버 RPC의 규칙과 같은 기준을 쓴다.
@@ -252,8 +253,12 @@ export function localizedContent(
 /**
  * 부가서비스 가격 표시. 0원은 '무료', 음수·해석 불가 값은 '가격 문의'로 본다.
  */
-export function servicePriceLabel(priceKrw: number): string {
-  if (!Number.isFinite(priceKrw) || priceKrw < 0) return '가격 문의'
-  if (priceKrw === 0) return '무료'
-  return `${new Intl.NumberFormat('ko-KR').format(Math.round(priceKrw))}원`
+export function servicePriceLabel(priceKrw: number, locale: Locale = 'ko'): string {
+  const m = MESSAGES[locale]
+  if (!Number.isFinite(priceKrw) || priceKrw < 0) return m.priceAsk
+  if (priceKrw === 0) return m.priceFree
+  const amount = new Intl.NumberFormat(
+    locale === 'ko' ? 'ko-KR' : locale === 'ja' ? 'ja-JP' : locale === 'zh' ? 'zh-CN' : 'en-US',
+  ).format(Math.round(priceKrw))
+  return m.priceWon.replace('{amount}', amount)
 }

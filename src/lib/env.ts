@@ -8,8 +8,10 @@ export function resolveAppEnv(
   return value === 'prod' ? 'prod' : 'dev'
 }
 
-export const APP_ENV_LABELS: Record<AppEnv, string> = {
-  dev: '개발 환경',
-  prod: '운영 환경',
-  demo: '로컬 데모',
+import type { MessageKey } from './i18n'
+
+export const APP_ENV_LABEL_KEYS: Record<AppEnv, MessageKey> = {
+  dev: 'envDev',
+  prod: 'envProd',
+  demo: 'envDemo',
 }
