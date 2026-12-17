@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   fetchGuestRequestStatus,
-  fetchPublicGuide,
   submitGuestRequest,
   uploadRequestPhoto,
   type GuestRequestStatus,
@@ -19,7 +18,7 @@ import {
   type RequestType,
 } from '../lib/requests'
 import { isSupabaseConfigured } from '../lib/supabase'
-import { DEMO_PROPERTIES_KEY } from './PublicGuidePage'
+import { DEMO_PROPERTIES_KEY } from '../lib/demoGuide'
 import type { Property } from '../lib/properties'
 
 function errorMessage(e: unknown): string {
@@ -313,8 +312,3 @@ export function MyRequestPage({ slug }: { slug: string }) {
   )
 }
 
-/** 공개 안내에서 숙소 존재를 먼저 확인하는 용도(폼 진입 전 안내) */
-export async function checkGuideExists(slug: string): Promise<boolean> {
-  if (!isSupabaseConfigured) return true
-  return (await fetchPublicGuide(slug)) !== null
-}

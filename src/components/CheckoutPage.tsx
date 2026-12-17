@@ -16,7 +16,7 @@ import {
 import { createDemoCheckoutReport, createDemoFeedback } from '../lib/demoCheckout'
 import { guideUrl } from '../lib/publicGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
-import { loadDemoGuide } from './PublicGuidePage'
+import { loadDemoGuide } from '../lib/demoGuide'
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
