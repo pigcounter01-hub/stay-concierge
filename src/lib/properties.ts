@@ -19,8 +19,12 @@ export interface ContentItem {
   category: string
   title: string
   body: string
+  productName: string
+  linkUrl: string
+  imageUrl: string
   visibility: 'public' | 'private'
   sortOrder: number
+  reviewedAt: string | null
 }
 
 /** 운영자 본인 데이터만 접근 가능 (서버 RLS와 같은 규칙을 클라이언트에서도 검증) */
@@ -80,6 +84,13 @@ export function duplicateProperty(
   }
   const copied = contents
     .filter((c) => c.propertyId === source.id)
-    .map((c) => ({ ...c, id: newId(), propertyId: property.id }))
+    .map((c) => ({
+      ...c,
+      id: newId(),
+      propertyId: property.id,
+      // 복제본은 다시 검수해야 공개된다.
+      visibility: 'private' as const,
+      reviewedAt: null,
+    }))
   return { property, contents: copied }
 }
