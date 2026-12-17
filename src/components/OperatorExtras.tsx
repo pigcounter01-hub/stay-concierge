@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   createReservation,
@@ -36,9 +37,7 @@ import type { Property } from '../lib/properties'
 import { stayUrl } from '../lib/publicGuide'
 import { CopyButton } from './GuestExtras'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 const PLACE_CATEGORIES = [
   '맛집',

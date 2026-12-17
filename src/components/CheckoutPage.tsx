@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   fetchPublicGuide,
@@ -20,8 +21,11 @@ import { loadDemoGuide } from '../lib/demoGuide'
 import { LanguageSwitcher, useI18n, type Locale } from '../lib/i18n'
 
 function errorMessage(e: unknown, locale: Locale = 'ko'): string {
-  if (e instanceof Error) return e.message
-  return locale === 'ko' ? '알 수 없는 오류가 발생했어요.' : 'An unknown error occurred.'
+  if (locale === 'ko') return friendlyErrorMessage(e)
+  const raw = e instanceof Error ? e.message : ''
+  return /[가-힣]/.test(raw) || !raw
+    ? 'Something went wrong. Please try again shortly.'
+    : raw
 }
 
 /** 검증 로직(lib)은 그대로 두고, 알려진 검증 문구만 화면 언어로 바꿔 보여준다. */

@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   fetchPublicGuide,
@@ -29,9 +30,7 @@ import { isTokenFormat, requestFormUrl } from '../lib/requests'
 import { isSupabaseConfigured } from '../lib/supabase'
 import QrCode from './QrCode'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 /** 클립보드 복사 버튼. 실패하면 선택해 복사할 수 있게 값을 그대로 보여준다. */
 export function CopyButton({ value, label }: { value: string; label: string }) {

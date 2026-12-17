@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   fetchGuestRequestStatus,
@@ -24,9 +25,7 @@ import { formatDateTime } from '../lib/format'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { compressImage } from '../lib/image'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 function EmergencyNotice() {
   const { t } = useI18n()

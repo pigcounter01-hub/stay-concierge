@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useState } from 'react'
 import { fetchReservationGuide, type ReservationGuide } from '../lib/api'
 import { formatDateTime } from '../lib/format'
@@ -7,9 +8,7 @@ import { isTokenFormat, requestFormUrl } from '../lib/requests'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { CopyButton, WifiCard } from './GuestExtras'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 const LABELS: Record<
   Locale,
