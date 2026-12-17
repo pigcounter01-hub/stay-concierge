@@ -43,11 +43,11 @@ jobs:
           # GitHub Pages 프로젝트 사이트 경로 (vite.config.ts 와 동일해야 함)
           VITE_BASE_PATH: /stay-concierge/
           VITE_APP_ENV: prod
-          VITE_SUPABASE_URL: https://bdzluhxufbqssxswqzlr.supabase.co
+          VITE_SUPABASE_URL: https://qcxbpnouxgmffrzhsydo.supabase.co
           # publishable 키는 클라이언트 공개 키다 (RLS 가 실제 경계).
           # .env.example / src/lib/supabase.ts 의 기본값과 동일하게 유지할 것.
           # 비밀이 필요한 키는 절대 여기에 넣지 않는다.
-          VITE_SUPABASE_ANON_KEY: sb_publishable_Qy7pA3yHjM3kZ8yJf5p7eQ_5yZ8kL0w
+          VITE_SUPABASE_ANON_KEY: sb_publishable_LXoRpguzT5wMMXl_HU0baQ_WzpTVsZ4
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
