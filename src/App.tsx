@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import PublicGuidePage, {
-  DEMO_CONTENTS_KEY,
-  DEMO_PROPERTIES_KEY,
-} from './components/PublicGuidePage'
+import PublicGuidePage from './components/PublicGuidePage'
+import { DEMO_CONTENTS_KEY, DEMO_PROPERTIES_KEY } from './lib/demoGuide'
 import QrCode from './components/QrCode'
 import { MyRequestPage, RequestFormPage } from './components/GuestRequestPage'
 import OperatorRequests from './components/OperatorRequests'
