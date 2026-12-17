@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   fetchOperatorSettings,
@@ -8,9 +9,7 @@ import { validateNotificationEmail } from '../lib/notifications'
 
 const DEMO_SETTINGS_KEY = 'stay-concierge-demo-settings'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 /** 운영자 알림 설정: 새 요청 이메일 받을 주소와 켜기/끄기 */
 export default function OperatorSettings({

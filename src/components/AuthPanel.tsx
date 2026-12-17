@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useState, type FormEvent } from 'react'
 import {
   PRIVACY_VERSION,
@@ -85,7 +86,7 @@ export default function AuthPanel({
       // 가입 여부와 무관하게 같은 안내를 보여 이메일 존재 여부를 노출하지 않는다.
       setMessage(
         resetError
-          ? `재설정 메일을 보내지 못했어요: ${resetError.message}`
+          ? `재설정 메일을 보내지 못했어요: ${friendlyErrorMessage(resetError)}`
           : '가입된 이메일이면 비밀번호 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정해 주세요.',
       )
       return
@@ -125,7 +126,7 @@ export default function AuthPanel({
       })
       setBusy(false)
       if (error) {
-        setMessage(`가입하지 못했어요: ${error.message}`)
+        setMessage(`가입하지 못했어요: ${friendlyErrorMessage(error)}`)
         return
       }
       if (data.session) {
@@ -154,7 +155,7 @@ export default function AuthPanel({
           '아직 이메일 인증이 끝나지 않았어요. 가입할 때 받은 인증 메일의 링크를 눌러 주세요. 메일이 없으면 아래에서 다시 보낼 수 있어요.',
         )
       } else {
-        setMessage(`로그인하지 못했어요: ${error.message}`)
+        setMessage(`로그인하지 못했어요: ${friendlyErrorMessage(error)}`)
       }
     }
   }
@@ -181,7 +182,7 @@ export default function AuthPanel({
     setBusy(false)
     setMessage(
       error
-        ? `인증 메일을 다시 보내지 못했어요: ${error.message}`
+        ? `인증 메일을 다시 보내지 못했어요: ${friendlyErrorMessage(error)}`
         : '인증 메일을 다시 보냈어요. 메일의 링크를 눌러 인증을 마쳐 주세요.',
     )
   }
@@ -386,7 +387,7 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
       setMessage(
         isExpiredLinkError(updateError)
           ? '재설정 링크가 만료됐거나 이미 사용됐어요. 로그인 화면에서 재설정 메일을 다시 요청해 주세요.'
-          : `비밀번호를 바꾸지 못했어요: ${updateError.message}`,
+          : `비밀번호를 바꾸지 못했어요: ${friendlyErrorMessage(updateError)}`,
       )
       return
     }

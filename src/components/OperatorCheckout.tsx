@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   fetchMyCheckoutReports,
@@ -32,9 +33,7 @@ import { formatDateTime } from '../lib/format'
 import { checkAndMarkCooldown } from '../lib/rateLimit'
 import { boardSummary } from '../lib/boardFeatures'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 /** 운영자 퇴실 신고·만족도 현황. 만족도는 익명·미검증 응답임을 표시한다. */
 export default function OperatorCheckout({

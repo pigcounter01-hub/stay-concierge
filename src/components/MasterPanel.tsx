@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useCallback, useEffect, useState } from 'react'
 import {
   masterGetOperator,
@@ -29,9 +30,7 @@ import { formatDate, formatDateTime } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { STATUS_LABELS } from '../lib/requests'
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 const TYPES: PropertyType[] = ['원룸', '오피스텔', '투룸', '레지던스']
 

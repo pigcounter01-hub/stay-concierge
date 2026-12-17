@@ -1,3 +1,5 @@
+import { friendlyErrorMessage } from './lib/friendlyError'
+import { onboardingProgress, onboardingSteps } from './lib/onboarding'
 import {
   Suspense,
   lazy,
@@ -164,9 +166,7 @@ function loadDemoProperties(): Property[] {
   }))
 }
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
+const errorMessage = friendlyErrorMessage
 
 export default function App() {
   const route = parseRoute(window.location.pathname)
@@ -188,7 +188,81 @@ export default function App() {
   } else if (route.kind === 'services' || route.kind === 'myService') {
     page = <GuestExtrasPages kind={route.kind} slug={route.slug} />
   } else page = <OperatorApp />
-  return <Suspense fallback={<PageFallback />}>{page}</Suspense>
+  return (
+    <>
+      <OfflineBanner />
+      <Suspense fallback={<PageFallback />}>{page}</Suspense>
+    </>
+  )
+}
+
+function OfflineBanner() {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+  if (online) return null
+  return (
+    <p role="alert" className="mx-auto mt-4 max-w-3xl rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+      인터넷 연결이 끊겼어요. 입력한 내용은 그대로 두고, 연결이 돌아오면 다시 시도해 주세요.
+    </p>
+  )
+}
+
+function OnboardingChecklist({
+  propertyCount,
+  publicGuideCount,
+  published,
+}: {
+  propertyCount: number
+  publicGuideCount: number
+  published: boolean
+}) {
+  const [dismissed, setDismissed] = useState(
+    () => localStorage.getItem('stay-concierge-onboarding-dismissed') === '1',
+  )
+  const steps = onboardingSteps({ propertyCount, publicGuideCount, published })
+  const progress = onboardingProgress(steps)
+  if (dismissed || progress.complete) return null
+  return (
+    <section aria-label="시작 체크리스트" className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">처음 시작하기 ({progress.doneCount}/{progress.total})</h2>
+        <button
+          type="button"
+          onClick={() => {
+            localStorage.setItem('stay-concierge-onboarding-dismissed', '1')
+            setDismissed(true)
+          }}
+          className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-neutral-600"
+        >
+          닫기
+        </button>
+      </div>
+      <ol className="mt-2 space-y-2">
+        {steps.map((step, i) => (
+          <li key={step.id} className="flex gap-2 text-sm">
+            <span aria-hidden="true">{step.done ? '✓' : `${i + 1}.`}</span>
+            <span>
+              <span className={step.done ? 'text-neutral-500 line-through' : 'font-semibold'}>
+                {step.label}
+              </span>
+              {!step.done && progress.next?.id === step.id && (
+                <span className="block text-neutral-600">{step.hint}</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
 }
 
 function OperatorApp() {
@@ -845,7 +919,7 @@ function OperatorApp() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-neutral-500">
             Stay Concierge LITE · {APP_ENV_LABELS[appEnv]}
@@ -878,7 +952,16 @@ function OperatorApp() {
           로컬 데모 모드입니다. 데이터는 이 브라우저에만 저장됩니다.
         </p>
       )}
-      {message && <p className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
+      {message && (
+        <p role="status" aria-live="polite" className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm break-words">
+          {message}
+        </p>
+      )}
+      <OnboardingChecklist
+        propertyCount={mine.length}
+        publicGuideCount={publicCount}
+        published={Boolean(selected?.published)}
+      />
       {loading && (
         <div className="mt-4" aria-busy="true">
           <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
