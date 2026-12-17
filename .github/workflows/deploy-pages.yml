@@ -1,0 +1,66 @@
+name: Deploy to GitHub Pages
+
+# PR #8 병합 후, 이 파일을 .github/workflows/deploy-pages.yml 로 복사하고
+# Settings → Pages → Source 를 "GitHub Actions" 로 바꾸면 배포가 시작된다.
+# (워크플로 파일은 에이전트 권한으로 push 할 수 없어 수동 복사가 필요하다)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 동시에 하나의 배포만 진행 (진행 중 배포는 취소하지 않음)
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # GitHub Pages 프로젝트 사이트 경로 (vite.config.ts 와 동일해야 함)
+          VITE_BASE_PATH: /stay-concierge/
+          VITE_APP_ENV: prod
+          VITE_SUPABASE_URL: https://bdzluhxufbqssxswqzlr.supabase.co
+          # publishable 키는 클라이언트 공개 키다 (RLS 가 실제 경계).
+          # .env.example / src/lib/supabase.ts 의 기본값과 동일하게 유지할 것.
+          # 비밀이 필요한 키는 절대 여기에 넣지 않는다.
+          VITE_SUPABASE_ANON_KEY: sb_publishable_Qy7pA3yHjM3kZ8yJf5p7eQ_5yZ8kL0w
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
