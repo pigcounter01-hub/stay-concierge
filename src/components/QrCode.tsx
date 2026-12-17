@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { useI18n } from '../lib/i18n'
+import { escapeHtml } from '../lib/security'
 
 interface Props {
   url: string
@@ -31,10 +32,12 @@ export default function QrCode({ url, label, fileName }: Props) {
   function printQr() {
     const win = window.open('', '_blank')
     if (!win) return
+    // label에는 숙소명·안내 제목 같은 사용자 입력이 들어가므로 반드시 이스케이프한다.
+    const safeLabel = escapeHtml(label)
     win.document.write(
-      `<html><head><title>${label}</title></head><body style="text-align:center;font-family:sans-serif">` +
-        `<h1>${label}</h1><img src="${dataUrl}" style="width:320px;height:320px" />` +
-        `<p>${url}</p><script>window.onload=()=>window.print()</script></body></html>`,
+      `<html><head><title>${safeLabel}</title></head><body style="text-align:center;font-family:sans-serif">` +
+        `<h1>${safeLabel}</h1><img src="${escapeHtml(dataUrl)}" style="width:320px;height:320px" />` +
+        `<p>${escapeHtml(url)}</p><script>window.onload=()=>window.print()</script></body></html>`,
     )
     win.document.close()
   }

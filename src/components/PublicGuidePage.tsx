@@ -16,6 +16,7 @@ import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import { localizedContent } from '../lib/competitor'
+import { safeExternalUrl } from '../lib/security'
 import {
   GuideSearch,
   LocalPlacesSection,
@@ -255,14 +256,14 @@ export default function PublicGuidePage({
                 className="mt-4 w-full rounded-xl border object-cover"
               />
             )}
-            {selected.videoUrl && (
+            {safeExternalUrl(selected.videoUrl)?.startsWith('https://') && (
               <section className="mt-4">
                 <h2 className="text-sm font-semibold break-words">{t('watchVideo')}</h2>
                 <video
                   controls
                   playsInline
                   preload="metadata"
-                  src={selected.videoUrl}
+                  src={safeExternalUrl(selected.videoUrl) ?? undefined}
                   aria-label={t('watchVideo')}
                   className="mt-2 w-full rounded-xl border bg-black"
                 />
@@ -271,9 +272,9 @@ export default function PublicGuidePage({
             <p className="mt-4 leading-relaxed whitespace-pre-wrap break-words">
               {selectedText?.body ?? selected.body}
             </p>
-            {selected.linkUrl && (
+            {safeExternalUrl(selected.linkUrl) && (
               <a
-                href={selected.linkUrl}
+                href={safeExternalUrl(selected.linkUrl) ?? undefined}
                 target="_blank"
                 rel="noreferrer"
                 aria-label={t('referenceLink')}
