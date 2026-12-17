@@ -1,9 +1,16 @@
-# i18n 잔여 목록 (배치5, 2026-12-18)
+# i18n 잔여 목록 (배치6, 2026-12-18)
 
 중앙 사전(`src/lib/i18n.tsx`, ko/en/ja/zh)으로 통합 완료:
 AuthPanel, CheckoutPage, GuestExtras, ReservationPage, MfaChallenge,
 PasswordInput, PublicGuidePage 오류, 환경 라벨, 인증/퇴실/만족도 검증,
 부가서비스 가격·상태, 샘플 부가서비스 표시명.
+배치6: 운영자·마스터·설정 화면(OperatorExtras/Requests/Checkout/Settings,
+MasterPanel, MfaSettings, DeleteAccount)의 파일별 로컬 사전을 접두사
+(opx/opr/opc/ops/mst/mfs/del) 키로 중앙 사전에 통합했다. 동적 키
+(상태·분류)는 `src/lib/messageText.ts`로 조회한다.
+mfa.ts·master.ts·notifications.ts 오류/검증 문구는 locale 인자를 받고,
+api.ts 한국어 오류는 friendlyErrorMessage가 종류별 문구로 바꾼다.
+이미 번역된 중앙 사전 문구는 friendlyErrorMessage를 그대로 통과한다.
 
 ## 데이터성 문구 정책
 - 기본 퇴실 항목: 한국어 저장값이 기준. 기본 항목과 정확히 같을 때만
@@ -20,15 +27,12 @@ PasswordInput, PublicGuidePage 오류, 환경 라벨, 인증/퇴실/만족도 �
 - 데모/샘플 숙소 데이터(`demoGuide.ts` 등): 샘플 콘텐츠라 한국어 원문 유지.
 
 ## 코드로 남은 것 (다음 배치 후보)
-- 운영자 화면(OperatorExtras/Requests/Checkout/Settings, MasterPanel,
-  MfaSettings, DeleteAccount)은 파일별 `Record<Locale>` 로컬 사전으로
-  4개 언어가 있으나 중앙 사전과 분리돼 있다. 통합은 가능하나 규모가 커서
-  별도 배치 권장.
-- `src/lib/mfa.ts`의 서버 오류 변환, `api.ts`·`master.ts`·`notifications.ts`
-  등의 한국어 오류 메시지는 friendlyErrorMessage를 거치지 않는 경로에서
-  한국어로 나올 수 있다.
-- 검증 로직 일부(guidePhoto/image/requests/spam/media/properties)는
-  파일별 로컬 사전으로 locale을 따르지만 중앙 사전과 분리돼 있다.
+- 검증 로직 일부(guidePhoto/image/requests/spam/media/properties/checkout)와
+  friendlyError의 오류 종류 사전은 파일별 로컬 사전으로 locale을 따르지만
+  중앙 사전과 분리돼 있다.
+- master.ts의 SUBSCRIPTION_LABELS·AUDIT_ACTION_LABELS,
+  notifications.ts의 NOTIFICATION_STATUS_LABELS는 한국어 상수로 남아 있다
+  (화면 표시는 중앙 사전 키를 쓰는지 확인 필요).
 
 ## 외부 설정이 막고 있는 것
 - 이메일 발송(Resend 키·도메인·Edge Function 배포·스케줄)

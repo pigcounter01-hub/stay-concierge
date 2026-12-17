@@ -58,15 +58,29 @@ describe('운영자 화면 번역', () => {
     'MfaSettings.tsx',
   ]
 
-  it('운영자·마스터·설정 화면이 4개 언어 라벨을 갖는다', () => {
+  it('운영자·마스터·설정 화면이 로컬 사전 없이 중앙 사전을 쓴다', () => {
     for (const file of operatorFiles) {
       const source = readFileSync(join(process.cwd(), 'src/components', file), 'utf8')
-      expect(source, file).toMatch(/Record<\s*Locale/)
-      for (const locale of ['ko:', 'en:', 'ja:', 'zh:']) {
-        expect(source, `${file} ${locale}`).toContain(locale)
-      }
+      expect(source, file).not.toMatch(/const LABELS/)
+      expect(source, file).not.toContain('labels.')
       expect(source, file).toContain('useI18n()')
+      expect(source, file).toMatch(/t\('(opx|opr|opc|ops|mst|mfs|del)/)
     }
+    // 접두사별 중앙 키가 4개 언어로 존재한다 (키 집합 일치는 위 테스트가 보장)
+    for (const prefix of ['opx', 'opr', 'opc', 'ops', 'mst', 'mfs', 'del']) {
+      const keys = Object.keys(MESSAGES.ko).filter((k) => k.startsWith(prefix))
+      expect(keys.length, prefix).toBeGreaterThan(5)
+    }
+  })
+
+  it('동적 키 조회와 파라미터 치환이 동작한다', async () => {
+    const { messageText } = await import('./messageText')
+    expect(messageText('en', 'oprStatusreceived')).toBeTruthy()
+    expect(messageText('en', 'oprStatusreceived')).not.toBe(
+      messageText('ko', 'oprStatusreceived'),
+    )
+    expect(messageText('ko', '없는키')).toBeUndefined()
+    expect(messageText('ko', 'opxPlacesTitle', { count: 3, max: 20 })).toContain('3/20')
   })
 })
 
@@ -189,5 +203,29 @@ describe('배치5 i18n', () => {
     expect(servicePriceLabel(15000, 'en')).toBe('₩15,000')
     expect(servicePriceLabel(-1, 'zh')).toBe('价格咨询')
     expect(validateTotpCode('12', 'en')).toContain('6 digits')
+  })
+})
+
+describe('배치6 lib 오류 locale', () => {
+  it('mfa·master·notifications 오류가 locale을 따른다', async () => {
+    const { mfaErrorMessage } = await import('./mfa')
+    const { validateReason, validateSubscription } = await import('./master')
+    const { validateNotificationEmail, notificationErrorLabel } = await import(
+      './notifications'
+    )
+    const { friendlyErrorMessage } = await import('./friendlyError')
+    expect(mfaErrorMessage({ code: 'mfa_verification_failed' }, 'en')).toContain('does not match')
+    expect(mfaErrorMessage({ code: 'mfa_challenge_expired' }, 'ja')).toContain('有効期限')
+    expect(validateReason('', 'en')).toContain('at least 2')
+    expect(validateSubscription({ status: 'FREE', propertyLimit: 1 }, 'zh')).toContain('订阅')
+    expect(validateNotificationEmail('', 'ja')).toContain('メールアドレス')
+    expect(notificationErrorLabel('email_not_configured: x', 'en')).toContain('not set up')
+    // 번역된 MFA 문구는 friendlyErrorMessage를 거쳐도 그대로 나온다
+    const mfaEn = mfaErrorMessage({ code: 'insufficient_aal' }, 'en')
+    expect(friendlyErrorMessage(new Error(mfaEn), 'en')).toBe(mfaEn)
+    // api.ts 한국어 오류는 종류별 문구로 바뀐다
+    expect(
+      friendlyErrorMessage(new Error('사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.'), 'en'),
+    ).toContain('not supported')
   })
 })

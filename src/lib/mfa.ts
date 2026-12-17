@@ -1,7 +1,7 @@
 import { MESSAGES, type Locale } from './i18n'
 // MFA(TOTP 인증 앱) 등록·검증·해제와 aal2 승급 판정.
 // 순수 로직(코드 형식, 승급 판정, 오류 변환)은 단위 테스트 대상이고,
-// Supabase 호출 래퍼는 실패 시 한국어 메시지를 담은 Error를 던진다.
+// Supabase 호출 래퍼는 실패 시 locale 메시지를 담은 Error를 던진다.
 //
 // 보안 주의:
 // - enrollTotp가 돌려주는 secret/uri/QR은 그 반환값으로만 전달한다.
@@ -44,7 +44,7 @@ export function normalizeTotpCode(input: string): string {
   return input.replace(/[\s-]/g, '')
 }
 
-/** TOTP 코드는 6자리 숫자다. 통과하면 null, 아니면 한국어 안내를 돌려준다. */
+/** TOTP 코드는 6자리 숫자다. 통과하면 null, 아니면 locale 안내를 돌려준다. */
 export function validateTotpCode(input: string, locale: Locale = 'ko'): string | null {
   const code = normalizeTotpCode(input)
   if (!code) return MESSAGES[locale].mfaCodeRequired
@@ -90,11 +90,13 @@ export function groupSecret(secret: string): string {
   return secret.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim()
 }
 
-/** Supabase Auth MFA 오류를 한국어 안내로 바꾼다. */
+/** Supabase Auth MFA 오류를 locale 안내로 바꾼다. */
 export function mfaErrorMessage(
   error: { code?: string; message?: string } | null | undefined,
+  locale: Locale = 'ko',
 ): string {
-  if (!error) return '인증 처리에 실패했어요. 잠시 뒤 다시 시도해 주세요.'
+  const m = MESSAGES[locale]
+  if (!error) return m.mfaErrFailed
   const code = error.code ?? ''
   const message = (error.message ?? '').toLowerCase()
 
@@ -104,53 +106,53 @@ export function mfaErrorMessage(
     message.includes('invalid totp code') ||
     message.includes('invalid code')
   ) {
-    return '코드가 맞지 않아요. 인증 앱의 현재 6자리 코드를 입력해 주세요. 기기 시간이 정확한지도 확인해 주세요.'
+    return m.mfaErrInvalidCode
   }
   if (code === 'mfa_challenge_expired' || message.includes('challenge expired')) {
-    return '인증 요청이 만료됐어요. 코드를 다시 입력해 주세요.'
+    return m.mfaErrChallengeExpired
   }
   if (code === 'mfa_factor_not_found' || message.includes('factor not found')) {
-    return '등록된 인증 앱을 찾을 수 없어요. 목록을 새로고침한 뒤 다시 시도해 주세요.'
+    return m.mfaErrFactorNotFound
   }
   if (
     code === 'insufficient_aal' ||
     message.includes('aal2') ||
     message.includes('insufficient aal')
   ) {
-    return '이 작업은 인증 앱 확인(aal2)까지 마친 세션에서만 할 수 있어요. 로그아웃 후 다시 로그인해 인증 앱 코드까지 입력한 뒤 시도해 주세요.'
+    return m.mfaErrInsufficientAal
   }
   if (
     code === 'mfa_totp_enroll_not_enabled' ||
     code === 'mfa_totp_verify_not_enabled' ||
     message.includes('not enabled')
   ) {
-    return '서버에서 인증 앱(TOTP)이 아직 활성화되지 않았어요. 운영자에게 문의해 주세요.'
+    return m.mfaErrNotEnabled
   }
   if (code === 'mfa_factor_name_conflict' || message.includes('already exists')) {
-    return '같은 이름의 인증 앱이 이미 등록돼 있어요. 기존 등록을 해제한 뒤 다시 시도해 주세요.'
+    return m.mfaErrNameConflict
   }
   if (code === 'too_many_enrolled_mfa_factors' || message.includes('too many')) {
-    return '등록할 수 있는 인증 앱 수를 넘었어요. 쓰지 않는 등록을 먼저 해제해 주세요.'
+    return m.mfaErrTooMany
   }
   if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
-    return '비밀번호가 맞지 않아요. 다시 확인해 주세요.'
+    return m.mfaErrPasswordMismatch
   }
   if (code === 'over_request_rate_limit' || message.includes('rate limit')) {
-    return '시도가 너무 잦아요. 잠시 기다린 뒤 다시 시도해 주세요.'
+    return m.mfaErrRateLimit
   }
   if (message.includes('session') && (message.includes('missing') || message.includes('not found'))) {
-    return '로그인 세션이 없어요. 다시 로그인한 뒤 시도해 주세요.'
+    return m.mfaErrNoSession
   }
   return error.message
-    ? `인증 처리에 실패했어요: ${error.message}`
-    : '인증 처리에 실패했어요. 잠시 뒤 다시 시도해 주세요.'
+    ? m.mfaErrFailedDetail.replace('{error}', error.message)
+    : m.mfaErrFailed
 }
 
 // --- Supabase 호출 래퍼 ---
 
-function requireSupabase() {
+function requireSupabase(locale: Locale = 'ko') {
   if (!supabase) {
-    throw new Error('데모 모드에서는 인증 앱을 등록할 수 없어요. 실제 계정으로 로그인해 주세요.')
+    throw new Error(MESSAGES[locale].mfaErrDemoEnroll)
   }
   return supabase
 }
@@ -160,13 +162,13 @@ function requireSupabase() {
  * 반환된 secret/QR은 화면에만 보여 주고, verifyTotp로 활성화해야 완료된다.
  * 중간에 취소하면 unenroll(factorId)로 unverified factor를 지우는 것이 좋다.
  */
-export async function enrollTotp(): Promise<TotpEnrollment> {
-  const client = requireSupabase()
+export async function enrollTotp(locale: Locale = 'ko'): Promise<TotpEnrollment> {
+  const client = requireSupabase(locale)
   const { data, error } = await client.auth.mfa.enroll({
     factorType: 'totp',
     issuer: MFA_ISSUER,
   })
-  if (error) throw new Error(mfaErrorMessage(error))
+  if (error) throw new Error(mfaErrorMessage(error, locale))
   return {
     factorId: data.id,
     qrCodeSvg: toQrCodeDataUrl(data.totp.qr_code),
@@ -180,27 +182,27 @@ export async function enrollTotp(): Promise<TotpEnrollment> {
  * 등록 활성화와 로그인 후 aal2 승급 모두 이 함수로 처리되며,
  * 성공하면 세션이 aal2로 승급된다.
  */
-export async function verifyTotp(factorId: string, code: string): Promise<void> {
-  const formatError = validateTotpCode(code)
+export async function verifyTotp(factorId: string, code: string, locale: Locale = 'ko'): Promise<void> {
+  const formatError = validateTotpCode(code, locale)
   if (formatError) throw new Error(formatError)
-  const client = requireSupabase()
+  const client = requireSupabase(locale)
   const { data: challenge, error: challengeError } = await client.auth.mfa.challenge({
     factorId,
   })
-  if (challengeError) throw new Error(mfaErrorMessage(challengeError))
+  if (challengeError) throw new Error(mfaErrorMessage(challengeError, locale))
   const { error } = await client.auth.mfa.verify({
     factorId,
     challengeId: challenge.id,
     code: normalizeTotpCode(code),
   })
-  if (error) throw new Error(mfaErrorMessage(error))
+  if (error) throw new Error(mfaErrorMessage(error, locale))
 }
 
 /** 내 계정의 모든 factor(verified·unverified)를 돌려준다. */
-export async function listFactors(): Promise<MfaFactor[]> {
-  const client = requireSupabase()
+export async function listFactors(locale: Locale = 'ko'): Promise<MfaFactor[]> {
+  const client = requireSupabase(locale)
   const { data, error } = await client.auth.mfa.listFactors()
-  if (error) throw new Error(mfaErrorMessage(error))
+  if (error) throw new Error(mfaErrorMessage(error, locale))
   return data.all.map((f) => ({
     id: f.id,
     friendlyName: f.friendly_name,
@@ -214,10 +216,10 @@ export async function listFactors(): Promise<MfaFactor[]> {
  * factor 등록을 해제한다.
  * verified factor는 aal2 세션에서만 해제할 수 있다(서버 강제).
  */
-export async function unenroll(factorId: string): Promise<void> {
-  const client = requireSupabase()
+export async function unenroll(factorId: string, locale: Locale = 'ko'): Promise<void> {
+  const client = requireSupabase(locale)
   const { error } = await client.auth.mfa.unenroll({ factorId })
-  if (error) throw new Error(mfaErrorMessage(error))
+  if (error) throw new Error(mfaErrorMessage(error, locale))
 }
 
 /**
@@ -226,10 +228,10 @@ export async function unenroll(factorId: string): Promise<void> {
  * 조회 자체가 실패하면 Error를 던지므로 호출 쪽에서 처리해야 한다
  * (실패를 "승급 불필요"로 조용히 넘기지 않기 위함).
  */
-export async function needsMfaStepUp(): Promise<boolean> {
-  const client = requireSupabase()
+export async function needsMfaStepUp(locale: Locale = 'ko'): Promise<boolean> {
+  const client = requireSupabase(locale)
   const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel()
-  if (error) throw new Error(mfaErrorMessage(error))
+  if (error) throw new Error(mfaErrorMessage(error, locale))
   return needsStepUp(data.currentLevel, data.nextLevel)
 }
 
@@ -242,12 +244,13 @@ export async function needsMfaStepUp(): Promise<boolean> {
 export async function reauthenticateWithPassword(
   email: string,
   password: string,
+  locale: Locale = 'ko',
 ): Promise<void> {
-  requireSupabase()
+  requireSupabase(locale)
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
   if (!url || !anonKey) {
-    throw new Error('데모 모드에서는 비밀번호를 확인할 수 없어요.')
+    throw new Error(MESSAGES[locale].mfaErrDemoPassword)
   }
   const tempClient = createClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -257,7 +260,7 @@ export async function reauthenticateWithPassword(
       email: email.trim(),
       password,
     })
-    if (error) throw new Error(mfaErrorMessage(error))
+    if (error) throw new Error(mfaErrorMessage(error, locale))
   } finally {
     // 비밀번호 검증용으로 발급된 세션은 남기지 않는다.
     await tempClient.auth.signOut({ scope: 'local' }).catch(() => undefined)

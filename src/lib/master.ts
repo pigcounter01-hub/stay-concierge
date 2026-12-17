@@ -1,3 +1,4 @@
+import { MESSAGES, type Locale } from './i18n'
 import type { Property, PropertyType } from './properties'
 
 export type Role = 'operator' | 'master'
@@ -65,10 +66,10 @@ export function masterAccess(
 }
 
 /** 마스터 수정 사유: 서버와 같은 규칙(2~500자) */
-export function validateReason(reason: string): string | null {
+export function validateReason(reason: string, locale: Locale = 'ko'): string | null {
   const trimmed = reason.trim()
-  if (trimmed.length < 2) return '수정 사유를 2자 이상 입력해 주세요.'
-  if (trimmed.length > 500) return '수정 사유는 500자 이하로 입력해 주세요.'
+  if (trimmed.length < 2) return MESSAGES[locale].masterReasonTooShort
+  if (trimmed.length > 500) return MESSAGES[locale].masterReasonTooLong
   return null
 }
 
@@ -86,19 +87,22 @@ export function canChangeSubscription(
   return to === 'TRIAL' || to === 'ACTIVE'
 }
 
-export function validateSubscription(input: {
-  status: string
-  propertyLimit: number
-}): string | null {
+export function validateSubscription(
+  input: {
+    status: string
+    propertyLimit: number
+  },
+  locale: Locale = 'ko',
+): string | null {
   if (!['TRIAL', 'ACTIVE', 'EXPIRED'].includes(input.status)) {
-    return '구독 상태가 올바르지 않습니다.'
+    return MESSAGES[locale].masterSubscriptionInvalid
   }
   if (
     !Number.isInteger(input.propertyLimit) ||
     input.propertyLimit < 0 ||
     input.propertyLimit > 10000
   ) {
-    return '숙소 한도가 올바르지 않습니다.'
+    return MESSAGES[locale].masterPropertyLimitInvalid
   }
   return null
 }
