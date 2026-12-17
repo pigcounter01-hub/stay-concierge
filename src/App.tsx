@@ -57,7 +57,7 @@ import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/pu
 import type { Role } from './lib/master'
 import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
 import { APP_ENV_LABELS } from './lib/env'
-import { LanguageSwitcher } from './lib/i18n'
+import { LanguageSwitcher, useI18n } from './lib/i18n'
 import { validateVideoUrl } from './lib/media'
 import { isFeatureEnabled } from './lib/features'
 import {
@@ -93,16 +93,18 @@ const GuestExtrasPages = lazy(() =>
 )
 
 function PageFallback() {
+  const { t } = useI18n()
   return (
     <main className="mx-auto max-w-xl px-4 py-10" aria-busy="true">
       <div className="h-6 w-40 animate-pulse rounded bg-neutral-200" />
       <div className="mt-4 h-24 animate-pulse rounded-xl bg-neutral-100" />
-      <p className="mt-3 text-sm text-neutral-600">불러오는 중…</p>
+      <p className="mt-3 text-sm text-neutral-700">{t('loading')}</p>
     </main>
   )
 }
 
 function InstallButton() {
+  const { t } = useI18n()
   const [promptEvent, setPromptEvent] = useState<Event & {
     prompt: () => Promise<void>
   } | null>(null)
@@ -121,7 +123,7 @@ function InstallButton() {
       onClick={() => void promptEvent.prompt()}
       className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold"
     >
-      앱 설치
+      {t('installApp')}
     </button>
   )
 }
@@ -171,7 +173,8 @@ const errorMessage = friendlyErrorMessage
 export default function App() {
   const route = parseRoute(window.location.pathname)
   let page: import('react').ReactNode
-  if (route.kind === 'guide') page = <PublicGuidePage slug={route.slug} />
+  if (route.kind === 'sample') page = <PublicGuidePage slug="sample" sample />
+  else if (route.kind === 'guide') page = <PublicGuidePage slug={route.slug} />
   else if (route.kind === 'guideContent') {
     page = <PublicGuidePage slug={route.slug} contentId={route.contentId} />
   } else if (route.kind === 'requestForm' || route.kind === 'myRequest') {
@@ -197,6 +200,7 @@ export default function App() {
 }
 
 function OfflineBanner() {
+  const { t } = useI18n()
   const [online, setOnline] = useState(() => navigator.onLine)
   useEffect(() => {
     const on = () => setOnline(true)
@@ -211,7 +215,7 @@ function OfflineBanner() {
   if (online) return null
   return (
     <p role="alert" className="mx-auto mt-4 max-w-3xl rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-      인터넷 연결이 끊겼어요. 입력한 내용은 그대로 두고, 연결이 돌아오면 다시 시도해 주세요.
+      {t('offlineNotice')}
     </p>
   )
 }
@@ -225,6 +229,7 @@ function OnboardingChecklist({
   publicGuideCount: number
   published: boolean
 }) {
+  const { t } = useI18n()
   const [dismissed, setDismissed] = useState(
     () => localStorage.getItem('stay-concierge-onboarding-dismissed') === '1',
   )
@@ -232,9 +237,9 @@ function OnboardingChecklist({
   const progress = onboardingProgress(steps)
   if (dismissed || progress.complete) return null
   return (
-    <section aria-label="시작 체크리스트" className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
+    <section aria-label={t('gettingStarted')} className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">처음 시작하기 ({progress.doneCount}/{progress.total})</h2>
+        <h2 className="font-bold">{t('gettingStarted')} ({progress.doneCount}/{progress.total})</h2>
         <button
           type="button"
           onClick={() => {
@@ -243,7 +248,7 @@ function OnboardingChecklist({
           }}
           className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-neutral-600"
         >
-          닫기
+          {t('close')}
         </button>
       </div>
       <ol className="mt-2 space-y-2">
@@ -266,6 +271,7 @@ function OnboardingChecklist({
 }
 
 function OperatorApp() {
+  const { t } = useI18n()
   const [userId, setUserId] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState('')
   const [recovery, setRecovery] = useState(() => isRecoveryHash(window.location.hash))
@@ -889,7 +895,7 @@ function OperatorApp() {
           }}
           className="mt-5 min-h-11 rounded-lg border px-4 py-2 font-semibold"
         >
-          로그아웃
+          {t('logout')}
         </button>
       </main>
     )
@@ -924,7 +930,7 @@ function OperatorApp() {
           <p className="text-sm font-semibold text-neutral-500">
             Stay Concierge LITE · {APP_ENV_LABELS[appEnv]}
           </p>
-          <h1 className="text-2xl font-bold">내 숙소</h1>
+          <h1 className="text-2xl font-bold">{t('myProperties')}</h1>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <LanguageSwitcher />
@@ -949,7 +955,7 @@ function OperatorApp() {
 
       {demo && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          로컬 데모 모드입니다. 데이터는 이 브라우저에만 저장됩니다.
+          {t('demoModeNotice')}
         </p>
       )}
       {message && (
@@ -965,19 +971,21 @@ function OperatorApp() {
       {loading && (
         <div className="mt-4" aria-busy="true">
           <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
-          <p className="mt-2 text-sm text-neutral-600">불러오는 중…</p>
+          <p className="mt-2 text-sm text-neutral-700">{t('loading')}</p>
         </div>
       )}
 
       <form onSubmit={saveProperty} className="mt-6 space-y-3 rounded-xl border p-4">
-        <h2 className="font-bold">{editing ? '숙소 수정' : '숙소 등록'}</h2>
+        <h2 className="font-bold">{editing ? t('propertyEdit') : t('propertyRegister')}</h2>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="숙소명 (예: 신촌 원룸)"
+          placeholder={t('propertyName')}
+          aria-label={t('propertyName')}
           className="w-full rounded-lg border p-3"
         />
         <select
+          aria-label={t('propertyType')}
           value={type}
           onChange={(e) => setType(e.target.value as PropertyType)}
           className="w-full rounded-lg border p-3"
@@ -989,7 +997,8 @@ function OperatorApp() {
         <input
           value={contactGuide}
           onChange={(e) => setContactGuide(e.target.value)}
-          placeholder="연락 안내 (예: 예약 플랫폼 메시지로 연락해 주세요)"
+          placeholder={t('contactGuide')}
+          aria-label={t('contactGuide')}
           className="w-full rounded-lg border p-3"
         />
         <fieldset className="rounded-lg border p-3">
@@ -1153,7 +1162,8 @@ function OperatorApp() {
         <input
           value={reviewUrl}
           onChange={(e) => setReviewUrl(e.target.value)}
-          placeholder="외부 후기 링크 URL (선택, 예: 예약 플랫폼 후기 페이지)"
+          placeholder={t('reviewUrl')}
+          aria-label={t('reviewUrl')}
           className="w-full rounded-lg border p-3"
         />
         <label className="block text-sm">
@@ -1184,7 +1194,7 @@ function OperatorApp() {
             disabled={busy}
             className="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
           >
-            {busy ? '저장 중…' : editing ? '수정 저장' : '등록'}
+            {busy ? t('saving') : editing ? t('saveChanges') : t('register')}
           </button>
           {editing && (
             <button
@@ -1193,7 +1203,7 @@ function OperatorApp() {
               disabled={busy}
               className="rounded-lg border px-4 py-2 disabled:opacity-50"
             >
-              취소
+              {t('cancel')}
             </button>
           )}
         </div>
@@ -1202,7 +1212,7 @@ function OperatorApp() {
       <section className="mt-6 space-y-3">
         {mine.length === 0 && !loading && (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
-            아직 등록한 숙소가 없어요. 위에서 첫 숙소를 등록해 보세요.
+            {t('noPropertiesYet')}
           </p>
         )}
         {mine.map((p) => (
@@ -1214,16 +1224,16 @@ function OperatorApp() {
               <h3 className="font-bold break-words">{p.name}</h3>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">{p.type}</span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                {p.published ? '발행됨' : '미발행'}
+                {p.published ? t('published') : t('unpublished')}
               </span>
               {!p.isActive && (
                 <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">
-                  비활성
+                  {t('inactive')}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm break-all text-neutral-600">
-              공개 주소: /g/{p.publicSlug}
+              {t('publicAddress')}: /g/{p.publicSlug}
             </p>
             {p.contactGuide && <p className="mt-1 text-sm break-words">{p.contactGuide}</p>}
             {p.coverImageUrl && (
@@ -1244,19 +1254,19 @@ function OperatorApp() {
                   setSelectedId(p.id)
                   setPublishConfirmed(false)
                 }}
-                className="rounded-lg border px-3 py-1.5 font-semibold"
+                className="min-h-11 rounded-lg border px-3 py-1.5 font-semibold"
               >
-                안내 편집
+                {t('editGuides')}
               </button>
-              <button onClick={() => startEdit(p)} className="rounded-lg border px-3 py-1.5">
-                수정
+              <button onClick={() => startEdit(p)} className="min-h-11 rounded-lg border px-3 py-1.5">
+                {t('edit')}
               </button>
               <button
                 onClick={() => void duplicate(p)}
                 disabled={busy}
-                className="rounded-lg border px-3 py-1.5 disabled:opacity-50"
+                className="min-h-11 rounded-lg border px-3 py-1.5 disabled:opacity-50"
               >
-                복제
+                {t('duplicate')}
               </button>
               <button
                 onClick={() =>
@@ -1267,9 +1277,9 @@ function OperatorApp() {
                   )
                 }
                 disabled={busy}
-                className="rounded-lg border px-3 py-1.5 disabled:opacity-50"
+                className="min-h-11 rounded-lg border px-3 py-1.5 disabled:opacity-50"
               >
-                {p.isActive ? '비활성화' : '다시 활성화'}
+                {p.isActive ? t('deactivate') : t('reactivate')}
               </button>
             </div>
           </article>
@@ -2026,7 +2036,7 @@ function ContentEditor({
                     void handleQuick(item, { visibility: 'private' }, '안내를 숨겼어요.')
                   }
                   disabled={busy}
-                  className="rounded-lg border px-3 py-1.5 disabled:opacity-50"
+                  className="min-h-11 rounded-lg border px-3 py-1.5 disabled:opacity-50"
                 >
                   숨기기
                 </button>
@@ -2036,7 +2046,7 @@ function ContentEditor({
                     void handleQuick(item, { visibility: 'private' }, '해당 없음으로 숨겼어요.')
                   }
                   disabled={busy}
-                  className="rounded-lg border px-3 py-1.5 disabled:opacity-50"
+                  className="min-h-11 rounded-lg border px-3 py-1.5 disabled:opacity-50"
                 >
                   해당 없음
                 </button>

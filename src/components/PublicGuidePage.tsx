@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react'
 import { fetchPublicGuide, recordSelfHelp, type PublicGuide } from '../lib/api'
 import { requestFormUrl, requestTypeForCategory } from '../lib/requests'
-import { guideContentUrl, guideUrl, priorityContents } from '../lib/publicGuide'
-import { loadDemoGuide } from '../lib/demoGuide'
+import {
+  filterContentsByCategory,
+  guideCategories,
+  guideContentUrl,
+  guideUrl,
+  priorityContents,
+  quickLinksFor,
+} from '../lib/publicGuide'
+import { loadDemoGuide, loadSampleGuide } from '../lib/demoGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
+import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { localizedContent } from '../lib/competitor'
 import {
@@ -23,11 +31,12 @@ function GuideImage({
   alt: string
   className: string
 }) {
+  const { t } = useI18n()
   const [failed, setFailed] = useState(false)
   if (failed) {
     return (
-      <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-600 break-words">
-        사진을 불러오지 못했어요. 아래 안내를 확인해 주세요.
+      <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700 break-words">
+        {t('photoLoadFailed')}
       </p>
     )
   }
@@ -44,19 +53,20 @@ function GuideImage({
 
 /** 대표사진 갤러리: 큰 사진 + 썸네일·이전/다음으로 넘겨보기 */
 function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
+  const { t } = useI18n()
   const [index, setIndex] = useState(0)
   const [failed, setFailed] = useState<Set<string>>(new Set())
   const visible = urls.filter((url) => !failed.has(url))
   if (visible.length === 0) {
     return urls.length > 0 ? (
-      <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-600 break-words">
-        사진을 불러오지 못했어요. 아래 안내를 확인해 주세요.
+      <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700 break-words">
+        {t('photoLoadFailed')}
       </p>
     ) : null
   }
   const current = visible[Math.min(index, visible.length - 1)]
   return (
-    <section aria-label={`${name} 대표 사진`} className="mt-4">
+    <section aria-label={`${name} ${t('coverPhotos')}`} className="mt-4">
       <img
         key={current}
         src={current}
@@ -71,24 +81,24 @@ function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
           <div className="mt-2 flex items-center justify-between gap-2">
             <button
               type="button"
-              aria-label="이전 사진"
+              aria-label={t('prevPhoto')}
               onClick={() =>
                 setIndex((prev) => (prev - 1 + visible.length) % visible.length)
               }
               className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold"
             >
-              ← 이전
+              ← {t('prev')}
             </button>
             <span className="text-sm text-neutral-600">
               {Math.min(index, visible.length - 1) + 1} / {visible.length}
             </span>
             <button
               type="button"
-              aria-label="다음 사진"
+              aria-label={t('nextPhoto')}
               onClick={() => setIndex((prev) => (prev + 1) % visible.length)}
               className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold"
             >
-              다음 →
+              {t('next')} →
             </button>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -96,7 +106,7 @@ function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
               <button
                 key={url}
                 type="button"
-                aria-label={`대표 사진 ${i + 1} 보기`}
+                aria-label={`${t('coverPhotos')} ${i + 1} ${t('viewPhoto')}`}
                 aria-pressed={url === current}
                 onClick={() => setIndex(i)}
                 className={`min-h-11 overflow-hidden rounded-lg border ${
@@ -122,23 +132,28 @@ function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
 export default function PublicGuidePage({
   slug,
   contentId,
+  sample = false,
 }: {
   slug: string
   contentId?: string
+  sample?: boolean
 }) {
   const { locale, t } = useI18n()
   const [guide, setGuide] = useState<PublicGuide | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selfHelp, setSelfHelp] = useState<'resolved' | 'unresolved' | ''>('')
+  const [category, setCategory] = useState('')
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError('')
-    const load = isSupabaseConfigured
-      ? fetchPublicGuide(slug)
-      : Promise.resolve(loadDemoGuide(slug))
+    const load = sample
+      ? Promise.resolve(loadSampleGuide())
+      : isSupabaseConfigured
+        ? fetchPublicGuide(slug)
+        : Promise.resolve(loadDemoGuide(slug))
     load
       .then((result) => {
         if (!cancelled) setGuide(result)
@@ -152,7 +167,7 @@ export default function PublicGuidePage({
     return () => {
       cancelled = true
     }
-  }, [slug])
+  }, [slug, sample])
 
   if (loading) {
     return (
@@ -277,7 +292,7 @@ export default function PublicGuidePage({
                   <button
                     onClick={() => {
                       setSelfHelp('resolved')
-                      if (isSupabaseConfigured) {
+                      if (isSupabaseConfigured && !sample) {
                         void recordSelfHelp({
                           slug,
                           contentId: selected.id,
@@ -298,7 +313,7 @@ export default function PublicGuidePage({
                     )}
                     onClick={() => {
                       setSelfHelp('unresolved')
-                      if (isSupabaseConfigured) {
+                      if (isSupabaseConfigured && !sample) {
                         void recordSelfHelp({
                           slug,
                           contentId: selected.id,
@@ -339,6 +354,60 @@ export default function PublicGuidePage({
       <p className="mt-1 text-sm text-neutral-600 break-words">
         {property.type} {t('livingGuide')}
       </p>
+      {sample && (
+        <div role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+            {t('sampleBadge')}
+          </span>
+          <p className="mt-2 text-sm text-amber-900 break-words">{t('sampleNotice')}</p>
+          <a
+            href={appRootUrl(origin)}
+            className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline break-words"
+          >
+            {t('backToLogin')}
+          </a>
+        </div>
+      )}
+      <nav aria-label={t('quickLinks')} className="mt-4">
+        <ul className="flex flex-wrap gap-2">
+          {quickLinksFor({
+            hasWifi: Boolean(wifi.ssid.trim()),
+            hasPriority: priority.length > 0,
+            hasContents: contents.length > 0,
+            hasPlaces: localPlaces.length > 0,
+            hasServices: true,
+          }).map((link) => (
+            <li key={link.id}>
+              <a
+                href={`#${link.anchor}`}
+                className="inline-flex min-h-11 items-center rounded-full border px-3 py-2 text-sm font-semibold break-words"
+              >
+                {link.id === 'wifi'
+                  ? t('wifi')
+                  : link.id === 'frequent'
+                    ? t('frequentGuides')
+                    : link.id === 'allGuides'
+                      ? t('allGuides')
+                      : link.id === 'nearby'
+                        ? t('nearbyPlaces')
+                        : link.id === 'services'
+                          ? t('services')
+                          : t('checkout')}
+              </a>
+            </li>
+          ))}
+          {!sample && (
+            <li>
+              <a
+                href={requestFormUrl(origin, slug)}
+                className="inline-flex min-h-11 items-center rounded-full bg-neutral-900 px-3 py-2 text-sm font-semibold text-white break-words"
+              >
+                {t('helpRequest')}
+              </a>
+            </li>
+          )}
+        </ul>
+      </nav>
       <CoverGallery
         name={property.name}
         urls={
@@ -352,10 +421,10 @@ export default function PublicGuidePage({
 
       <WifiCard wifi={wifi} />
 
-      <GuideSearch slug={slug} contents={contents} translations={translations} />
+      <GuideSearch slug={slug} contents={contents} translations={translations} sample={sample} />
 
       {priority.length > 0 && (
-        <section className="mt-6">
+        <section id="frequent-guides" className="mt-6 scroll-mt-4">
           <h2 className="font-bold break-words">{t('frequentGuides')}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2">
             {priority.map((item) => {
@@ -374,6 +443,13 @@ export default function PublicGuidePage({
                 </a>
               )
             })}
+            {sample ? (
+              <div className="min-h-11 rounded-xl border border-dashed p-3 break-words" aria-disabled="true">
+                <span className="text-xs font-semibold text-neutral-600 break-words">{t('helpRequest')}</span>
+                <span className="mt-1 block font-semibold break-words">{t('requestOperator')}</span>
+                <span className="mt-1 block text-xs text-neutral-600 break-words">{t('sampleActionDisabled')}</span>
+              </div>
+            ) : (
             <a
               href={requestFormUrl(origin, slug)}
               aria-label={t('requestOperator')}
@@ -387,19 +463,42 @@ export default function PublicGuidePage({
                 {t('requestHint')}
               </span>
             </a>
+            )}
           </div>
         </section>
       )}
 
-      <section className="mt-8">
+      <section id="all-guides" className="mt-8 scroll-mt-4">
         <h2 className="font-bold break-words">{t('allGuides')}</h2>
+        {guideCategories(contents).length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('guideCategoryFilter')}>
+            {['', ...guideCategories(contents)].map((c) => (
+              <button
+                key={c || 'all'}
+                type="button"
+                onClick={() => setCategory(c)}
+                aria-pressed={category === c}
+                className={`min-h-11 rounded-full border px-3 py-2 text-sm font-semibold break-words ${
+                  category === c ? 'bg-neutral-900 text-white' : ''
+                }`}
+              >
+                {c || t('allCategories')}
+              </button>
+            ))}
+          </div>
+        )}
         {contents.length === 0 ? (
           <p className="mt-3 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600 break-words">
             {t('noGuides')}
           </p>
         ) : (
+          filterContentsByCategory(contents, category).length === 0 ? (
+            <p className="mt-3 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-700 break-words">
+              {t('noGuidesInCategory')}
+            </p>
+          ) : (
           <ul className="mt-3 space-y-2">
-            {contents.map((item) => {
+            {filterContentsByCategory(contents, category).map((item) => {
               const text = localizedContent(item, translations.filter((row) => row.contentId === item.id), locale)
               return (
                 <li key={item.id}>
@@ -419,14 +518,30 @@ export default function PublicGuidePage({
               )
             })}
           </ul>
+          )
         )}
       </section>
 
       <LocalPlacesSection places={localPlaces} />
 
-      <ServiceSection slug={slug} items={serviceItems} />
+      <ServiceSection slug={slug} items={serviceItems} sample={sample} />
 
-      <section className="mt-8 grid grid-cols-2 gap-2">
+      <section id="checkout-feedback" className="mt-8 grid scroll-mt-4 grid-cols-2 gap-2">
+        {sample ? (
+          <>
+            <div className="min-h-11 rounded-xl border border-dashed p-3 break-words" aria-disabled="true">
+              <span className="text-xs font-semibold text-neutral-600 break-words">{t('checkout')}</span>
+              <span className="mt-1 block font-semibold break-words">{t('checkoutAction')}</span>
+              <span className="mt-1 block text-xs text-neutral-600 break-words">{t('sampleActionDisabled')}</span>
+            </div>
+            <div className="min-h-11 rounded-xl border border-dashed p-3 break-words" aria-disabled="true">
+              <span className="text-xs font-semibold text-neutral-600 break-words">{t('feedback')}</span>
+              <span className="mt-1 block font-semibold break-words">{t('feedbackAction')}</span>
+              <span className="mt-1 block text-xs text-neutral-600 break-words">{t('sampleActionDisabled')}</span>
+            </div>
+          </>
+        ) : (
+          <>
         <a
           href={checkoutUrl(origin, slug)}
           aria-label={t('checkoutAction')}
@@ -453,6 +568,8 @@ export default function PublicGuidePage({
             {t('feedbackHint')}
           </span>
         </a>
+          </>
+        )}
       </section>
 
       <p className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900 break-words">
