@@ -15,6 +15,7 @@ export function sanitizeErrorText(text: string): string {
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
     .replace(/(access_token|refresh_token|token|password|apikey|api_key)=[^&\s]+/gi, '$1=[redacted]')
     .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[jwt]')
+    .replace(/\b[0-9a-f]{64}\b/gi, '[token]')
     .slice(0, 500)
 }
 

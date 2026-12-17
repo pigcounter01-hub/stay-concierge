@@ -21,6 +21,7 @@ import { guideUrl } from '../lib/publicGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { loadDemoGuide } from '../lib/demoGuide'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import { safeExternalUrl } from '../lib/security'
 
 
 function useGuide(slug: string) {
@@ -142,9 +143,9 @@ export function ReviewGuideBox({
     <section className="mt-6 rounded-xl border p-4">
       <h2 className="font-bold break-words">{title}</h2>
       <p className="mt-1 text-sm text-neutral-700 break-words">{body}</p>
-      {reviewUrl ? (
+      {safeExternalUrl(reviewUrl) ? (
         <a
-          href={reviewUrl}
+          href={safeExternalUrl(reviewUrl) ?? undefined}
           target="_blank"
           rel="noreferrer"
           aria-label={t('openReviewPage')}

@@ -59,6 +59,7 @@ import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
 import { APP_ENV_LABEL_KEYS } from './lib/env'
 import { LanguageSwitcher, useI18n } from './lib/i18n'
 import { validateVideoUrl } from './lib/media'
+import { validateReferenceUrl } from './lib/security'
 import { isFeatureEnabled } from './lib/features'
 import {
   prepareCoverPhoto,
@@ -1609,6 +1610,11 @@ function ContentEditor({
     const videoError = validateVideoUrl(videoUrl, locale)
     if (videoError) {
       onMessage(videoError)
+      return
+    }
+    const linkError = validateReferenceUrl(linkUrl, locale)
+    if (linkError) {
+      onMessage(linkError)
       return
     }
     if (selectedPhoto && demo) {
