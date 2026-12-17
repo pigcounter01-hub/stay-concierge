@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import {
+  canAccessProperty,
+  duplicateProperty,
+  uniqueSlug,
+  validateProperty,
+  visibleProperties,
+  type ContentItem,
+  type Property,
+} from './properties'
+
+const base: Property = {
+  id: 'p1',
+  ownerId: 'operator-a',
+  name: '신촌 원룸',
+  type: '원룸',
+  publicSlug: '신촌-원룸',
+  contactGuide: '플랫폼 메시지로 연락',
+  coverImageUrl: '',
+  published: true,
+  isActive: true,
+  createdAt: '2026-12-17T00:00:00Z',
+}
+
+describe('운영자 A/B 격리', () => {
+  it('본인 숙소만 접근할 수 있다', () => {
+    expect(canAccessProperty('operator-a', base)).toBe(true)
+    expect(canAccessProperty('operator-b', base)).toBe(false)
+  })
+
+  it('목록에는 본인 숙소만 보인다', () => {
+    const other = { ...base, id: 'p2', ownerId: 'operator-b' }
+    expect(visibleProperties('operator-a', [base, other]).map((p) => p.id)).toEqual(['p1'])
+    expect(visibleProperties('operator-b', [base, other]).map((p) => p.id)).toEqual(['p2'])
+  })
+})
+
+describe('숙소 복제', () => {
+  it('콘텐츠만 복사하고 새 숙소는 미발행으로 시작한다', () => {
+    const contents: ContentItem[] = [
+      { id: 'c1', propertyId: 'p1', category: '냉난방', title: '난방', body: '...', visibility: 'public', sortOrder: 1 },
+      { id: 'c2', propertyId: 'other', category: '세탁', title: '세탁', body: '...', visibility: 'public', sortOrder: 1 },
+    ]
+    let n = 0
+    const { property, contents: copied } = duplicateProperty(
+      base, contents, [base.publicSlug], () => `new-${++n}`, '2026-12-17T01:00:00Z',
+    )
+    expect(property.id).not.toBe(base.id)
+    expect(property.published).toBe(false)
+    expect(property.publicSlug).not.toBe(base.publicSlug)
+    expect(copied).toHaveLength(1)
+    expect(copied[0].propertyId).toBe(property.id)
+    expect(copied[0].id).not.toBe('c1')
+  })
+})
+
+describe('검증과 slug', () => {
+  it('빈 숙소명을 막는다', () => {
+    expect(validateProperty({ name: '  ' })).not.toBeNull()
+    expect(validateProperty({ name: '신촌 원룸' })).toBeNull()
+  })
+  it('중복 slug에 번호를 붙인다', () => {
+    expect(uniqueSlug('신촌 원룸', ['신촌-원룸'])).toBe('신촌-원룸-2')
+  })
+})

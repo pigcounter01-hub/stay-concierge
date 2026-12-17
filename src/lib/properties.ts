@@ -1,0 +1,85 @@
+export type PropertyType = '원룸' | '오피스텔' | '투룸' | '레지던스'
+
+export interface Property {
+  id: string
+  ownerId: string
+  name: string
+  type: PropertyType
+  publicSlug: string
+  contactGuide: string
+  coverImageUrl: string
+  published: boolean
+  isActive: boolean
+  createdAt: string
+}
+
+export interface ContentItem {
+  id: string
+  propertyId: string
+  category: string
+  title: string
+  body: string
+  visibility: 'public' | 'private'
+  sortOrder: number
+}
+
+/** 운영자 본인 데이터만 접근 가능 (서버 RLS와 같은 규칙을 클라이언트에서도 검증) */
+export function canAccessProperty(userId: string, property: Property): boolean {
+  return property.ownerId === userId
+}
+
+export function visibleProperties(userId: string, properties: Property[]): Property[] {
+  return properties.filter((p) => canAccessProperty(userId, p))
+}
+
+export function slugify(name: string): string {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9가-힣]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return base || 'property'
+}
+
+export function uniqueSlug(name: string, existing: string[]): string {
+  const base = slugify(name)
+  if (!existing.includes(base)) return base
+  let n = 2
+  while (existing.includes(`${base}-${n}`)) n += 1
+  return `${base}-${n}`
+}
+
+export function validateProperty(input: { name: string }): string | null {
+  if (!input.name.trim()) return '숙소명을 입력해 주세요.'
+  if (input.name.trim().length > 60) return '숙소명은 60자 이내로 입력해 주세요.'
+  return null
+}
+
+/**
+ * 숙소 복제: 콘텐츠만 복사한다.
+ * 요청·후기·토큰·구독 상태는 복제 대상이 아니며, 새 숙소는 비공개·미발행으로 시작한다.
+ */
+export function duplicateProperty(
+  source: Property,
+  contents: ContentItem[],
+  existingSlugs: string[],
+  newId: () => string,
+  now: string,
+): { property: Property; contents: ContentItem[] } {
+  const property: Property = {
+    id: newId(),
+    ownerId: source.ownerId,
+    name: `${source.name} 복사본`,
+    type: source.type,
+    publicSlug: uniqueSlug(`${source.name} 복사본`, existingSlugs),
+    contactGuide: source.contactGuide,
+    coverImageUrl: source.coverImageUrl,
+    published: false,
+    isActive: true,
+    createdAt: now,
+  }
+  const copied = contents
+    .filter((c) => c.propertyId === source.id)
+    .map((c) => ({ ...c, id: newId(), propertyId: property.id }))
+  return { property, contents: copied }
+}
