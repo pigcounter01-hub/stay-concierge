@@ -99,7 +99,7 @@ security definer
 set search_path = public
 as $$
   select encode(
-    digest(
+    extensions.digest(
       coalesce(
         split_part(
           coalesce(
@@ -178,12 +178,12 @@ begin
     raise exception '요청이 너무 많습니다. 잠시 뒤 다시 시도하거나 운영자에게 직접 연락해 주세요.';
   end if;
 
-  v_token := encode(gen_random_bytes(32), 'hex');
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
   insert into public.guest_requests
     (property_id, type, body, token_hash, idempotency_key, ip_hash)
   values
     (v_property_id, p_type, trim(p_body),
-     encode(digest(v_token, 'sha256'), 'hex'), p_idempotency_key, v_ip_hash)
+     encode(extensions.digest(v_token, 'sha256'), 'hex'), p_idempotency_key, v_ip_hash)
   returning * into v_request;
 
   insert into public.request_events (request_id, actor_type, status, message)
@@ -233,7 +233,7 @@ as $$
   ) end
   from (
     select * from public.guest_requests
-    where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+    where token_hash = encode(extensions.digest(coalesce(p_token, ''), 'sha256'), 'hex')
       and revoked_at is null
       and expires_at > now()
     limit 1
@@ -268,7 +268,7 @@ begin
 
   select * into v_request
   from public.guest_requests
-  where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+  where token_hash = encode(extensions.digest(coalesce(p_token, ''), 'sha256'), 'hex')
     and revoked_at is null
     and expires_at > now();
   if not found then
@@ -314,7 +314,7 @@ begin
   from public.guest_requests r
   where a.id = p_attachment_id
     and a.request_id = r.id
-    and r.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+    and r.token_hash = encode(extensions.digest(coalesce(p_token, ''), 'sha256'), 'hex')
     and r.revoked_at is null
     and r.expires_at > now();
   get diagnostics v_count = row_count;
