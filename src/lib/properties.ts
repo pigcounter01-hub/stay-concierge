@@ -10,6 +10,11 @@ export interface Property {
   publicSlug: string
   contactGuide: string
   coverImageUrl: string
+  /**
+   * 직접 업로드한 대표사진의 Storage 경로(선택).
+   * 외부 URL 대표사진은 비어 있고, 교체·삭제 정리 대상은 이 경로가 있는 파일만이다.
+   */
+  coverImageStoragePath?: string
   published: boolean
   isActive: boolean
   createdAt: string
@@ -91,6 +96,9 @@ export function duplicateProperty(
     publicSlug: uniqueSlug(`${source.name} 복사본`, existingSlugs),
     contactGuide: source.contactGuide,
     coverImageUrl: source.coverImageUrl,
+    // 업로드 파일 경로는 원본 숙소 전용이라 복제본에 그대로 넘기지 않는다.
+    // 실제 복제에서는 파일을 새 숙소 cover 경로로 복사한 뒤 이 값을 채운다.
+    coverImageStoragePath: '',
     published: false,
     isActive: true,
     createdAt: now,

@@ -13,8 +13,10 @@ import QrCode from './components/QrCode'
 import AuthPanel from './components/AuthPanel'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
+  copyCoverPhoto,
   copyGuidePhoto,
   deleteContent,
+  deleteCoverPhoto,
   deleteGuidePhoto,
   fetchContents,
   fetchMyProfile,
@@ -23,6 +25,7 @@ import {
   insertProperty,
   saveContent,
   updateProperty,
+  uploadCoverPhoto,
   uploadGuidePhoto,
 } from './lib/api'
 import {
@@ -41,7 +44,11 @@ import { APP_ENV_LABELS } from './lib/env'
 import { LanguageSwitcher } from './lib/i18n'
 import { validateVideoUrl } from './lib/media'
 import { isFeatureEnabled } from './lib/features'
-import { prepareGuidePhoto, validateGuidePhotoFile } from './lib/guidePhoto'
+import {
+  prepareCoverPhoto,
+  prepareGuidePhoto,
+  validateGuidePhotoFile,
+} from './lib/guidePhoto'
 import { reportError } from './lib/errors'
 
 const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
@@ -111,6 +118,7 @@ function loadDemoProperties(): Property[] {
       ? p.checkoutItems
       : [...DEFAULT_CHECKOUT_ITEMS],
     reviewUrl: p.reviewUrl ?? '',
+    coverImageStoragePath: p.coverImageStoragePath ?? '',
   }))
 }
 
@@ -154,6 +162,11 @@ function OperatorApp() {
   const [type, setType] = useState<PropertyType>('원룸')
   const [contactGuide, setContactGuide] = useState('')
   const [coverImageUrl, setCoverImageUrl] = useState('')
+  const [selectedCoverPhoto, setSelectedCoverPhoto] = useState<File | null>(null)
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState('')
+  const [coverPreviewFailed, setCoverPreviewFailed] = useState(false)
+  const [removeCoverPhoto, setRemoveCoverPhoto] = useState(false)
+  const [coverPhotoStatus, setCoverPhotoStatus] = useState('')
   const [reviewUrl, setReviewUrl] = useState('')
   const [checkoutItemsText, setCheckoutItemsText] = useState(
     DEFAULT_CHECKOUT_ITEMS.join('\n'),
@@ -272,6 +285,60 @@ function OperatorApp() {
     }
   }, [selectedId, userId])
 
+  function clearSelectedCoverPhoto() {
+    setSelectedCoverPhoto(null)
+    setCoverPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return ''
+    })
+    setCoverPhotoStatus('')
+  }
+
+  function resetPropertyForm() {
+    setEditing(null)
+    setName('')
+    setContactGuide('')
+    setCoverImageUrl('')
+    setReviewUrl('')
+    setCheckoutItemsText(DEFAULT_CHECKOUT_ITEMS.join('\n'))
+    setRemoveCoverPhoto(false)
+    setCoverPreviewFailed(false)
+    clearSelectedCoverPhoto()
+  }
+
+  function handleCoverPhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null
+    event.target.value = ''
+    if (!file) return
+    if (demo) {
+      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요. 고급 옵션에서 사진 URL을 입력해 주세요.')
+      return
+    }
+    const error = validateGuidePhotoFile(file, 'original')
+    if (error) {
+      setMessage(error)
+      return
+    }
+    clearSelectedCoverPhoto()
+    setSelectedCoverPhoto(file)
+    setCoverPreviewUrl(URL.createObjectURL(file))
+    setRemoveCoverPhoto(false)
+    setCoverPreviewFailed(false)
+    setCoverPhotoStatus('선택한 사진은 저장할 때 압축해 업로드합니다.')
+  }
+
+  async function cleanupCoverPhoto(path: string): Promise<boolean> {
+    if (!path || demo) return true
+    const ok = await deleteCoverPhoto(path)
+    if (!ok) {
+      void reportError(
+        'cover_photo_cleanup_failed',
+        new Error('이전 대표사진 파일을 정리하지 못했습니다.'),
+      )
+    }
+    return ok
+  }
+
   async function saveProperty(e: FormEvent) {
     e.preventDefault()
     if (!userId || busy) return
@@ -280,8 +347,26 @@ function OperatorApp() {
       setMessage(error)
       return
     }
+    if (selectedCoverPhoto && demo) {
+      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요. 고급 옵션에서 사진 URL을 입력해 주세요.')
+      return
+    }
+    const oldCoverImageUrl = editing?.coverImageUrl ?? ''
+    const oldCoverStoragePath = editing?.coverImageStoragePath ?? ''
+    const manualCoverImageUrl = removeCoverPhoto ? '' : coverImageUrl.trim()
+    // 업로드 정책은 숙소 행이 있어야 열리므로 먼저 숙소를 저장한다.
+    // 새 사진을 올리는 동안에는 기존 대표사진을 그대로 둬서 실패해도 깨지지 않는다.
+    const baseCoverImageUrl = selectedCoverPhoto ? oldCoverImageUrl : manualCoverImageUrl
+    const baseCoverStoragePath = selectedCoverPhoto
+      ? oldCoverStoragePath
+      : manualCoverImageUrl === oldCoverImageUrl
+        ? oldCoverStoragePath
+        : ''
     setBusy(true)
     setMessage('')
+    setCoverPhotoStatus(selectedCoverPhoto ? '숙소를 저장하는 중…' : coverPhotoStatus)
+    let saved: Property
+    let templateCount: number | null = null
     try {
       if (editing) {
         const updated: Property = {
@@ -289,13 +374,12 @@ function OperatorApp() {
           name: name.trim(),
           type,
           contactGuide,
-          coverImageUrl,
+          coverImageUrl: baseCoverImageUrl,
+          coverImageStoragePath: baseCoverStoragePath,
           reviewUrl: reviewUrl.trim(),
           checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
-        const saved = demo ? updated : await updateProperty(updated)
-        setProperties((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
-        setMessage('숙소를 수정했어요.')
+        saved = demo ? updated : await updateProperty(updated)
       } else {
         const property: Property = {
           id: crypto.randomUUID(),
@@ -304,36 +388,84 @@ function OperatorApp() {
           type,
           publicSlug: uniqueSlug(name, properties.map((p) => p.publicSlug)),
           contactGuide,
-          coverImageUrl,
+          coverImageUrl: baseCoverImageUrl,
+          coverImageStoragePath: baseCoverStoragePath,
           published: false,
           isActive: true,
           createdAt: new Date().toISOString(),
           reviewUrl: reviewUrl.trim(),
           checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
-        const saved = demo ? property : await insertProperty(property)
-        setProperties((prev) => [...prev, saved])
-        setSelectedId(saved.id)
+        saved = demo ? property : await insertProperty(property)
         if (useTemplate) {
           const drafts = createTemplateContents(type, saved.id, () => crypto.randomUUID())
           const inserted = demo ? drafts : await insertContents(drafts)
           setContents((prev) => [...prev, ...inserted])
-          setMessage(
-            `숙소를 등록하고 한국형 템플릿 ${inserted.length}개를 초안으로 만들었어요. 실제 정보로 수정하고 검수해 주세요.`,
-          )
-        } else {
-          setMessage('숙소를 등록했어요. 안내를 추가하고 검수 후 발행하세요.')
+          templateCount = inserted.length
         }
       }
-      setEditing(null)
-      setName('')
-      setContactGuide('')
-      setCoverImageUrl('')
-      setReviewUrl('')
-      setCheckoutItemsText(DEFAULT_CHECKOUT_ITEMS.join('\n'))
     } catch (err) {
-      // 입력값은 그대로 두고 오류만 알린다.
+      // 입력값과 선택한 사진은 그대로 두고 오류만 알린다.
+      setCoverPhotoStatus('')
       setMessage(`저장하지 못했어요: ${errorMessage(err)}`)
+      setBusy(false)
+      return
+    }
+
+    setProperties((prev) =>
+      prev.some((p) => p.id === saved.id)
+        ? prev.map((p) => (p.id === saved.id ? saved : p))
+        : [...prev, saved],
+    )
+    setSelectedId(saved.id)
+
+    try {
+      let cleanupOk = true
+      if (selectedCoverPhoto) {
+        setCoverPhotoStatus('대표사진을 압축하는 중… (위치정보 제거, 긴 변 1600px)')
+        const prepared = await prepareCoverPhoto(selectedCoverPhoto)
+        setCoverPhotoStatus('대표사진을 업로드하는 중…')
+        const uploaded = await uploadCoverPhoto({
+          ownerId: saved.ownerId,
+          propertyId: saved.id,
+          file: prepared,
+        })
+        try {
+          saved = await updateProperty({
+            ...saved,
+            coverImageUrl: uploaded.coverImageUrl,
+            coverImageStoragePath: uploaded.coverImageStoragePath,
+          })
+        } catch (err) {
+          // 숙소에 연결되지 않은 새 파일은 남기지 않는다.
+          await cleanupCoverPhoto(uploaded.coverImageStoragePath)
+          throw err
+        }
+        setProperties((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
+        cleanupOk =
+          oldCoverStoragePath && oldCoverStoragePath !== uploaded.coverImageStoragePath
+            ? await cleanupCoverPhoto(oldCoverStoragePath)
+            : true
+      } else if (oldCoverStoragePath && baseCoverStoragePath !== oldCoverStoragePath) {
+        cleanupOk = await cleanupCoverPhoto(oldCoverStoragePath)
+      }
+      const wasEditing = Boolean(editing)
+      resetPropertyForm()
+      setMessage(
+        cleanupOk
+          ? templateCount !== null
+            ? `숙소를 등록하고 한국형 템플릿 ${templateCount}개를 초안으로 만들었어요. 실제 정보로 수정하고 검수해 주세요.`
+            : wasEditing
+              ? '숙소를 수정했어요.'
+              : '숙소를 등록했어요. 안내를 추가하고 검수 후 발행하세요.'
+          : '숙소는 저장했어요. 이전 대표사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+      )
+    } catch (err) {
+      // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
+      setEditing(saved)
+      setCoverImageUrl(saved.coverImageUrl)
+      setCoverPhotoStatus('대표사진 저장에 실패했어요. 다시 저장하면 재시도합니다.')
+      setMessage(`숙소는 저장했지만 대표사진은 저장하지 못했어요: ${errorMessage(err)}`)
     } finally {
       setBusy(false)
     }
@@ -345,6 +477,9 @@ function OperatorApp() {
     setType(p.type)
     setContactGuide(p.contactGuide)
     setCoverImageUrl(p.coverImageUrl)
+    setRemoveCoverPhoto(false)
+    setCoverPreviewFailed(false)
+    clearSelectedCoverPhoto()
     setReviewUrl(p.reviewUrl ?? '')
     setCheckoutItemsText(
       (p.checkoutItems?.length ? p.checkoutItems : DEFAULT_CHECKOUT_ITEMS).join('\n'),
@@ -366,9 +501,33 @@ function OperatorApp() {
         () => crypto.randomUUID(),
         new Date().toISOString(),
       )
-      const saved = demo ? property : await insertProperty(property)
+      let saved = demo ? property : await insertProperty(property)
       let inserted = demo ? copied : await insertContents(copied)
       let photoCopyFailures = 0
+      let coverCopyFailed = false
+      if (!demo && p.coverImageStoragePath) {
+        try {
+          const copiedCover = await copyCoverPhoto({
+            sourcePath: p.coverImageStoragePath,
+            ownerId: saved.ownerId,
+            propertyId: saved.id,
+          })
+          saved = await updateProperty({
+            ...saved,
+            coverImageUrl: copiedCover.coverImageUrl,
+            coverImageStoragePath: copiedCover.coverImageStoragePath,
+          })
+        } catch (err) {
+          // 원본 파일을 공유하면 원본 교체·삭제 시 복제본 대표사진이 깨지므로 비운다.
+          coverCopyFailed = true
+          void reportError('cover_photo_cleanup_failed', err)
+          saved = await updateProperty({
+            ...saved,
+            coverImageUrl: '',
+            coverImageStoragePath: '',
+          })
+        }
+      }
       if (!demo) {
         const sourceByIndex = sourceContents.filter((c) => c.propertyId === p.id)
         const next: ContentItem[] = []
@@ -405,8 +564,12 @@ function OperatorApp() {
       setContents((prev) => [...prev, ...inserted])
       setSelectedId(saved.id)
       setMessage(
-        photoCopyFailures
-          ? `숙소를 복제했어요. 안내 사진 ${photoCopyFailures}장은 복사하지 못해 비워 뒀습니다.`
+        photoCopyFailures || coverCopyFailed
+          ? `숙소를 복제했어요.${coverCopyFailed ? ' 대표사진은 복사하지 못해 비워 뒀습니다.' : ''}${
+              photoCopyFailures
+                ? ` 안내 사진 ${photoCopyFailures}장은 복사하지 못해 비워 뒀습니다.`
+                : ''
+            }`
           : '숙소를 복제했어요. 새 숙소와 안내는 미발행·미검수 상태입니다.',
       )
     } catch (err) {
@@ -547,12 +710,116 @@ function OperatorApp() {
           placeholder="연락 안내 (예: 예약 플랫폼 메시지로 연락해 주세요)"
           className="w-full rounded-lg border p-3"
         />
-        <input
-          value={coverImageUrl}
-          onChange={(e) => setCoverImageUrl(e.target.value)}
-          placeholder="대표 사진 URL (선택)"
-          className="w-full rounded-lg border p-3"
-        />
+        <fieldset className="rounded-lg border p-3">
+          <legend className="px-1 text-sm font-semibold">대표 사진 (선택)</legend>
+          <p className="text-sm text-neutral-600">
+            숙소 사진을 파일로 올려 주세요. 공개 안내 상단에 보이며, 공개 주소로
+            저장되니 신분증·도어락 번호처럼 민감한 내용은 올리지 마세요.
+          </p>
+          {demo && (
+            <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+              데모 모드에서는 대표사진 업로드가 비활성화돼 있어요. 고급 옵션에서
+              사진 URL만 입력할 수 있습니다.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label
+              className={`inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-semibold ${
+                demo || busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+              }`}
+            >
+              {selectedCoverPhoto || coverImageUrl ? '대표 사진 교체' : '대표 사진 선택'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={demo || busy}
+                onChange={handleCoverPhotoSelect}
+                className="sr-only"
+                aria-label="대표 사진 파일 선택"
+              />
+            </label>
+            {(selectedCoverPhoto || coverImageUrl) && !removeCoverPhoto && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  clearSelectedCoverPhoto()
+                  setRemoveCoverPhoto(true)
+                  setCoverImageUrl('')
+                  setCoverPreviewFailed(false)
+                  setCoverPhotoStatus('저장하면 대표 사진이 삭제됩니다.')
+                }}
+                className="min-h-11 rounded-lg border px-3 py-2 text-sm text-red-700 disabled:opacity-50"
+              >
+                대표 사진 삭제
+              </button>
+            )}
+            {removeCoverPhoto && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setRemoveCoverPhoto(false)
+                  setCoverImageUrl(editing?.coverImageUrl ?? '')
+                  setCoverPhotoStatus('')
+                }}
+                className="min-h-11 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                삭제 취소
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-neutral-600">
+            JPEG·PNG·WebP, 원본 15MB 이하. 저장할 때 긴 변 1600px로 줄이고
+            위치정보(EXIF)를 제거하며, 압축 후 5MB 이하만 업로드합니다.
+          </p>
+          {selectedCoverPhoto && (
+            <p className="mt-1 text-xs break-all text-neutral-600">
+              선택한 파일: {selectedCoverPhoto.name}
+            </p>
+          )}
+          {(coverPreviewUrl || (!removeCoverPhoto && coverImageUrl)) &&
+            (coverPreviewFailed ? (
+              <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
+                대표 사진 미리보기를 불러오지 못했어요. 주소나 파일을 확인해 주세요.
+              </p>
+            ) : (
+              <img
+                src={coverPreviewUrl || coverImageUrl}
+                alt="대표 사진 미리보기"
+                onError={() => setCoverPreviewFailed(true)}
+                className="mt-3 max-h-64 w-full rounded-lg border object-cover"
+              />
+            ))}
+          {coverPhotoStatus && (
+            <p className="mt-2 text-sm text-neutral-700" aria-live="polite">
+              {coverPhotoStatus}
+            </p>
+          )}
+          <details className="mt-3">
+            <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">
+              고급 옵션: 외부 사진 URL로 입력
+            </summary>
+            <input
+              value={coverImageUrl}
+              disabled={busy || Boolean(selectedCoverPhoto)}
+              onChange={(e) => {
+                setCoverImageUrl(e.target.value)
+                setRemoveCoverPhoto(false)
+                setCoverPreviewFailed(false)
+              }}
+              placeholder="외부 대표 사진 URL (선택)"
+              aria-label="외부 대표 사진 URL"
+              className="mt-1 w-full rounded-lg border p-3 disabled:opacity-50"
+            />
+            {selectedCoverPhoto && (
+              <p className="mt-1 text-xs text-neutral-600">
+                직접 선택한 사진을 저장합니다. 외부 URL을 쓰려면 선택한 사진을
+                삭제해 주세요.
+              </p>
+            )}
+          </details>
+        </fieldset>
         <input
           value={reviewUrl}
           onChange={(e) => setReviewUrl(e.target.value)}
@@ -592,8 +859,9 @@ function OperatorApp() {
           {editing && (
             <button
               type="button"
-              onClick={() => setEditing(null)}
-              className="rounded-lg border px-4 py-2"
+              onClick={resetPropertyForm}
+              disabled={busy}
+              className="rounded-lg border px-4 py-2 disabled:opacity-50"
             >
               취소
             </button>
@@ -628,6 +896,18 @@ function OperatorApp() {
               공개 주소: /g/{p.publicSlug}
             </p>
             {p.contactGuide && <p className="mt-1 text-sm break-words">{p.contactGuide}</p>}
+            {p.coverImageUrl && (
+              <img
+                key={p.coverImageUrl}
+                src={p.coverImageUrl}
+                alt={`${p.name} 대표 사진`}
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none'
+                }}
+                className="mt-3 h-36 w-full rounded-lg border object-cover"
+              />
+            )}
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               <button
                 onClick={() => {

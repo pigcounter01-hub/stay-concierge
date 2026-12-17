@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildCoverPhotoPath,
   buildGuidePhotoPath,
+  extractCoverPhotoPath,
   extractGuidePhotoPath,
   guidePhotoMimeType,
+  isCoverPhotoPathFor,
   isGuidePhotoPathFor,
+  parseCoverPhotoPath,
   parseGuidePhotoPath,
   validateGuidePhotoFile,
   GUIDE_PHOTO_MAX_ORIGINAL_BYTES,
@@ -84,6 +88,43 @@ describe('안내 사진 저장 경로', () => {
     expect(
       extractGuidePhotoPath(
         'https://example.supabase.co/storage/v1/object/public/request-photos/a/b.jpg',
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('숙소 대표사진 저장 경로', () => {
+  const path = buildCoverPhotoPath({ ownerId, propertyId, fileId, extension: 'jpg' })
+
+  it('owner/property/cover/file 규칙으로 만들고 되읽는다', () => {
+    expect(path).toBe(`${ownerId}/${propertyId}/cover/${fileId}.jpg`)
+    expect(parseCoverPhotoPath(path)).toEqual({ ownerId, propertyId, fileId, extension: 'jpg' })
+    expect(isCoverPhotoPathFor(path, { ownerId, propertyId })).toBe(true)
+    // 안내 사진 경로와 서로 섞이지 않는다
+    expect(parseGuidePhotoPath(path)).toBeNull()
+    expect(parseCoverPhotoPath(`${ownerId}/${propertyId}/${contentId}/${fileId}.jpg`)).toBeNull()
+  })
+
+  it('다른 운영자·숙소 경로와 임의 경로는 거부한다', () => {
+    expect(
+      isCoverPhotoPathFor(path, {
+        ownerId: '99999999-9999-4999-8999-999999999999',
+        propertyId,
+      }),
+    ).toBe(false)
+    expect(parseCoverPhotoPath(`${ownerId}/${propertyId}/cover/photo.jpg`)).toBeNull()
+    expect(() =>
+      buildCoverPhotoPath({ ownerId: 'me', propertyId, fileId, extension: 'jpg' }),
+    ).toThrow()
+  })
+
+  it('공개 URL에서만 대표사진 경로를 추출한다', () => {
+    const url = `https://example.supabase.co/storage/v1/object/public/guide-photos/${path}`
+    expect(extractCoverPhotoPath(url)).toBe(path)
+    expect(extractCoverPhotoPath('https://example.com/photo.jpg')).toBeNull()
+    expect(
+      extractCoverPhotoPath(
+        `https://example.supabase.co/storage/v1/object/public/guide-photos/${ownerId}/${propertyId}/${contentId}/${fileId}.jpg`,
       ),
     ).toBeNull()
   })
