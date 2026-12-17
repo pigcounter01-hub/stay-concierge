@@ -1,4 +1,4 @@
-import { MESSAGES, type Locale } from './i18n'
+import { getMessages, type Locale } from './i18nCore'
 
 export type OnboardingStep = {
   id: 'property' | 'guide' | 'publish' | 'qr'
@@ -15,7 +15,7 @@ export function onboardingSteps(
   },
   locale: Locale = 'ko',
 ): OnboardingStep[] {
-  const m = MESSAGES[locale]
+  const m = getMessages(locale)
   const hasProperty = input.propertyCount > 0
   const hasGuide = input.publicGuideCount > 0
   return [

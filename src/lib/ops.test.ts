@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { resolveAppEnv } from './env'
-import { detectLocale, MESSAGES } from './i18n'
+import { detectLocale } from './i18nCore'
+import { ko } from './locales/ko'
+import en from './locales/en'
+
+const MESSAGES = { ko, en }
 import { formatDateTime } from './format'
 import { validateSpamRules, countLinks } from './spam'
 import { checkAndMarkCooldown } from './rateLimit'

@@ -8,7 +8,7 @@ export function resolveAppEnv(
   return value === 'prod' ? 'prod' : 'dev'
 }
 
-import type { MessageKey } from './i18n'
+import type { MessageKey } from './i18nCore'
 
 export const APP_ENV_LABEL_KEYS: Record<AppEnv, MessageKey> = {
   dev: 'envDev',

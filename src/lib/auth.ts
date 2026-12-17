@@ -6,14 +6,14 @@
 export const TERMS_VERSION = '2026-12-17-draft-1'
 export const PRIVACY_VERSION = '2026-12-17-draft-1'
 
-import { MESSAGES, type Locale } from './i18n'
+import { getMessages, type Locale } from './i18nCore'
 
 export const MIN_PASSWORD_LENGTH = 8
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function validateEmail(email: string, locale: Locale = 'ko'): string | null {
-  if (!EMAIL_PATTERN.test(email.trim())) return MESSAGES[locale].invalidEmail
+  if (!EMAIL_PATTERN.test(email.trim())) return getMessages(locale).invalidEmail
   return null
 }
 
@@ -23,8 +23,8 @@ export function validateConsent(
   privacyAgreed: boolean,
   locale: Locale = 'ko',
 ): string | null {
-  if (!termsAgreed) return MESSAGES[locale].agreeTermsRequired
-  if (!privacyAgreed) return MESSAGES[locale].agreePrivacyRequired
+  if (!termsAgreed) return getMessages(locale).agreeTermsRequired
+  if (!privacyAgreed) return getMessages(locale).agreePrivacyRequired
   return null
 }
 
@@ -33,7 +33,7 @@ export function validateSignupPassword(
   locale: Locale = 'ko',
 ): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return MESSAGES[locale].passwordMinLength.replace('{min}', String(MIN_PASSWORD_LENGTH))
+    return getMessages(locale).passwordMinLength.replace('{min}', String(MIN_PASSWORD_LENGTH))
   }
   return null
 }
@@ -54,7 +54,7 @@ export function validateNewPassword(
 ): string | null {
   const error = validateSignupPassword(password, locale)
   if (error) return error
-  if (password !== confirm) return MESSAGES[locale].passwordMismatch
+  if (password !== confirm) return getMessages(locale).passwordMismatch
   return null
 }
 
@@ -108,14 +108,14 @@ export function parseAuthHashError(hash: string, locale: Locale = 'ko'): string 
   const description = params.get('error_description')
   if (!code && !params.get('error')) return null
   if (code === 'otp_expired') {
-    return MESSAGES[locale].authLinkExpired
+    return getMessages(locale).authLinkExpired
   }
   return description
-    ? MESSAGES[locale].authLinkFailedDetail.replace(
+    ? getMessages(locale).authLinkFailedDetail.replace(
         '{detail}',
         description.replaceAll('+', ' '),
       )
-    : MESSAGES[locale].authLinkFailed
+    : getMessages(locale).authLinkFailed
 }
 
 /** URL 해시가 비밀번호 재설정 링크(type=recovery)인지 판정한다. */

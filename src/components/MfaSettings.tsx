@@ -14,7 +14,8 @@ import {
 } from '../lib/mfa'
 import { formatDate } from '../lib/format'
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useI18n, type Locale, type Translate } from '../lib/i18n'
+import { useI18n, type Translate } from '../lib/i18n'
+import type { Locale } from '../lib/i18nCore'
 import { supabase } from '../lib/supabase'
 import PasswordInput from './PasswordInput'
 

@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import type { Locale } from './i18nCore'
 const LINK_PATTERN = /(https?:\/\/|www\.)[^\s]+/gi
 const BANNED_PATTERNS = [
   /카지노|바카라|토토|스포츠\s*베팅/i,

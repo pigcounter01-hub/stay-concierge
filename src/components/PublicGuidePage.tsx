@@ -14,7 +14,6 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
 import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
-import { friendlyErrorMessage } from '../lib/friendlyError'
 import { localizedContent } from '../lib/competitor'
 import { safeExternalUrl } from '../lib/security'
 import {
@@ -143,14 +142,14 @@ export default function PublicGuidePage({
   const { locale, t } = useI18n()
   const [guide, setGuide] = useState<PublicGuide | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(false)
   const [selfHelp, setSelfHelp] = useState<'resolved' | 'unresolved' | ''>('')
   const [category, setCategory] = useState('')
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    setError('')
+    setError(false)
     const load = sample
       ? Promise.resolve(loadSampleGuide())
       : isSupabaseConfigured
@@ -160,8 +159,8 @@ export default function PublicGuidePage({
       .then((result) => {
         if (!cancelled) setGuide(result)
       })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(friendlyErrorMessage(e, locale))
+      .catch(() => {
+        if (!cancelled) setError(true)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

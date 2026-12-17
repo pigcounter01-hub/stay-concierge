@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import type { Locale } from './i18nCore'
 
 const INTL_LOCALES: Record<Locale, string> = {
   ko: 'ko-KR',

@@ -1,4 +1,4 @@
-import { MESSAGES, type Locale } from './i18n'
+import { getMessages, type Locale } from './i18nCore'
 import type { Property, PropertyType } from './properties'
 
 export type Role = 'operator' | 'master'
@@ -68,8 +68,8 @@ export function masterAccess(
 /** 마스터 수정 사유: 서버와 같은 규칙(2~500자) */
 export function validateReason(reason: string, locale: Locale = 'ko'): string | null {
   const trimmed = reason.trim()
-  if (trimmed.length < 2) return MESSAGES[locale].masterReasonTooShort
-  if (trimmed.length > 500) return MESSAGES[locale].masterReasonTooLong
+  if (trimmed.length < 2) return getMessages(locale).masterReasonTooShort
+  if (trimmed.length > 500) return getMessages(locale).masterReasonTooLong
   return null
 }
 
@@ -95,14 +95,14 @@ export function validateSubscription(
   locale: Locale = 'ko',
 ): string | null {
   if (!['TRIAL', 'ACTIVE', 'EXPIRED'].includes(input.status)) {
-    return MESSAGES[locale].masterSubscriptionInvalid
+    return getMessages(locale).masterSubscriptionInvalid
   }
   if (
     !Number.isInteger(input.propertyLimit) ||
     input.propertyLimit < 0 ||
     input.propertyLimit > 10000
   ) {
-    return MESSAGES[locale].masterPropertyLimitInvalid
+    return getMessages(locale).masterPropertyLimitInvalid
   }
   return null
 }

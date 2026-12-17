@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import type { Locale } from './i18nCore'
 /** 콘텐츠 미디어 타입. 새 타입은 여기에 추가하고 렌더러에 케이스를 더한다. */
 export type ContentMediaType = 'image' | 'video'
 

@@ -1,4 +1,4 @@
-import { MESSAGES as CENTRAL_MESSAGES, type Locale } from './i18n'
+import { getMessages, type Locale } from './i18nCore'
 
 type ErrorKind =
   | 'unknown'
@@ -95,7 +95,7 @@ export function friendlyErrorMessage(error: unknown, locale: Locale = 'ko'): str
   const text = raw.trim()
   if (!text) return messages.unknown
   // 이미 locale로 번역된 중앙 사전 문구(mfa.ts 등)는 그대로 보여준다.
-  if (Object.values(CENTRAL_MESSAGES[locale]).includes(text)) return text
+  if (Object.values(getMessages(locale)).includes(text)) return text
   const lower = text.toLowerCase()
   if (
     lower.includes('failed to fetch') ||

@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest'
-import { MESSAGES, detectLocale } from './i18n'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { detectLocale, loadLocale } from './i18nCore'
+import { ko } from './locales/ko'
+import en from './locales/en'
+import ja from './locales/ja'
+import zh from './locales/zh'
+
+const MESSAGES = { ko, en, ja, zh }
+
+// lib 함수들은 로드된 사전을 동기 조회하므로 테스트 전에 전부 로드한다.
+beforeAll(async () => {
+  await Promise.all([loadLocale('en'), loadLocale('ja'), loadLocale('zh')])
+})
 import { loadSampleGuide, SAMPLE_SLUG } from './demoGuide'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-import { MESSAGES, type Locale, type MessageKey } from './i18n'
+import { getMessages, type Locale, type MessageKey } from './i18nCore'
 /** 퇴실·만족도·후기 안내 (5주차, L06). 청소는 수요 확인 후 조건부라 제외한다. */
 import { appUrl, BASE_PATH } from './basePath'
 
@@ -58,7 +58,7 @@ export function validateCheckoutReport(
   input: { checkedItems: string[]; note: string },
   locale: Locale = 'ko',
 ): string | null {
-  const m = MESSAGES[locale]
+  const m = getMessages(locale)
   if (input.checkedItems.length === 0) return m.validateCheckoutItemRequired
   if (input.checkedItems.length > MAX_CHECKOUT_ITEMS) {
     return m.validateCheckoutItemMax.replace('{max}', String(MAX_CHECKOUT_ITEMS))
@@ -84,7 +84,7 @@ const DEFAULT_CHECKOUT_ITEM_KEYS: Record<string, MessageKey> = {
 
 export function localizedCheckoutItem(item: string, locale: Locale = 'ko'): string {
   const key = DEFAULT_CHECKOUT_ITEM_KEYS[item]
-  return key ? MESSAGES[locale][key] : item
+  return key ? getMessages(locale)[key] : item
 }
 
 /**
@@ -148,7 +148,7 @@ export function validateFeedback(
   },
   locale: Locale = 'ko',
 ): string | null {
-  const m = MESSAGES[locale]
+  const m = getMessages(locale)
   if (!Number.isInteger(input.overallScore) || input.overallScore < 1 || input.overallScore > 5) {
     return m.validateOverallRange
   }
@@ -213,7 +213,7 @@ export function reviewGuideForScore(
   _score: number | null,
   locale: Locale = 'ko',
 ): ReviewGuide {
-  return { title: MESSAGES[locale].reviewTitle, body: MESSAGES[locale].reviewBody }
+  return { title: getMessages(locale).reviewTitle, body: getMessages(locale).reviewBody }
 }
 
 const REVIEW_URL_MESSAGES: Record<Locale, { tooLong: string; protocol: string; invalid: string }> = {
