@@ -8,7 +8,7 @@ StayInKo와 저장소·DB·배포를 분리합니다.
 확정 결정 (2026-12-17): 공개 QR 요청 접수(조회는 요청 단위 비공개 확인 링크),
 알림은 파일럿 이메일 후 SMS 전환, 무료 안내서 1개 + 유료 숙소당 월 9,900원.
 
-## 현재 상태 (3주차, 공개 QR 요청)
+## 현재 상태 (4주차, 이메일 알림·마스터 관리)
 
 - 운영자 로그인/가입 (Supabase Auth, 환경변수 없으면 로컬 데모 모드)
 - 숙소 등록·목록·수정·비활성화·복제를 Supabase에 실제 저장 (본인 숙소만, RLS)
@@ -24,11 +24,20 @@ StayInKo와 저장소·DB·배포를 분리합니다.
   비공개 버킷 `request-photos`에 업로드, 운영자는 단기 서명 URL로 조회
 - 운영자 현황판: 숙소별 미처리 건수, 요청 목록·상세, 상태 변경(접수→처리 중→완료)·답변
 - 셀프 해결: 안내 상세에서 해결됨/해결 안 됨 응답, 미해결 시 요청 폼 유형 자동 선택
-- Supabase 마이그레이션: `20261217000000`~`20261217002000` (적용 완료),
-  `20261217003000_week3_requests.sql` (**적용 필요**, 아래 순서 참고)
+- 운영자 알림 설정: 받을 이메일·켜기/끄기. 현황판에 미처리 강조,
+  알림 발송 실패 표시와 재발송 버튼
+- 이메일 알림 Edge Function `supabase/functions/send-notifications/`:
+  pending 건을 claim해 발송하고 성공/실패 기록, 중복 발송 방지.
+  제공자 키가 없으면 발송하지 않고 실패 사유를 기록한다 (아래 참고)
+- 마스터 화면: 운영자 목록(검색·구독 필터) → 아이디 클릭 → 운영자 상세
+  (숙소·구독) → 숙소 상세(안내·요청 조회, 읽기 전용 기본).
+  수정은 사유 입력 후에만, 열람·수정·구독 변경은 감사 로그 기록
+- 마스터 권한: role=master + MFA(aal2) 세션만. 서버 RPC가 강제한다
+- Supabase 마이그레이션: `20261217000000`~`20261217003000` (적용 완료),
+  `20261217004000_week4_master_notifications.sql` (**적용 필요**, 아래 순서 참고)
 
-아직 안 된 것: 알림 발송(4주차, 지금은 notification_logs 기록만),
-실제 계정 라이브 검증.
+아직 안 된 것: 이메일 실제 발송(제공자 키·Edge Function 배포·스케줄 필요),
+실제 계정 라이브 검증, 퇴실·만족도(5주차).
 
 ## 실행 방법
 
@@ -60,11 +69,33 @@ npm run build   # 타입체크 + 빌드
 RLS 검증은 새 Supabase 프로젝트에 마이그레이션을 적용한 뒤
 `supabase/tests/rls_isolation_test.sql`의 UUID를 테스트 사용자로 바꿔 SQL Editor에서 실행합니다.
 
+## 마스터 계정 지정 (수동, UI에서 역할 상승 금지)
+
+가입한 계정을 SQL Editor에서 마스터로 올리고, 그 계정으로 Supabase Auth
+MFA(TOTP)를 등록해야 마스터 화면이 열린다.
+
+```sql
+update public.profiles set role = 'master'
+where id = (select id from auth.users where email = '마스터이메일');
+```
+
+## 이메일 알림을 실제로 켜려면
+
+1. Resend 등 이메일 제공자 계정과 발신 도메인 인증, API 키 발급
+2. Edge Function 배포: `supabase functions deploy send-notifications`
+3. secrets 설정: `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL`,
+   선택 `APP_URL`, `CRON_SECRET`
+4. 스케줄러(cron)로 함수 주기 호출 설정
+
+키가 없으면 함수는 발송하지 않고 실패 사유(`email_not_configured`)를
+기록한다. 키를 넣은 뒤 현황판에서 재발송하면 된다.
+
 ## 다음 단계 (사용자 승인 필요)
 
-1. **마이그레이션 `20261217003000_week3_requests.sql` 적용**
-   (요청 테이블·RPC·비공개 버킷). 앱이 이 RPC를 호출하므로 **배포보다 먼저** 적용해야 한다.
-2. 3주차 PR 병합
-3. 적용 후 `supabase/tests/requests_rpc_test.sql` 실행, 실제 계정으로
-   요청 접수→확인 링크→운영자 처리 라이브 검증
-4. 4주차: 이메일 알림 발송, 퇴실·만족도
+1. **마이그레이션 `20261217004000_week4_master_notifications.sql` 적용**
+   (감사 로그·운영자 설정·마스터 RPC·알림 claim). **배포보다 먼저** 적용한다.
+2. 4주차 PR 병합
+3. 적용 후 `supabase/tests/week4_master_notifications_test.sql` 실행,
+   마스터 계정 지정+MFA 등록, 실제 계정 라이브 검증
+4. 이메일 제공자 키 발급·Edge Function 배포·스케줄 설정
+5. 5주차: 퇴실·만족도·후기 안내
