@@ -1,14 +1,20 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-export type Locale = 'ko' | 'en'
+export type Locale = 'ko' | 'en' | 'ja' | 'zh'
 export const LOCALE_STORAGE_KEY = 'stay-concierge-locale'
 
 export function detectLocale(
   stored: string | null,
   navigatorLanguage: string | undefined,
 ): Locale {
-  if (stored === 'ko' || stored === 'en') return stored
-  return navigatorLanguage?.toLowerCase().startsWith('ko') ? 'ko' : 'en'
+  if (stored === 'ko' || stored === 'en' || stored === 'ja' || stored === 'zh') {
+    return stored
+  }
+  const lang = navigatorLanguage?.toLowerCase() ?? ''
+  if (lang.startsWith('ko')) return 'ko'
+  if (lang.startsWith('ja')) return 'ja'
+  if (lang.startsWith('zh')) return 'zh'
+  return 'en'
 }
 
 const ko = {
@@ -53,6 +59,20 @@ const ko = {
   feedbackTitle: '만족도',
   submit: '제출하기',
   thanks: '감사합니다',
+  wifi: '와이파이',
+  wifiName: '네트워크 이름',
+  wifiPassword: '비밀번호',
+  copy: '복사',
+  copied: '복사했어요',
+  scanWifiQr: '카메라로 QR을 찍으면 바로 연결돼요.',
+  nearbyPlaces: '주변 장소',
+  allCategories: '전체',
+  guideSearch: '안내 검색',
+  guideSearchPlaceholder: '궁금한 것을 적어 보세요 (예: 세탁기, 온수)',
+  guideSearchNoResult: '관련 안내를 찾지 못했어요.',
+  services: '부가서비스',
+  servicesAction: '부가서비스 신청하기',
+  servicesHint: '얼리 체크인·레이트 체크아웃 등 숙소 서비스를 신청해요.',
 } as const
 
 export type MessageKey = keyof typeof ko
@@ -99,9 +119,140 @@ const en: Record<MessageKey, string> = {
   feedbackTitle: 'Feedback',
   submit: 'Submit',
   thanks: 'Thank you',
+  wifi: 'Wi-Fi',
+  wifiName: 'Network name',
+  wifiPassword: 'Password',
+  copy: 'Copy',
+  copied: 'Copied',
+  scanWifiQr: 'Scan the QR code with your camera to connect.',
+  nearbyPlaces: 'Nearby places',
+  allCategories: 'All',
+  guideSearch: 'Search the guide',
+  guideSearchPlaceholder: 'What do you need? (e.g. washing machine, hot water)',
+  guideSearchNoResult: 'No matching guide found.',
+  services: 'Extra services',
+  servicesAction: 'Request an extra service',
+  servicesHint: 'Early check-in, late checkout, and other stay services.',
 }
 
-export const MESSAGES: Record<Locale, Record<MessageKey, string>> = { ko, en }
+
+const ja: Record<MessageKey, string> = {
+  language: '言語',
+  loadingGuide: '案内を読み込んでいます…',
+  guideLoadFailed: '案内を読み込めませんでした',
+  networkRetry: '接続を確認してもう一度お試しください。急ぎの場合は予約プラットフォームのメッセージでホストにご連絡ください。',
+  retry: 'もう一度試す',
+  guideUnavailable: 'この案内は終了したか、まだ公開されていません',
+  contactOperator: '予約プラットフォームのメッセージでホストにお問い合わせください。',
+  backToGuide: '案内に戻る',
+  product: '製品',
+  referenceLink: '参考リンクを開く',
+  watchVideo: '案内動画',
+  resolvedQuestion: 'この案内で解決しましたか？',
+  resolvedThanks: 'よかったです。ご回答ありがとうございます。',
+  resolved: '解決しました',
+  unresolvedRequest: '解決していない · ヘルプを依頼',
+  emergency: '火災・ガス臭・漏水などの緊急時は、安全な場所へ移動して119とホストに連絡してください。',
+  contentUnavailable: 'この案内は公開されていないか削除されています。',
+  livingGuide: '生活案内',
+  frequentGuides: 'よく使う案内',
+  helpRequest: 'ヘルプリクエスト',
+  requestOperator: 'ホストに依頼する',
+  requestHint: '写真を添付できます。受付後に確認リンクをお渡しします。',
+  allGuides: 'すべての案内',
+  noGuides: 'まだ公開された案内がありません。',
+  checkout: 'チェックアウト',
+  checkoutAction: 'チェックアウト確認・報告',
+  checkoutHint: 'チェックリストを確認してチェックアウトをお知らせください。',
+  feedback: '満足度',
+  feedbackAction: '満足度を残す',
+  feedbackHint: '匿名で残せます。',
+  requestTitle: 'ヘルプリクエスト',
+  requestIntro: '会員登録なしで受け付けます。受付後に非公開の確認リンクをお渡しします。',
+  requestPlaceholder: '困っていることを書いてください（最大1000文字）',
+  submitting: '受付中…',
+  submitRequest: 'リクエストを送る',
+  requestDone: 'リクエストを受け付けました',
+  myRequest: 'マイリクエスト',
+  checkoutTitle: 'チェックアウト確認',
+  feedbackTitle: '満足度',
+  submit: '送信する',
+  thanks: 'ありがとうございます',
+  wifi: 'Wi-Fi',
+  wifiName: 'ネットワーク名',
+  wifiPassword: 'パスワード',
+  copy: 'コピー',
+  copied: 'コピーしました',
+  scanWifiQr: 'カメラでQRコードを読み取るとすぐ接続できます。',
+  nearbyPlaces: '周辺スポット',
+  allCategories: 'すべて',
+  guideSearch: '案内を検索',
+  guideSearchPlaceholder: '知りたいことを入力してください（例：洗濯機、お湯）',
+  guideSearchNoResult: '関連する案内が見つかりませんでした。',
+  services: '追加サービス',
+  servicesAction: '追加サービスを申し込む',
+  servicesHint: 'アーリーチェックイン・レイトチェックアウトなどのサービスを申し込めます。',
+}
+
+const zh: Record<MessageKey, string> = {
+  language: '语言',
+  loadingGuide: '正在加载指南…',
+  guideLoadFailed: '无法加载指南',
+  networkRetry: '请检查网络后重试。如有紧急情况，请通过预订平台消息联系房东。',
+  retry: '重试',
+  guideUnavailable: '该指南已结束或尚未发布',
+  contactOperator: '请通过预订平台消息联系房东。',
+  backToGuide: '返回指南',
+  product: '产品',
+  referenceLink: '打开参考链接',
+  watchVideo: '指南视频',
+  resolvedQuestion: '这个指南解决了您的问题吗？',
+  resolvedThanks: '太好了，感谢您的回复。',
+  resolved: '已解决',
+  unresolvedRequest: '未解决 · 请求帮助',
+  emergency: '发生火灾、燃气味、漏水等紧急情况时，请先移至安全地点，再拨打119并联系房东。',
+  contentUnavailable: '该指南未公开或已被删除。',
+  livingGuide: '生活指南',
+  frequentGuides: '常用指南',
+  helpRequest: '帮助请求',
+  requestOperator: '向房东请求帮助',
+  requestHint: '可附照片。受理后会给您一个私密确认链接。',
+  allGuides: '全部指南',
+  noGuides: '尚未发布任何指南。',
+  checkout: '退房',
+  checkoutAction: '退房检查·报告',
+  checkoutHint: '请确认清单并告知退房。',
+  feedback: '满意度',
+  feedbackAction: '留下满意度',
+  feedbackHint: '可以匿名留下。',
+  requestTitle: '帮助请求',
+  requestIntro: '无需注册即可受理。受理后会给您一个私密确认链接。',
+  requestPlaceholder: '请写下您的问题（最多1000字）',
+  submitting: '受理中…',
+  submitRequest: '提交请求',
+  requestDone: '请求已受理',
+  myRequest: '我的请求',
+  checkoutTitle: '退房检查',
+  feedbackTitle: '满意度',
+  submit: '提交',
+  thanks: '谢谢',
+  wifi: 'Wi-Fi',
+  wifiName: '网络名称',
+  wifiPassword: '密码',
+  copy: '复制',
+  copied: '已复制',
+  scanWifiQr: '用相机扫描二维码即可连接。',
+  nearbyPlaces: '周边地点',
+  allCategories: '全部',
+  guideSearch: '搜索指南',
+  guideSearchPlaceholder: '请输入您想了解的内容（例如：洗衣机、热水）',
+  guideSearchNoResult: '未找到相关指南。',
+  services: '附加服务',
+  servicesAction: '申请附加服务',
+  servicesHint: '可申请提前入住、延迟退房等住宿服务。',
+}
+
+export const MESSAGES: Record<Locale, Record<MessageKey, string>> = { ko, en, ja, zh }
 
 interface I18nValue {
   locale: Locale
@@ -156,6 +307,8 @@ export function LanguageSwitcher() {
       >
         <option value="ko">한국어</option>
         <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="zh">中文</option>
       </select>
     </label>
   )

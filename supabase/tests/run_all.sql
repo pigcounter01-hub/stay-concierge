@@ -11,7 +11,7 @@
 -- 일어나므로 개발 DB 전용이다.
 --
 -- 전제 조건
--- - 마이그레이션 20261217000000~20261217010000이 모두 적용된 개발 DB.
+-- - 마이그레이션 20261217000000~20261217011000이 모두 적용된 개발 DB.
 --   (auth_consent_deletion_test.sql은 07000 적용 후에만 통과한다)
 -- - rls_isolation_test.sql은 auth.users에 테스트 사용자 2명이 미리
 --   있어야 한다. 파일 안의 UUID(…000a/…000b)를 실제 테스트 사용자
@@ -28,32 +28,38 @@
 -- - week5_checkout_feedback_test.sql: begin; … rollback; 후 결과 select.
 -- - auth_consent_deletion_test.sql: begin; … rollback; (결과 select 없음,
 --   오류 없이 끝나면 통과).
+-- - competitor_features_test.sql: begin; … rollback; 후 결과 select.
+--   claim 확인은 발송 대기 건이 100건을 넘게 쌓인 개발 DB에서는
+--   이 파일의 건이 claim 순서에서 밀려 실패할 수 있다.
 -- 실패 시: ON_ERROR_STOP=1이면 첫 실패에서 psql이 멈추고, 열려 있던
 -- 트랜잭션은 연결 종료와 함께 롤백된다. 실패한 파일과 FAIL 메시지를
 -- 기록하고 docs/rls-verification.md의 조치 절차를 따른다.
 
-\echo '== 1/8 rls_isolation_test.sql (운영자 A/B 격리, 역할 상승 차단) =='
+\echo '== 1/9 rls_isolation_test.sql (운영자 A/B 격리, 역할 상승 차단) =='
 \i rls_isolation_test.sql
 
-\echo '== 2/8 requests_rpc_test.sql (공개 접수, 멱등, 토큰, 타 운영자 차단) =='
+\echo '== 2/9 requests_rpc_test.sql (공개 접수, 멱등, 토큰, 타 운영자 차단) =='
 \i requests_rpc_test.sql
 
-\echo '== 3/8 week4_master_notifications_test.sql (알림 claim/재발송, 마스터 MFA, 감사 로그) =='
+\echo '== 3/9 week4_master_notifications_test.sql (알림 claim/재발송, 마스터 MFA, 감사 로그) =='
 \i week4_master_notifications_test.sql
 
-\echo '== 4/8 week5_checkout_feedback_test.sql (퇴실 신고, 만족도, 퇴실 알림) =='
+\echo '== 4/9 week5_checkout_feedback_test.sql (퇴실 신고, 만족도, 퇴실 알림) =='
 \i week5_checkout_feedback_test.sql
 
-\echo '== 5/8 auth_consent_deletion_test.sql (동의 기록, 탈퇴 준비/익명화, 권한) =='
+\echo '== 5/9 auth_consent_deletion_test.sql (동의 기록, 탈퇴 준비/익명화, 권한) =='
 \i auth_consent_deletion_test.sql
 
-\echo '== 6/8 ops_safety_global_test.sql (오류 로그, 정지, 동영상, 스팸 규칙) =='
+\echo '== 6/9 ops_safety_global_test.sql (오류 로그, 정지, 동영상, 스팸 규칙) =='
 \i ops_safety_global_test.sql
 
-\echo '== 7/8 guide_photo_upload_test.sql (안내 사진 버킷·경로·정지·탈퇴 경로) =='
+\echo '== 7/9 guide_photo_upload_test.sql (안내 사진 버킷·경로·정지·탈퇴 경로) =='
 \i guide_photo_upload_test.sql
 
-\echo '== 8/8 cover_photo_upload_test.sql (대표사진 경로·정지·탈퇴 경로) =='
+\echo '== 8/9 cover_photo_upload_test.sql (대표사진 경로·정지·탈퇴 경로) =='
 \i cover_photo_upload_test.sql
 
-\echo '== 통합 검증 완료: 위 8개 파일이 모두 오류 없이 끝났으면 통과 ==')
+\echo '== 9/9 competitor_features_test.sql (와이파이·주변 장소·예약 안내·부가서비스·발송 큐·번역) =='
+\i competitor_features_test.sql
+
+\echo '== 통합 검증 완료: 위 9개 파일이 모두 오류 없이 끝났으면 통과 ==')

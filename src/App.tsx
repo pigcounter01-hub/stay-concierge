@@ -8,7 +8,12 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react'
-import { DEMO_CONTENTS_KEY, DEMO_PROPERTIES_KEY } from './lib/demoGuide'
+import {
+  DEMO_CONTENTS_KEY,
+  DEMO_PROPERTIES_KEY,
+  loadDemoAccess,
+  saveDemoAccess,
+} from './lib/demoGuide'
 import QrCode from './components/QrCode'
 import AuthPanel from './components/AuthPanel'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
@@ -16,6 +21,14 @@ import {
   copyCoverPhoto,
   copyGuidePhoto,
   deleteContent,
+  EMPTY_PROPERTY_ACCESS,
+  fetchContentTranslations,
+  fetchPropertyAccess,
+  saveContentTranslations,
+  savePropertyAccess,
+  type ContentTranslation,
+  type PropertyAccess,
+  type TranslationLocale,
   deleteCoverPhoto,
   deleteGuidePhoto,
   fetchContents,
@@ -50,6 +63,7 @@ import {
   validateGuidePhotoFile,
 } from './lib/guidePhoto'
 import { reportError } from './lib/errors'
+import { needsMfaStepUp } from './lib/mfa'
 
 const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
 const GuestRequestPages = lazy(() => import('./components/GuestRequestPage'))
@@ -59,6 +73,16 @@ const OperatorCheckout = lazy(() => import('./components/OperatorCheckout'))
 const OperatorSettings = lazy(() => import('./components/OperatorSettings'))
 const DeleteAccount = lazy(() => import('./components/DeleteAccount'))
 const MasterPanel = lazy(() => import('./components/MasterPanel'))
+const MfaSettings = lazy(() => import('./components/MfaSettings'))
+const MfaChallenge = lazy(() => import('./components/MfaChallenge'))
+const ReservationPage = lazy(() => import('./components/ReservationPage'))
+const OperatorExtras = lazy(() => import('./components/OperatorExtras'))
+const GuestExtrasPages = lazy(() =>
+  import('./components/GuestExtras').then((m) => ({
+    default: ({ kind, slug }: { kind: 'services' | 'myService'; slug: string }) =>
+      kind === 'services' ? <m.ServicesPage slug={slug} /> : <m.MyServicePage slug={slug} />,
+  })),
+)
 
 function PageFallback() {
   return (
@@ -141,6 +165,10 @@ export default function App() {
     )
   } else if (route.kind === 'checkout' || route.kind === 'feedback') {
     page = <CheckoutPages kind={route.kind} slug={route.slug} />
+  } else if (route.kind === 'stay') {
+    page = <ReservationPage slug={route.slug} />
+  } else if (route.kind === 'services' || route.kind === 'myService') {
+    page = <GuestExtrasPages kind={route.kind} slug={route.slug} />
   } else page = <OperatorApp />
   return <Suspense fallback={<PageFallback />}>{page}</Suspense>
 }
@@ -172,6 +200,9 @@ function OperatorApp() {
     DEFAULT_CHECKOUT_ITEMS.join('\n'),
   )
   const [useTemplate, setUseTemplate] = useState(true)
+  const [access, setAccess] = useState<PropertyAccess>({ ...EMPTY_PROPERTY_ACCESS })
+  // 출입 정보를 불러오지 못했으면 저장 때 빈 값으로 덮어쓰지 않는다.
+  const [accessLoaded, setAccessLoaded] = useState(true)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -179,6 +210,7 @@ function OperatorApp() {
   const [role, setRole] = useState<Role | null>(null)
   const [suspendedReason, setSuspendedReason] = useState<string | null>(null)
   const [aal, setAal] = useState<string | null>(null)
+  const [mfaRequired, setMfaRequired] = useState<boolean | null>(null)
 
   const demo = !isSupabaseConfigured
 
@@ -200,6 +232,26 @@ function OperatorApp() {
     })
     return () => data.subscription.unsubscribe()
   }, [])
+
+  // MFA 등록 계정은 세션이 생길 때마다 aal2 승급이 필요한지 확인한다.
+  useEffect(() => {
+    if (!userId || demo || recovery) {
+      setMfaRequired(false)
+      return
+    }
+    let cancelled = false
+    needsMfaStepUp()
+      .then((required) => {
+        if (!cancelled) setMfaRequired(required)
+      })
+      .catch(() => {
+        // 확인 실패 시 막는 쪽으로 둔다.
+        if (!cancelled) setMfaRequired(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userId, demo, recovery])
 
   useEffect(() => {
     if (demo) localStorage.setItem(DEMO_PROPERTIES_KEY, JSON.stringify(properties))
@@ -296,6 +348,8 @@ function OperatorApp() {
 
   function resetPropertyForm() {
     setEditing(null)
+    setAccess({ ...EMPTY_PROPERTY_ACCESS })
+    setAccessLoaded(true)
     setName('')
     setContactGuide('')
     setCoverImageUrl('')
@@ -419,6 +473,16 @@ function OperatorApp() {
     )
     setSelectedId(saved.id)
 
+    let accessSuffix = ''
+    if (accessLoaded) {
+      try {
+        if (demo) saveDemoAccess(saved.id, access)
+        else await savePropertyAccess(saved.id, access)
+      } catch (err) {
+        accessSuffix = ` 다만 와이파이·출입 정보는 저장하지 못했어요: ${errorMessage(err)}`
+      }
+    }
+
     try {
       let cleanupOk = true
       if (selectedCoverPhoto) {
@@ -452,13 +516,14 @@ function OperatorApp() {
       const wasEditing = Boolean(editing)
       resetPropertyForm()
       setMessage(
-        cleanupOk
+        (cleanupOk
           ? templateCount !== null
             ? `숙소를 등록하고 한국형 템플릿 ${templateCount}개를 초안으로 만들었어요. 실제 정보로 수정하고 검수해 주세요.`
             : wasEditing
               ? '숙소를 수정했어요.'
               : '숙소를 등록했어요. 안내를 추가하고 검수 후 발행하세요.'
-          : '숙소는 저장했어요. 이전 대표사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+          : '숙소는 저장했어요. 이전 대표사진 파일 정리에 실패해 오류 로그에 기록했습니다.') +
+          accessSuffix,
       )
     } catch (err) {
       // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
@@ -484,6 +549,23 @@ function OperatorApp() {
     setCheckoutItemsText(
       (p.checkoutItems?.length ? p.checkoutItems : DEFAULT_CHECKOUT_ITEMS).join('\n'),
     )
+    if (demo) {
+      setAccess(loadDemoAccess(p.id))
+      setAccessLoaded(true)
+    } else {
+      setAccess({ ...EMPTY_PROPERTY_ACCESS })
+      setAccessLoaded(false)
+      fetchPropertyAccess(p.id)
+        .then((loaded) => {
+          setAccess(loaded)
+          setAccessLoaded(true)
+        })
+        .catch((err: unknown) => {
+          setMessage(
+            `와이파이·출입 정보를 불러오지 못했어요. 이 항목은 이번 저장에서 바꾸지 않습니다: ${errorMessage(err)}`,
+          )
+        })
+    }
   }
 
   async function duplicate(p: Property) {
@@ -593,6 +675,25 @@ function OperatorApp() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (userId && !demo && !recovery && mfaRequired) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <MfaChallenge
+          onVerified={() => {
+            setMfaRequired(false)
+            setAal('aal2')
+          }}
+          onCancel={() => {
+            void supabase?.auth.signOut()
+            setUserId(null)
+            setUserEmail('')
+            setMfaRequired(false)
+          }}
+        />
+      </Suspense>
+    )
   }
 
   if (userId && suspendedReason !== null && !recovery) {
@@ -710,6 +811,69 @@ function OperatorApp() {
           placeholder="연락 안내 (예: 예약 플랫폼 메시지로 연락해 주세요)"
           className="w-full rounded-lg border p-3"
         />
+        <fieldset className="rounded-lg border p-3">
+          <legend className="px-1 text-sm font-semibold">와이파이·출입 정보</legend>
+          <p className="text-sm text-neutral-600 break-words">
+            와이파이 이름·비밀번호는 공개 안내(QR)에 표시됩니다. 출입 안내와 도어 코드는
+            공개 안내에 나오지 않고, 예약자 전용 링크에서 숙박 기간에만 보입니다.
+          </p>
+          {editing && !accessLoaded && (
+            <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 break-words">
+              저장된 와이파이·출입 정보를 불러오는 중이거나 불러오지 못했어요. 불러오기
+              전에는 이 항목을 수정할 수 없고, 저장해도 기존 값이 지워지지 않습니다.
+            </p>
+          )}
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              value={access.ssid}
+              disabled={!accessLoaded}
+              onChange={(e) => setAccess({ ...access, ssid: e.target.value })}
+              placeholder="와이파이 이름 (SSID)"
+              aria-label="와이파이 이름"
+              className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
+            />
+            <input
+              value={access.password}
+              disabled={!accessLoaded}
+              onChange={(e) => setAccess({ ...access, password: e.target.value })}
+              placeholder="와이파이 비밀번호"
+              aria-label="와이파이 비밀번호"
+              className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
+            />
+            <select
+              value={access.security || 'WPA'}
+              disabled={!accessLoaded}
+              onChange={(e) => setAccess({ ...access, security: e.target.value })}
+              aria-label="와이파이 보안 방식"
+              className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
+            >
+              <option value="WPA">WPA/WPA2</option>
+              <option value="WEP">WEP</option>
+              <option value="nopass">비밀번호 없음</option>
+            </select>
+            <input
+              value={access.doorCode}
+              disabled={!accessLoaded}
+              onChange={(e) => setAccess({ ...access, doorCode: e.target.value })}
+              placeholder="도어 코드 (비공개, 예약자 전용)"
+              aria-label="도어 코드"
+              className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
+            />
+          </div>
+          <textarea
+            value={access.accessGuide}
+            disabled={!accessLoaded}
+            onChange={(e) => setAccess({ ...access, accessGuide: e.target.value })}
+            placeholder="출입 안내 (비공개, 예약자 전용. 예: 공동현관 비밀번호, 엘리베이터 이용법)"
+            aria-label="출입 안내"
+            rows={3}
+            className="mt-3 w-full rounded-lg border p-3 disabled:opacity-50"
+          />
+          <p className="mt-2 text-xs text-red-700 break-words">
+            도어 코드와 출입 안내는 예약자 전용 링크를 받은 사람만 숙박 기간에 볼 수
+            있습니다. 공개 안내 본문에는 적지 마세요.
+          </p>
+        </fieldset>
         <fieldset className="rounded-lg border p-3">
           <legend className="px-1 text-sm font-semibold">대표 사진 (선택)</legend>
           <p className="text-sm text-neutral-600">
@@ -926,7 +1090,13 @@ function OperatorApp() {
 
       <OperatorCheckout properties={mine} demo={demo} />
 
+      <OperatorExtras properties={mine} demo={demo} selectedId={selectedId} />
+
       <OperatorSettings userId={userId} demo={demo} />
+
+      <div id="mfa-settings">
+        <MfaSettings email={userEmail} />
+      </div>
 
       <DeleteAccount
         email={userEmail}
@@ -996,8 +1166,9 @@ function OperatorApp() {
                     onChange={(e) => setPublishConfirmed(e.target.checked)}
                     className="mt-0.5"
                   />
-                  실제 숙소 정보와 건물 규칙을 확인했습니다. 도어락 번호·개인 연락처·와이파이
-                  비밀번호가 공개 안내에 없습니다.
+                  실제 숙소 정보와 건물 규칙을 확인했습니다. 도어락 번호·개인 연락처가 공개
+                  안내 본문에 없고, 와이파이 이름·비밀번호는 공개 안내에 표시되는 것을
+                  확인했습니다.
                 </label>
                 <button
                   onClick={() =>
@@ -1078,6 +1249,44 @@ function ContentEditor({
   const [photoPreviewFailed, setPhotoPreviewFailed] = useState(false)
   const [removePhoto, setRemovePhoto] = useState(false)
   const [photoStatus, setPhotoStatus] = useState('')
+  // 안내 번역(en/ja/zh). 비워 두면 원문(한국어)이 나간다.
+  const [translations, setTranslations] = useState<
+    Record<TranslationLocale, { title: string; body: string }>
+  >({
+    en: { title: '', body: '' },
+    ja: { title: '', body: '' },
+    zh: { title: '', body: '' },
+  })
+  const [savedTranslations, setSavedTranslations] = useState<ContentTranslation[]>([])
+
+  const contentIdsKey = contents.map((c) => c.id).join(',')
+  useEffect(() => {
+    if (demo || !contentIdsKey) return
+    let cancelled = false
+    fetchContentTranslations(contentIdsKey.split(','))
+      .then((rows) => {
+        if (!cancelled) setSavedTranslations(rows)
+      })
+      .catch(() => {
+        // 번역 테이블이 아직 없으면 번역 없이 편집을 계속한다.
+        if (!cancelled) setSavedTranslations([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [demo, contentIdsKey])
+
+  function translationsFor(contentId: string | null) {
+    const next: Record<TranslationLocale, { title: string; body: string }> = {
+      en: { title: '', body: '' },
+      ja: { title: '', body: '' },
+      zh: { title: '', body: '' },
+    }
+    for (const row of savedTranslations) {
+      if (row.contentId === contentId) next[row.locale] = { title: row.title, body: row.body }
+    }
+    return next
+  }
 
   function clearSelectedPhoto() {
     setSelectedPhoto(null)
@@ -1099,6 +1308,7 @@ function ContentEditor({
     setVideoUrl('')
     setVisibility('private')
     setSortOrder((contents.length + 1) * 10)
+    setTranslations(translationsFor(null))
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
     clearSelectedPhoto()
@@ -1115,6 +1325,7 @@ function ContentEditor({
     setVideoUrl(item.videoUrl ?? '')
     setVisibility(item.visibility)
     setSortOrder(item.sortOrder)
+    setTranslations(translationsFor(item.id))
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
     clearSelectedPhoto()
@@ -1235,6 +1446,26 @@ function ContentEditor({
       onMessage(`안내를 저장하지 못했어요: ${errorMessage(err)}`)
       setBusy(false)
       return
+    }
+
+    if (!demo) {
+      try {
+        const savedRows = await saveContentTranslations(
+          baseSaved.id,
+          (Object.keys(translations) as TranslationLocale[]).map((locale) => ({
+            contentId: baseSaved.id,
+            locale,
+            title: translations[locale].title,
+            body: translations[locale].body,
+          })),
+        )
+        setSavedTranslations((prev) => [
+          ...prev.filter((row) => row.contentId !== baseSaved.id),
+          ...savedRows,
+        ])
+      } catch (err) {
+        onMessage(`안내는 저장했지만 번역은 저장하지 못했어요: ${errorMessage(err)}`)
+      }
     }
 
     try {
@@ -1478,6 +1709,52 @@ function ContentEditor({
             </p>
           )}
         </fieldset>
+        <details className="rounded-lg border p-3">
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold break-words">
+            번역 입력 (English · 日本語 · 中文, 선택)
+          </summary>
+          <p className="mt-1 text-sm text-neutral-600 break-words">
+            게스트가 해당 언어를 고르면 번역된 제목·본문이 나갑니다. 비워 둔 언어는
+            한국어 원문이 나갑니다.
+            {demo ? ' 데모 모드에서는 번역이 저장되지 않습니다.' : ''}
+          </p>
+          {(
+            [
+              ['en', 'English'],
+              ['ja', '日本語'],
+              ['zh', '中文'],
+            ] as Array<[TranslationLocale, string]>
+          ).map(([locale, label]) => (
+            <fieldset key={locale} className="mt-3 space-y-2">
+              <legend className="text-sm font-semibold">{label}</legend>
+              <input
+                value={translations[locale].title}
+                onChange={(e) =>
+                  setTranslations((prev) => ({
+                    ...prev,
+                    [locale]: { ...prev[locale], title: e.target.value },
+                  }))
+                }
+                placeholder={`${label} 제목`}
+                aria-label={`${label} 제목`}
+                className="min-h-11 w-full rounded-lg border p-3"
+              />
+              <textarea
+                value={translations[locale].body}
+                onChange={(e) =>
+                  setTranslations((prev) => ({
+                    ...prev,
+                    [locale]: { ...prev[locale], body: e.target.value },
+                  }))
+                }
+                placeholder={`${label} 본문`}
+                aria-label={`${label} 본문`}
+                rows={3}
+                className="w-full rounded-lg border p-3"
+              />
+            </fieldset>
+          ))}
+        </details>
         <select
           value={visibility}
           onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}
@@ -1523,6 +1800,15 @@ function ContentEditor({
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
                 {item.reviewedAt ? '검수 완료' : '미검수'}
               </span>
+              {savedTranslations.some((row) => row.contentId === item.id) && (
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
+                  번역{' '}
+                  {savedTranslations
+                    .filter((row) => row.contentId === item.id)
+                    .map((row) => row.locale)
+                    .join('·')}
+                </span>
+              )}
             </div>
             <p className="mt-1 line-clamp-2 text-sm break-words text-neutral-600">{item.body}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">

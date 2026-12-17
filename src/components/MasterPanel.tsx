@@ -88,9 +88,15 @@ export default function MasterPanel({
         <h2 className="font-bold">마스터 관리</h2>
         <p className="mt-1 text-sm text-amber-900">
           마스터 계정이지만 MFA(2단계 인증)가 완료되지 않아 마스터 화면을 열 수
-          없어요. Supabase Auth에서 인증 앱(TOTP)을 등록하고 다시 로그인해 주세요.
+          없어요. 아래 인증 앱 등록에서 TOTP를 등록하고 다시 로그인해 주세요.
           서버도 MFA 미충족 세션의 마스터 조회를 차단합니다.
         </p>
+        <a
+          href="#mfa-settings"
+          className="mt-3 inline-flex min-h-11 items-center rounded-lg border bg-white px-4 py-2 font-semibold"
+        >
+          인증 앱 등록으로 이동
+        </a>
       </section>
     )
   }
