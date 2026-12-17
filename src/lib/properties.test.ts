@@ -38,8 +38,8 @@ describe('운영자 A/B 격리', () => {
 describe('숙소 복제', () => {
   it('콘텐츠만 복사하고 새 숙소는 미발행으로 시작한다', () => {
     const contents: ContentItem[] = [
-      { id: 'c1', propertyId: 'p1', category: '냉난방', title: '난방', body: '...', visibility: 'public', sortOrder: 1 },
-      { id: 'c2', propertyId: 'other', category: '세탁', title: '세탁', body: '...', visibility: 'public', sortOrder: 1 },
+      { id: 'c1', propertyId: 'p1', category: '냉난방', title: '난방', body: '...', productName: '', linkUrl: '', imageUrl: '', visibility: 'public', sortOrder: 1, reviewedAt: '2026-12-17T00:00:00Z' },
+      { id: 'c2', propertyId: 'other', category: '세탁', title: '세탁', body: '...', productName: '', linkUrl: '', imageUrl: '', visibility: 'public', sortOrder: 1, reviewedAt: '2026-12-17T00:00:00Z' },
     ]
     let n = 0
     const { property, contents: copied } = duplicateProperty(
@@ -51,6 +51,9 @@ describe('숙소 복제', () => {
     expect(copied).toHaveLength(1)
     expect(copied[0].propertyId).toBe(property.id)
     expect(copied[0].id).not.toBe('c1')
+    // 복제본은 다시 검수해야 공개된다
+    expect(copied[0].visibility).toBe('private')
+    expect(copied[0].reviewedAt).toBeNull()
   })
 })
 

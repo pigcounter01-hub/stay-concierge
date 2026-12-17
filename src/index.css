@@ -1,3 +1,13 @@
 @import "tailwindcss";
 
-body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+html,
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+img {
+  max-width: 100%;
+}

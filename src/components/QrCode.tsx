@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react'
+import QRCode from 'qrcode'
+
+interface Props {
+  url: string
+  label: string
+  fileName: string
+}
+
+/** 숙소/가전 QR. 인쇄용 PNG 다운로드와 인쇄를 제공한다. */
+export default function QrCode({ url, label, fileName }: Props) {
+  const [dataUrl, setDataUrl] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    QRCode.toDataURL(url, { width: 512, margin: 2 })
+      .then((value) => {
+        if (!cancelled) setDataUrl(value)
+      })
+      .catch(() => {
+        if (!cancelled) setError('QR을 만들지 못했어요.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [url])
+
+  function printQr() {
+    const win = window.open('', '_blank')
+    if (!win) return
+    win.document.write(
+      `<html><head><title>${label}</title></head><body style="text-align:center;font-family:sans-serif">` +
+        `<h1>${label}</h1><img src="${dataUrl}" style="width:320px;height:320px" />` +
+        `<p>${url}</p><script>window.onload=()=>window.print()</script></body></html>`,
+    )
+    win.document.close()
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border p-3 text-center">
+      <p className="text-sm font-semibold break-all">{label}</p>
+      {dataUrl ? (
+        <img src={dataUrl} alt={`${label} QR`} className="h-36 w-36" />
+      ) : (
+        <p className="py-8 text-sm text-neutral-500">{error || 'QR 만드는 중…'}</p>
+      )}
+      <p className="max-w-full text-xs break-all text-neutral-500">{url}</p>
+      <div className="flex flex-wrap justify-center gap-2 text-sm">
+        {dataUrl && (
+          <a
+            href={dataUrl}
+            download={fileName}
+            className="rounded-lg border px-3 py-1.5 font-semibold"
+          >
+            PNG 다운로드
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={printQr}
+          disabled={!dataUrl}
+          className="rounded-lg border px-3 py-1.5 font-semibold disabled:opacity-50"
+        >
+          인쇄
+        </button>
+      </div>
+    </div>
+  )
+}
