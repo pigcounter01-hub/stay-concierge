@@ -1,3 +1,4 @@
+import type { Locale } from './i18n'
 /** 퇴실·만족도·후기 안내 (5주차, L06). 청소는 수요 확인 후 조건부라 제외한다. */
 import { appUrl, BASE_PATH } from './basePath'
 
@@ -183,17 +184,25 @@ export function reviewGuideForScore(_score: number | null): ReviewGuide {
   }
 }
 
-export function validateReviewUrl(url: string): string | null {
+const REVIEW_URL_MESSAGES: Record<Locale, { tooLong: string; protocol: string; invalid: string }> = {
+  ko: { tooLong: '후기 링크가 너무 깁니다.', protocol: '후기 링크는 http 또는 https 주소여야 합니다.', invalid: '후기 링크 형식이 올바르지 않습니다.' },
+  en: { tooLong: 'The review link is too long.', protocol: 'The review link must be an http or https address.', invalid: 'The review link format is not valid.' },
+  ja: { tooLong: 'レビューリンクが長すぎます。', protocol: 'レビューリンクはhttpまたはhttpsアドレスでなければなりません。', invalid: 'レビューリンクの形式が正しくありません。' },
+  zh: { tooLong: '评价链接太长。', protocol: '评价链接必须是 http 或 https 地址。', invalid: '评价链接格式不正确。' },
+}
+
+export function validateReviewUrl(url: string, locale: Locale = 'ko'): string | null {
+  const m = REVIEW_URL_MESSAGES[locale]
   const trimmed = url.trim()
   if (!trimmed) return null
-  if (trimmed.length > 500) return '후기 링크가 너무 깁니다.'
+  if (trimmed.length > 500) return m.tooLong
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return '후기 링크는 http 또는 https 주소여야 합니다.'
+      return m.protocol
     }
   } catch {
-    return '후기 링크 형식이 올바르지 않습니다.'
+    return m.invalid
   }
   return null
 }

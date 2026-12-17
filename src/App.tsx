@@ -136,6 +136,30 @@ import {
 
 const TYPES: PropertyType[] = ['원룸', '오피스텔', '투룸', '레지던스']
 
+// 저장값(한국어)은 그대로 두고 표시 라벨만 번역한다.
+const TYPE_LABEL_KEYS: Record<PropertyType, import('./lib/i18n').MessageKey> = {
+  원룸: 'typeStudio',
+  오피스텔: 'typeOfficetel',
+  투룸: 'typeTwoRoom',
+  레지던스: 'typeResidence',
+}
+
+const CATEGORY_LABEL_KEYS: Record<string, import('./lib/i18n').MessageKey> = {
+  와이파이: 'catWifi',
+  냉난방: 'catClimate',
+  온수: 'catHotWater',
+  세탁: 'catLaundry',
+  주방: 'catKitchen',
+  분리수거: 'catRecycling',
+  주차: 'catParking',
+  택배: 'catParcel',
+  '생활 규칙': 'catRules',
+  '긴급 연락': 'catEmergency',
+  '퇴실 안내': 'catCheckoutGuide',
+  가전: 'catAppliance',
+  기타: 'catOther',
+}
+
 function loadDemo<T>(key: string): T[] {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '[]') as T[]
@@ -168,7 +192,6 @@ function loadDemoProperties(): Property[] {
   }))
 }
 
-const errorMessage = friendlyErrorMessage
 
 export default function App() {
   const route = parseRoute(window.location.pathname)
@@ -229,11 +252,11 @@ function OnboardingChecklist({
   publicGuideCount: number
   published: boolean
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [dismissed, setDismissed] = useState(
     () => localStorage.getItem('stay-concierge-onboarding-dismissed') === '1',
   )
-  const steps = onboardingSteps({ propertyCount, publicGuideCount, published })
+  const steps = onboardingSteps({ propertyCount, publicGuideCount, published }, locale)
   const progress = onboardingProgress(steps)
   if (dismissed || progress.complete) return null
   return (
@@ -271,7 +294,8 @@ function OnboardingChecklist({
 }
 
 function OperatorApp() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const errorMessage = useCallback((e: unknown) => friendlyErrorMessage(e, locale), [locale])
   const [userId, setUserId] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState('')
   const [recovery, setRecovery] = useState(() => isRecoveryHash(window.location.hash))
@@ -367,11 +391,11 @@ function OperatorApp() {
       setProperties(rows)
       setSelectedId((prev) => prev ?? rows[0]?.id ?? null)
     } catch (e) {
-      setMessage(`숙소를 불러오지 못했어요: ${errorMessage(e)}`)
+      setMessage(t('loadPropertiesFailed', { error: errorMessage(e) }))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t, errorMessage])
 
   useEffect(() => {
     if (userId && isSupabaseConfigured) void reloadProperties(userId)
@@ -388,7 +412,7 @@ function OperatorApp() {
         if (cancelled) return
         setRole(profile?.role ?? 'operator')
         setSuspendedReason(
-          profile?.suspendedAt ? profile.suspensionReason || '운영 정책 위반' : null,
+          profile?.suspendedAt ? profile.suspensionReason || t('policyViolation') : null,
         )
       })
       .catch(() => {
@@ -397,7 +421,7 @@ function OperatorApp() {
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, t])
 
   const mine = useMemo(
     () => (userId ? visibleProperties(userId, properties) : []),
@@ -425,7 +449,7 @@ function OperatorApp() {
         ])
       })
       .catch((e: unknown) => {
-        if (!cancelled) setMessage(`안내를 불러오지 못했어요: ${errorMessage(e)}`)
+        if (!cancelled) setMessage(t('loadGuidesFailed', { error: errorMessage(e) }))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -433,7 +457,7 @@ function OperatorApp() {
     return () => {
       cancelled = true
     }
-  }, [selectedId, userId])
+  }, [selectedId, userId, t, errorMessage])
 
   function clearCoverDrafts() {
     setCoverDrafts((prev) => {
@@ -461,17 +485,17 @@ function OperatorApp() {
     event.target.value = ''
     if (files.length === 0) return
     if (demo) {
-      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요.')
+      setMessage(t('demoCoverUploadUnavailable'))
       return
     }
     const room = MAX_COVER_PHOTOS - coverDrafts.length
     if (room <= 0) {
-      setMessage(`대표사진은 최대 ${MAX_COVER_PHOTOS}장까지 올릴 수 있어요.`)
+      setMessage(t('coverPhotoLimit', { max: MAX_COVER_PHOTOS }))
       return
     }
     const accepted: Array<CoverPhoto & { key: string; file: File }> = []
     for (const file of files.slice(0, room)) {
-      const error = validateGuidePhotoFile(file, 'original')
+      const error = validateGuidePhotoFile(file, 'original', locale)
       if (error) {
         accepted.forEach((draft) => URL.revokeObjectURL(draft.url))
         setMessage(error)
@@ -487,8 +511,8 @@ function OperatorApp() {
     setCoverDrafts((prev) => [...prev, ...accepted].slice(0, MAX_COVER_PHOTOS))
     setCoverPhotoStatus(
       files.length > room
-        ? `대표사진은 최대 ${MAX_COVER_PHOTOS}장이라 ${room}장만 추가했어요. 저장할 때 압축해 업로드합니다.`
-        : '선택한 사진은 저장할 때 압축해 업로드합니다.',
+        ? t('coverPhotoPartialAdded', { max: MAX_COVER_PHOTOS, count: room })
+        : t('photoUploadOnSave'),
     )
   }
 
@@ -498,7 +522,7 @@ function OperatorApp() {
       if (target?.file) URL.revokeObjectURL(target.url)
       return prev.filter((draft) => draft.key !== key)
     })
-    setCoverPhotoStatus('저장하면 사진 목록이 반영됩니다.')
+    setCoverPhotoStatus(t('coverListAppliedOnSave'))
   }
 
   function makeCoverFirst(key: string) {
@@ -524,14 +548,14 @@ function OperatorApp() {
   async function saveProperty(e: FormEvent) {
     e.preventDefault()
     if (!userId || busy) return
-    const error = validateProperty({ name }) ?? validateReviewUrl(reviewUrl)
+    const error = validateProperty({ name }, locale) ?? validateReviewUrl(reviewUrl, locale)
     if (error) {
       setMessage(error)
       return
     }
     const hasNewCoverPhoto = coverDrafts.some((draft) => draft.file)
     if (hasNewCoverPhoto && demo) {
-      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요.')
+      setMessage(t('demoCoverUploadUnavailable'))
       return
     }
     const oldCoverPhotos = editing
@@ -555,7 +579,7 @@ function OperatorApp() {
     }
     setBusy(true)
     setMessage('')
-    setCoverPhotoStatus(hasNewCoverPhoto ? '숙소를 저장하는 중…' : coverPhotoStatus)
+    setCoverPhotoStatus(hasNewCoverPhoto ? t('savingProperty') : coverPhotoStatus)
     let saved: Property
     let templateCount: number | null = null
     try {
@@ -596,7 +620,7 @@ function OperatorApp() {
     } catch (err) {
       // 입력값과 선택한 사진은 그대로 두고 오류만 알린다.
       setCoverPhotoStatus('')
-      setMessage(`저장하지 못했어요: ${errorMessage(err)}`)
+      setMessage(t('saveFailed', { error: errorMessage(err) }))
       setBusy(false)
       return
     }
@@ -614,7 +638,7 @@ function OperatorApp() {
         if (demo) saveDemoAccess(saved.id, access)
         else await savePropertyAccess(saved.id, access)
       } catch (err) {
-        accessSuffix = ` 다만 와이파이·출입 정보는 저장하지 못했어요: ${errorMessage(err)}`
+        accessSuffix = t('accessSaveFailedSuffix', { error: errorMessage(err) })
       }
     }
 
@@ -630,7 +654,10 @@ function OperatorApp() {
               continue
             }
             setCoverPhotoStatus(
-              `대표사진 ${finalPhotos.length + 1}/${coverDrafts.length} 압축·업로드 중… (위치정보 제거, 긴 변 1600px)`,
+              t('coverUploading', {
+                current: finalPhotos.length + 1,
+                total: coverDrafts.length,
+              }),
             )
             const prepared = await prepareCoverPhoto(draft.file)
             const uploaded = await uploadCoverPhoto({
@@ -676,18 +703,18 @@ function OperatorApp() {
       setMessage(
         (cleanupOk
           ? templateCount !== null
-            ? `숙소를 등록하고 한국형 템플릿 ${templateCount}개를 초안으로 만들었어요. 실제 정보로 수정하고 검수해 주세요.`
+            ? t('propertyRegisteredWithTemplates', { count: templateCount })
             : wasEditing
-              ? '숙소를 수정했어요.'
-              : '숙소를 등록했어요. 안내를 추가하고 검수 후 발행하세요.'
-          : '숙소는 저장했어요. 이전 대표사진 파일 정리에 실패해 오류 로그에 기록했습니다.') +
+              ? t('propertyEdited')
+              : t('propertyRegistered')
+          : t('propertySavedCoverCleanupFailed')) +
           accessSuffix,
       )
     } catch (err) {
       // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
       setEditing(saved)
-      setCoverPhotoStatus('대표사진 저장에 실패했어요. 다시 저장하면 재시도합니다.')
-      setMessage(`숙소는 저장했지만 대표사진은 저장하지 못했어요: ${errorMessage(err)}`)
+      setCoverPhotoStatus(t('coverSaveFailedRetry'))
+      setMessage(t('propertySavedCoverFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -723,9 +750,7 @@ function OperatorApp() {
           setAccessLoaded(true)
         })
         .catch((err: unknown) => {
-          setMessage(
-            `와이파이·출입 정보를 불러오지 못했어요. 이 항목은 이번 저장에서 바꾸지 않습니다: ${errorMessage(err)}`,
-          )
+          setMessage(t('accessLoadFailed', { error: errorMessage(err) }))
         })
     }
   }
@@ -825,15 +850,17 @@ function OperatorApp() {
       setSelectedId(saved.id)
       setMessage(
         photoCopyFailures || coverCopyFailures
-          ? `숙소를 복제했어요.${coverCopyFailures ? ` 대표사진 ${coverCopyFailures}장은 복사하지 못해 뺐습니다.` : ''}${
-              photoCopyFailures
-                ? ` 안내 사진 ${photoCopyFailures}장은 복사하지 못해 비워 뒀습니다.`
-                : ''
-            }`
-          : '숙소를 복제했어요. 새 숙소와 안내는 미발행·미검수 상태입니다.',
+          ? t('propertyDuplicatedPartial') +
+              (coverCopyFailures
+                ? t('coverCopyFailedPart', { count: coverCopyFailures })
+                : '') +
+              (photoCopyFailures
+                ? t('guidePhotoCopyFailedPart', { count: photoCopyFailures })
+                : '')
+          : t('propertyDuplicated'),
       )
     } catch (err) {
-      setMessage(`복제하지 못했어요: ${errorMessage(err)}`)
+      setMessage(t('duplicateFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -849,7 +876,7 @@ function OperatorApp() {
       setProperties((prev) => prev.map((x) => (x.id === saved.id ? saved : x)))
       setMessage(doneMessage)
     } catch (err) {
-      setMessage(`저장하지 못했어요: ${errorMessage(err)}`)
+      setMessage(t('saveFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -877,15 +904,15 @@ function OperatorApp() {
   if (userId && suspendedReason !== null && !recovery) {
     return (
       <main className="mx-auto max-w-xl px-4 py-10">
-        <h1 className="text-2xl font-bold">이용이 정지된 계정이에요</h1>
+        <h1 className="text-2xl font-bold">{t('suspendedTitle')}</h1>
         <p className="mt-3 text-sm leading-relaxed text-neutral-700">
-          운영 정책에 따라 숙소 안내 발행과 요청 접수가 중단됐습니다.
+          {t('suspendedBody')}
         </p>
         <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">
-          사유: {suspendedReason}
+          {t('suspendedReasonLabel', { reason: suspendedReason })}
         </p>
         <p className="mt-3 text-sm text-neutral-600">
-          이의가 있으면 서비스 운영자에게 문의해 주세요. 정지 해제는 관리자만 할 수 있습니다.
+          {t('suspendedAppeal')}
         </p>
         <button
           onClick={() => {
@@ -948,7 +975,7 @@ function OperatorApp() {
           }}
           className="shrink-0 rounded-lg border px-3 py-2 text-sm"
         >
-          로그아웃
+          {t('logout')}
         </button>
         </div>
       </header>
@@ -990,8 +1017,10 @@ function OperatorApp() {
           onChange={(e) => setType(e.target.value as PropertyType)}
           className="w-full rounded-lg border p-3"
         >
-          {TYPES.map((t) => (
-            <option key={t}>{t}</option>
+          {TYPES.map((typeValue) => (
+            <option key={typeValue} value={typeValue}>
+              {t(TYPE_LABEL_KEYS[typeValue])}
+            </option>
           ))}
         </select>
         <input
@@ -1002,15 +1031,13 @@ function OperatorApp() {
           className="w-full rounded-lg border p-3"
         />
         <fieldset className="rounded-lg border p-3">
-          <legend className="px-1 text-sm font-semibold">와이파이·출입 정보</legend>
+          <legend className="px-1 text-sm font-semibold">{t('wifiAccessInfo')}</legend>
           <p className="text-sm text-neutral-600 break-words">
-            와이파이 이름·비밀번호는 공개 안내(QR)에 표시됩니다. 출입 안내와 도어 코드는
-            공개 안내에 나오지 않고, 예약자 전용 링크에서 숙박 기간에만 보입니다.
+            {t('wifiAccessNotice')}
           </p>
           {editing && !accessLoaded && (
             <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 break-words">
-              저장된 와이파이·출입 정보를 불러오는 중이거나 불러오지 못했어요. 불러오기
-              전에는 이 항목을 수정할 수 없고, 저장해도 기존 값이 지워지지 않습니다.
+              {t('accessLoadingNotice')}
             </p>
           )}
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1018,35 +1045,35 @@ function OperatorApp() {
               value={access.ssid}
               disabled={!accessLoaded}
               onChange={(e) => setAccess({ ...access, ssid: e.target.value })}
-              placeholder="와이파이 이름 (SSID)"
-              aria-label="와이파이 이름"
+              placeholder={t('wifiNamePlaceholder')}
+              aria-label={t('wifiNameLabel')}
               className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
             />
             <PasswordInput
               value={access.password}
               disabled={!accessLoaded}
               onChange={(e) => setAccess({ ...access, password: e.target.value })}
-              placeholder="와이파이 비밀번호"
-              aria-label="와이파이 비밀번호"
+              placeholder={t('wifiPasswordPlaceholder')}
+              aria-label={t('wifiPasswordPlaceholder')}
               className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
             />
             <select
               value={access.security || 'WPA'}
               disabled={!accessLoaded}
               onChange={(e) => setAccess({ ...access, security: e.target.value })}
-              aria-label="와이파이 보안 방식"
+              aria-label={t('wifiSecurityLabel')}
               className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
             >
               <option value="WPA">WPA/WPA2</option>
               <option value="WEP">WEP</option>
-              <option value="nopass">비밀번호 없음</option>
+              <option value="nopass">{t('noPassword')}</option>
             </select>
             <PasswordInput
               value={access.doorCode}
               disabled={!accessLoaded}
               onChange={(e) => setAccess({ ...access, doorCode: e.target.value })}
-              placeholder="도어 코드 (비공개, 예약자 전용)"
-              aria-label="도어 코드"
+              placeholder={t('doorCodePlaceholder')}
+              aria-label={t('doorCodeLabel')}
               className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
             />
           </div>
@@ -1054,29 +1081,25 @@ function OperatorApp() {
             value={access.accessGuide}
             disabled={!accessLoaded}
             onChange={(e) => setAccess({ ...access, accessGuide: e.target.value })}
-            placeholder="출입 안내 (비공개, 예약자 전용. 예: 공동현관 비밀번호, 엘리베이터 이용법)"
-            aria-label="출입 안내"
+            placeholder={t('accessGuidePlaceholder')}
+            aria-label={t('accessGuideLabel')}
             rows={3}
             className="mt-3 w-full rounded-lg border p-3 disabled:opacity-50"
           />
           <p className="mt-2 text-xs text-red-700 break-words">
-            도어 코드와 출입 안내는 예약자 전용 링크를 받은 사람만 숙박 기간에 볼 수
-            있습니다. 공개 안내 본문에는 적지 마세요.
+            {t('accessPrivateWarning')}
           </p>
         </fieldset>
         <fieldset className="rounded-lg border p-3">
           <legend className="px-1 text-sm font-semibold">
-            대표 사진 (선택, 최대 {MAX_COVER_PHOTOS}장 · {coverDrafts.length}/
-            {MAX_COVER_PHOTOS})
+            {t('coverPhotoLegend', { max: MAX_COVER_PHOTOS, count: coverDrafts.length })}
           </legend>
           <p className="text-sm text-neutral-600 break-words">
-            + 버튼을 눌러 사진을 골라 주세요. 첫 장이 대표 사진으로 공개 안내
-            상단과 숙소 목록에 보입니다. 공개 주소로 저장되니 신분증·도어락
-            번호처럼 민감한 내용은 올리지 마세요.
+            {t('coverPhotoHint')}
           </p>
           {demo && (
             <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 break-words">
-              데모 모드에서는 대표사진 업로드가 비활성화돼 있어요.
+              {t('demoCoverDisabled')}
             </p>
           )}
           <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -1085,7 +1108,7 @@ function OperatorApp() {
                 <div className="relative">
                   <img
                     src={draft.url}
-                    alt={`대표 사진 ${index + 1} 미리보기`}
+                    alt={t('coverPhotoPreviewAlt', { index: index + 1 })}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none'
                     }}
@@ -1093,7 +1116,7 @@ function OperatorApp() {
                   />
                   {index === 0 && (
                     <span className="absolute left-1 top-1 rounded-full bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white">
-                      대표
+                      {t('mainBadge')}
                     </span>
                   )}
                 </div>
@@ -1103,20 +1126,20 @@ function OperatorApp() {
                       type="button"
                       disabled={busy}
                       onClick={() => makeCoverFirst(draft.key)}
-                      aria-label={`대표 사진 ${index + 1}을 대표로 지정`}
+                      aria-label={t('makeMainAria', { index: index + 1 })}
                       className="min-h-11 rounded-lg border px-2 py-1 text-xs font-semibold disabled:opacity-50"
                     >
-                      대표로
+                      {t('makeMain')}
                     </button>
                   )}
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => removeCoverDraft(draft.key)}
-                    aria-label={`대표 사진 ${index + 1} 삭제`}
+                    aria-label={t('deletePhotoAria', { index: index + 1 })}
                     className="min-h-11 rounded-lg border px-2 py-1 text-xs font-semibold text-red-700 disabled:opacity-50"
                   >
-                    삭제
+                    {t('delete')}
                   </button>
                 </figcaption>
               </figure>
@@ -1130,7 +1153,7 @@ function OperatorApp() {
                 <span aria-hidden="true" className="text-3xl leading-none">
                   +
                 </span>
-                사진 추가
+                {t('addPhoto')}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -1138,20 +1161,18 @@ function OperatorApp() {
                   disabled={demo || busy}
                   onChange={handleCoverPhotoSelect}
                   className="sr-only"
-                  aria-label="대표 사진 파일 선택"
+                  aria-label={t('coverPhotoFileLabel')}
                 />
               </label>
             )}
           </div>
           {coverDrafts.length >= MAX_COVER_PHOTOS && (
             <p className="mt-2 text-sm text-neutral-600 break-words">
-              대표사진 {MAX_COVER_PHOTOS}장이 다 찼어요. 더 올리려면 한 장을
-              먼저 삭제해 주세요.
+              {t('coverPhotosFull', { max: MAX_COVER_PHOTOS })}
             </p>
           )}
           <p className="mt-2 text-xs text-neutral-600 break-words">
-            JPEG·PNG·WebP, 원본 15MB 이하. 저장할 때 긴 변 1600px로 줄이고
-            위치정보(EXIF)를 제거하며, 압축 후 5MB 이하만 업로드합니다.
+            {t('photoRules')}
           </p>
           {coverPhotoStatus && (
             <p className="mt-2 text-sm text-neutral-700 break-words" aria-live="polite">
@@ -1167,9 +1188,9 @@ function OperatorApp() {
           className="w-full rounded-lg border p-3"
         />
         <label className="block text-sm">
-          <span className="font-semibold">퇴실 체크 항목</span>
+          <span className="font-semibold">{t('checkoutItemsLabel')}</span>
           <span className="mt-0.5 block text-neutral-600">
-            한 줄에 하나씩 적어 주세요. 이용자 퇴실 화면에 그대로 나옵니다.
+            {t('checkoutItemsHint')}
           </span>
           <textarea
             value={checkoutItemsText}
@@ -1186,7 +1207,7 @@ function OperatorApp() {
               onChange={(e) => setUseTemplate(e.target.checked)}
               className="mt-0.5"
             />
-            한국형 템플릿으로 안내 초안 만들기 (난방·온수·분리수거 등, 검수 전 비공개)
+            {t('templateDraftLabel')}
           </label>
         )}
         <div className="flex flex-wrap gap-2">
@@ -1222,7 +1243,7 @@ function OperatorApp() {
           >
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-bold break-words">{p.name}</h3>
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">{p.type}</span>
+              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">{t(TYPE_LABEL_KEYS[p.type])}</span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
                 {p.published ? t('published') : t('unpublished')}
               </span>
@@ -1240,7 +1261,7 @@ function OperatorApp() {
               <img
                 key={p.coverImageUrl}
                 src={p.coverImageUrl}
-                alt={`${p.name} 대표 사진`}
+                alt={t('propertyCoverAlt', { name: p.name })}
                 loading="lazy"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none'
@@ -1273,7 +1294,7 @@ function OperatorApp() {
                   void patchProperty(
                     p,
                     { isActive: !p.isActive, published: p.isActive ? false : p.published },
-                    p.isActive ? '숙소를 비활성화했어요.' : '숙소를 다시 활성화했어요.',
+                    p.isActive ? t('propertyDeactivated') : t('propertyReactivated'),
                   )
                 }
                 disabled={busy}
@@ -1311,7 +1332,7 @@ function OperatorApp() {
           setProperties(demo ? [] : [])
           setContents(demo ? [] : contents)
           setSelectedId(null)
-          setMessage('탈퇴가 완료됐어요. 그동안 이용해 주셔서 감사합니다.')
+          setMessage(t('accountDeleted'))
         }}
       />
 
@@ -1333,9 +1354,9 @@ function OperatorApp() {
           />
 
           <section className="mt-6 rounded-xl border p-4">
-            <h2 className="font-bold">발행</h2>
+            <h2 className="font-bold">{t('publishSection')}</h2>
             <p className="mt-1 text-sm text-neutral-600">
-              공개+검수 완료 안내 {publicCount}개. 미검수 항목은 공개 페이지에 나오지 않습니다.
+              {t('publishSummary', { count: publicCount })}
             </p>
             {selected.published ? (
               <div className="mt-3 flex flex-wrap gap-2">
@@ -1345,16 +1366,16 @@ function OperatorApp() {
                   rel="noreferrer"
                   className="rounded-lg border px-3 py-1.5 text-sm font-semibold"
                 >
-                  공개 안내 열기
+                  {t('openPublicGuide')}
                 </a>
                 <button
                   onClick={() =>
-                    void patchProperty(selected, { published: false }, '발행을 중단했어요.')
+                    void patchProperty(selected, { published: false }, t('publishStopped'))
                   }
                   disabled={busy}
                   className="rounded-lg border px-3 py-1.5 text-sm disabled:opacity-50"
                 >
-                  발행 중단
+                  {t('stopPublishing')}
                 </button>
               </div>
             ) : (
@@ -1366,26 +1387,24 @@ function OperatorApp() {
                     onChange={(e) => setPublishConfirmed(e.target.checked)}
                     className="mt-0.5"
                   />
-                  실제 숙소 정보와 건물 규칙을 확인했습니다. 도어락 번호·개인 연락처가 공개
-                  안내 본문에 없고, 와이파이 이름·비밀번호는 공개 안내에 표시되는 것을
-                  확인했습니다.
+                  {t('publishConfirmLabel')}
                 </label>
                 <button
                   onClick={() =>
                     void patchProperty(
                       selected,
                       { published: true, isActive: true },
-                      '안내를 발행했어요. QR을 인쇄해 숙소에 붙여 주세요.',
+                      t('guidePublished'),
                     )
                   }
                   disabled={busy || !publishConfirmed || publicCount === 0}
                   className="mt-3 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
                 >
-                  안내 발행하기
+                  {t('publishGuide')}
                 </button>
                 {publicCount === 0 && (
                   <p className="mt-2 text-sm text-amber-800">
-                    먼저 안내 항목을 검수 완료(공개)로 바꿔 주세요.
+                    {t('publishNeedsReview')}
                   </p>
                 )}
               </>
@@ -1393,15 +1412,14 @@ function OperatorApp() {
           </section>
 
           <section className="mt-6">
-            <h2 className="font-bold">QR 인쇄</h2>
+            <h2 className="font-bold">{t('qrPrintSection')}</h2>
             <p className="mt-1 text-sm text-neutral-600">
-              숙소 QR은 전체 안내로, 가전 QR은 해당 안내 상세로 이동합니다. 미검수 항목의 QR은
-              검수 후에만 내용이 보입니다.
+              {t('qrPrintHint')}
             </p>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <QrCode
                 url={guideUrl(origin, selected.publicSlug)}
-                label={`${selected.name} 안내`}
+                label={t('propertyGuideQrLabel', { name: selected.name })}
                 fileName={`${selected.publicSlug}-guide-qr.png`}
               />
               {selectedContents.map((item) => (
@@ -1433,6 +1451,8 @@ function ContentEditor({
   onChange: (next: ContentItem[]) => void
   onMessage: (message: string) => void
 }) {
+  const { t, locale } = useI18n()
+  const errorMessage = useCallback((e: unknown) => friendlyErrorMessage(e, locale), [locale])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [category, setCategory] = useState<string>(CATEGORIES[0])
   const [title, setTitle] = useState('')
@@ -1536,10 +1556,10 @@ function ContentEditor({
     event.target.value = ''
     if (!file) return
     if (demo) {
-      onMessage('데모 모드에서는 사진을 업로드할 수 없어요.')
+      onMessage(t('demoPhotoUploadUnavailable'))
       return
     }
-    const error = validateGuidePhotoFile(file, 'original')
+    const error = validateGuidePhotoFile(file, 'original', locale)
     if (error) {
       onMessage(error)
       return
@@ -1549,7 +1569,7 @@ function ContentEditor({
     setPhotoPreviewUrl(URL.createObjectURL(file))
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
-    setPhotoStatus('선택한 사진은 저장할 때 압축해 업로드합니다.')
+    setPhotoStatus(t('photoUploadOnSave'))
   }
 
   async function persist(
@@ -1583,16 +1603,16 @@ function ContentEditor({
     e.preventDefault()
     if (busy) return
     if (!title.trim()) {
-      onMessage('안내 제목을 입력해 주세요.')
+      onMessage(t('enterGuideTitle'))
       return
     }
-    const videoError = validateVideoUrl(videoUrl)
+    const videoError = validateVideoUrl(videoUrl, locale)
     if (videoError) {
       onMessage(videoError)
       return
     }
     if (selectedPhoto && demo) {
-      onMessage('데모 모드에서는 사진을 업로드할 수 없어요.')
+      onMessage(t('demoPhotoUploadUnavailable'))
       return
     }
 
@@ -1633,7 +1653,7 @@ function ContentEditor({
     }
 
     setBusy(true)
-    setPhotoStatus(selectedPhoto ? '안내를 저장하는 중…' : '')
+    setPhotoStatus(selectedPhoto ? t('savingGuide') : '')
     let baseSaved: ContentItem
     let currentContents: ContentItem[]
     try {
@@ -1643,7 +1663,7 @@ function ContentEditor({
       setEditingId(baseSaved.id)
     } catch (err) {
       setPhotoStatus('')
-      onMessage(`안내를 저장하지 못했어요: ${errorMessage(err)}`)
+      onMessage(t('guideSaveFailed', { error: errorMessage(err) }))
       setBusy(false)
       return
     }
@@ -1664,15 +1684,15 @@ function ContentEditor({
           ...savedRows,
         ])
       } catch (err) {
-        onMessage(`안내는 저장했지만 번역은 저장하지 못했어요: ${errorMessage(err)}`)
+        onMessage(t('guideSavedTranslationFailed', { error: errorMessage(err) }))
       }
     }
 
     try {
       if (selectedPhoto) {
-        setPhotoStatus('사진을 압축하는 중… (위치정보 제거, 긴 변 1600px)')
+        setPhotoStatus(t('photoCompressing'))
         const prepared = await prepareGuidePhoto(selectedPhoto)
-        setPhotoStatus('사진을 업로드하는 중…')
+        setPhotoStatus(t('photoUploading'))
         const uploaded = await uploadGuidePhoto({
           ownerId: property.ownerId,
           propertyId: property.id,
@@ -1700,9 +1720,7 @@ function ContentEditor({
             : true
         resetForm()
         onMessage(
-          cleanupOk
-            ? '안내와 사진을 저장했어요.'
-            : '안내와 사진은 저장했어요. 이전 사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+          cleanupOk ? t('guidePhotoSaved') : t('guidePhotoSavedCleanupFailed'),
         )
         return
       }
@@ -1713,14 +1731,12 @@ function ContentEditor({
           : true
       resetForm()
       onMessage(
-        cleanupOk
-          ? '안내를 저장했어요.'
-          : '안내는 저장했어요. 이전 사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+        cleanupOk ? t('guideSaved') : t('guideSavedCleanupFailed'),
       )
     } catch (err) {
       // 안내 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
-      setPhotoStatus('사진 저장에 실패했어요. 다시 저장하면 재시도합니다.')
-      onMessage(`안내는 저장했지만 사진은 저장하지 못했어요: ${errorMessage(err)}`)
+      setPhotoStatus(t('photoSaveFailedRetry'))
+      onMessage(t('guideSavedPhotoFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -1734,13 +1750,9 @@ function ContentEditor({
       onChange(contents.filter((c) => c.id !== item.id))
       if (editingId === item.id) resetForm()
       const cleanupOk = await cleanupGuidePhoto(item.imageStoragePath ?? '')
-      onMessage(
-        cleanupOk
-          ? '안내를 삭제했어요.'
-          : '안내는 삭제했어요. 사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
-      )
+      onMessage(cleanupOk ? t('guideDeleted') : t('guideDeletedCleanupFailed'))
     } catch (err) {
-      onMessage(`삭제하지 못했어요: ${errorMessage(err)}`)
+      onMessage(t('deleteFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -1752,7 +1764,7 @@ function ContentEditor({
     try {
       await persist({ ...item, ...patch }, done)
     } catch (err) {
-      onMessage(`저장하지 못했어요: ${errorMessage(err)}`)
+      onMessage(t('saveFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -1760,21 +1772,23 @@ function ContentEditor({
 
   return (
     <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold">{property.name} 안내 편집</h2>
+      <h2 className="font-bold">{t('guideEditTitle', { name: property.name })}</h2>
       <p className="mt-1 text-sm text-neutral-600">
-        템플릿 초안을 실제 숙소 정보로 고친 뒤 검수 완료로 바꾸면 공개됩니다. 해당 없는 항목은
-        숨기거나 삭제하세요.
+        {t('guideEditHint')}
       </p>
 
       <form onSubmit={handleSave} className="mt-4 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select
+            aria-label={t('guideCategoryLabel')}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             className="w-full rounded-lg border p-3"
           >
             {CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>
+                {CATEGORY_LABEL_KEYS[c] ? t(CATEGORY_LABEL_KEYS[c]) : c}
+              </option>
             ))}
             {!CATEGORIES.includes(category as (typeof CATEGORIES)[number]) && (
               <option>{category}</option>
@@ -1783,14 +1797,14 @@ function ContentEditor({
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="제목 (예: 세탁기 사용법)"
+            placeholder={t('guideTitlePlaceholder')} aria-label={t('guideTitlePlaceholder')}
             className="w-full rounded-lg border p-3"
           />
         </div>
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder="단계별 설명"
+          placeholder={t('guideBodyPlaceholder')} aria-label={t('guideBodyPlaceholder')}
           rows={4}
           className="w-full rounded-lg border p-3"
         />
@@ -1798,39 +1812,38 @@ function ContentEditor({
           <input
             value={productName}
             onChange={(e) => setProductName(e.target.value)}
-            placeholder="제품명 (선택)"
+            placeholder={t('productNamePlaceholder')} aria-label={t('productNamePlaceholder')}
             className="w-full rounded-lg border p-3"
           />
           <input
             type="number"
             value={sortOrder}
             onChange={(e) => setSortOrder(Number(e.target.value))}
-            placeholder="순서"
+            placeholder={t('sortOrderPlaceholder')} aria-label={t('sortOrderPlaceholder')}
             className="w-full rounded-lg border p-3"
           />
           <input
             value={videoUrl}
             onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="동영상 URL (선택, https MP4/WebM/MOV)"
-            aria-label="동영상 URL"
+            placeholder={t('videoUrlPlaceholder')}
+            aria-label={t('videoUrlLabel')}
             className="w-full rounded-lg border p-3"
           />
           <input
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
-            placeholder="참고 링크 URL (선택)"
+            placeholder={t('referenceUrlPlaceholder')} aria-label={t('referenceUrlPlaceholder')}
             className="w-full rounded-lg border p-3"
           />
         </div>
         <fieldset className="rounded-lg border p-3">
-          <legend className="px-1 text-sm font-semibold">안내 사진 (선택)</legend>
+          <legend className="px-1 text-sm font-semibold">{t('guidePhotoLegend')}</legend>
           <p className="text-sm text-neutral-600">
-            사진을 파일로 올려 주세요. 공개 안내에서 볼 수 있게 공개 주소로
-            저장되니, 신분증·도어락 번호처럼 민감한 내용은 올리지 마세요.
+            {t('guidePhotoHint')}
           </p>
           {demo && (
             <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
-              데모 모드에서는 사진 업로드가 비활성화돼 있어요.
+              {t('demoPhotoDisabled')}
             </p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -1839,14 +1852,14 @@ function ContentEditor({
                 demo || busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
               }`}
             >
-              {selectedPhoto || imageUrl ? '사진 교체' : '사진 선택'}
+              {selectedPhoto || imageUrl ? t('replacePhoto') : t('choosePhoto')}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 disabled={demo || busy}
                 onChange={handlePhotoSelect}
                 className="sr-only"
-                aria-label="안내 사진 파일 선택"
+                aria-label={t('guidePhotoFileLabel')}
               />
             </label>
             {(selectedPhoto || imageUrl) && !removePhoto && (
@@ -1858,11 +1871,11 @@ function ContentEditor({
                   setRemovePhoto(true)
                   setImageUrl('')
                   setPhotoPreviewFailed(false)
-                  setPhotoStatus('저장하면 사진이 삭제됩니다.')
+                  setPhotoStatus(t('photoDeletedOnSave'))
                 }}
                 className="min-h-11 rounded-lg border px-3 py-2 text-sm text-red-700 disabled:opacity-50"
               >
-                사진 삭제
+                {t('deletePhoto')}
               </button>
             )}
             {removePhoto && (
@@ -1877,28 +1890,27 @@ function ContentEditor({
                 }}
                 className="min-h-11 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
               >
-                삭제 취소
+                {t('cancelDelete')}
               </button>
             )}
           </div>
           <p className="mt-2 text-xs text-neutral-600">
-            JPEG·PNG·WebP, 원본 15MB 이하. 저장할 때 긴 변 1600px로 줄이고
-            위치정보(EXIF)를 제거하며, 압축 후 5MB 이하만 업로드합니다.
+            {t('photoRules')}
           </p>
           {selectedPhoto && (
             <p className="mt-1 text-xs break-all text-neutral-600">
-              선택한 파일: {selectedPhoto.name}
+              {t('selectedFile', { name: selectedPhoto.name })}
             </p>
           )}
           {(photoPreviewUrl || (!removePhoto && imageUrl)) &&
             (photoPreviewFailed ? (
               <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
-                사진 미리보기를 불러오지 못했어요. 다른 사진으로 교체해 주세요.
+                {t('photoPreviewFailed')}
               </p>
             ) : (
               <img
                 src={photoPreviewUrl || imageUrl}
-                alt="안내 사진 미리보기"
+                alt={t('guidePhotoPreviewAlt')}
                 onError={() => setPhotoPreviewFailed(true)}
                 className="mt-3 max-h-64 w-full rounded-lg border object-contain"
               />
@@ -1911,12 +1923,11 @@ function ContentEditor({
         </fieldset>
         <details className="rounded-lg border p-3">
           <summary className="min-h-11 cursor-pointer text-sm font-semibold break-words">
-            번역 입력 (English · 日本語 · 中文, 선택)
+            {t('translationInputSummary')}
           </summary>
           <p className="mt-1 text-sm text-neutral-600 break-words">
-            게스트가 해당 언어를 고르면 번역된 제목·본문이 나갑니다. 비워 둔 언어는
-            한국어 원문이 나갑니다.
-            {demo ? ' 데모 모드에서는 번역이 저장되지 않습니다.' : ''}
+            {t('translationInputHint')}
+            {demo ? t('translationDemoNote') : ''}
           </p>
           {(
             [
@@ -1935,8 +1946,8 @@ function ContentEditor({
                     [locale]: { ...prev[locale], title: e.target.value },
                   }))
                 }
-                placeholder={`${label} 제목`}
-                aria-label={`${label} 제목`}
+                placeholder={t('translationTitlePlaceholder', { label })}
+                aria-label={t('translationTitlePlaceholder', { label })}
                 className="min-h-11 w-full rounded-lg border p-3"
               />
               <textarea
@@ -1947,8 +1958,8 @@ function ContentEditor({
                     [locale]: { ...prev[locale], body: e.target.value },
                   }))
                 }
-                placeholder={`${label} 본문`}
-                aria-label={`${label} 본문`}
+                placeholder={t('translationBodyPlaceholder', { label })}
+                aria-label={t('translationBodyPlaceholder', { label })}
                 rows={3}
                 className="w-full rounded-lg border p-3"
               />
@@ -1956,19 +1967,20 @@ function ContentEditor({
           ))}
         </details>
         <select
+          aria-label={t('guideVisibilityLabel')}
           value={visibility}
           onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}
           className="w-full rounded-lg border p-3"
         >
-          <option value="private">숨김 (비공개)</option>
-          <option value="public">공개 (검수 완료 후 보임)</option>
+          <option value="private">{t('visibilityPrivate')}</option>
+          <option value="public">{t('visibilityPublic')}</option>
         </select>
         <div className="flex flex-wrap gap-2">
           <button
             disabled={busy}
             className="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
           >
-            {busy ? '저장 중…' : editingId ? '안내 수정 저장' : '안내 추가'}
+            {busy ? t('saving') : editingId ? t('saveGuideEdit') : t('addGuide')}
           </button>
           {editingId && (
             <button
@@ -1977,7 +1989,7 @@ function ContentEditor({
               onClick={resetForm}
               className="rounded-lg border px-4 py-2 disabled:opacity-50"
             >
-              취소
+              {t('cancel')}
             </button>
           )}
         </div>
@@ -1986,34 +1998,35 @@ function ContentEditor({
       <ul className="mt-5 space-y-2">
         {contents.length === 0 && (
           <li className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
-            안내 항목이 없어요. 위에서 추가해 주세요.
+            {t('noGuideItems')}
           </li>
         )}
         {contents.map((item) => (
           <li key={item.id} className="rounded-xl border p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-500">{item.category}</span>
+              <span className="text-xs font-semibold text-neutral-500">{CATEGORY_LABEL_KEYS[item.category] ? t(CATEGORY_LABEL_KEYS[item.category]) : item.category}</span>
               <span className="font-semibold break-words">{item.title}</span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                {item.visibility === 'public' ? '공개 설정' : '숨김'}
+                {item.visibility === 'public' ? t('publicSetting') : t('hiddenSetting')}
               </span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                {item.reviewedAt ? '검수 완료' : '미검수'}
+                {item.reviewedAt ? t('reviewed') : t('unreviewed')}
               </span>
               {savedTranslations.some((row) => row.contentId === item.id) && (
                 <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                  번역{' '}
-                  {savedTranslations
-                    .filter((row) => row.contentId === item.id)
-                    .map((row) => row.locale)
-                    .join('·')}
+                  {t('translationBadge', {
+                    locales: savedTranslations
+                      .filter((row) => row.contentId === item.id)
+                      .map((row) => row.locale)
+                      .join('·'),
+                  })}
                 </span>
               )}
             </div>
             <p className="mt-1 line-clamp-2 text-sm break-words text-neutral-600">{item.body}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
               <button onClick={() => startEdit(item)} className="rounded-lg border px-3 py-1.5">
-                수정
+                {t('edit')}
               </button>
               {!isPublicContent(item) && (
                 <button
@@ -2021,34 +2034,34 @@ function ContentEditor({
                     void handleQuick(
                       item,
                       { visibility: 'public', reviewedAt: new Date().toISOString() },
-                      '검수 완료로 공개했어요.',
+                      t('guideMarkedPublic'),
                     )
                   }
                   disabled={busy}
                   className="rounded-lg border px-3 py-1.5 font-semibold disabled:opacity-50"
                 >
-                  검수 완료·공개
+                  {t('markReviewedPublic')}
                 </button>
               )}
               {item.visibility === 'public' ? (
                 <button
                   onClick={() =>
-                    void handleQuick(item, { visibility: 'private' }, '안내를 숨겼어요.')
+                    void handleQuick(item, { visibility: 'private' }, t('guideHidden'))
                   }
                   disabled={busy}
                   className="min-h-11 rounded-lg border px-3 py-1.5 disabled:opacity-50"
                 >
-                  숨기기
+                  {t('hideGuide')}
                 </button>
               ) : (
                 <button
                   onClick={() =>
-                    void handleQuick(item, { visibility: 'private' }, '해당 없음으로 숨겼어요.')
+                    void handleQuick(item, { visibility: 'private' }, t('guideHiddenNotApplicable'))
                   }
                   disabled={busy}
                   className="min-h-11 rounded-lg border px-3 py-1.5 disabled:opacity-50"
                 >
-                  해당 없음
+                  {t('notApplicable')}
                 </button>
               )}
               <button
@@ -2056,7 +2069,7 @@ function ContentEditor({
                 disabled={busy}
                 className="rounded-lg border px-3 py-1.5 text-red-700 disabled:opacity-50"
               >
-                삭제
+                {t('delete')}
               </button>
             </div>
           </li>

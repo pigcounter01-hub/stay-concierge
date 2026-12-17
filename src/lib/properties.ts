@@ -1,3 +1,4 @@
+import type { Locale } from './i18n'
 import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
 import { normalizeCoverPhotos } from './boardFeatures'
 
@@ -76,9 +77,20 @@ export function uniqueSlug(name: string, existing: string[]): string {
   return `${base}-${n}`
 }
 
-export function validateProperty(input: { name: string }): string | null {
-  if (!input.name.trim()) return '숙소명을 입력해 주세요.'
-  if (input.name.trim().length > 60) return '숙소명은 60자 이내로 입력해 주세요.'
+const PROPERTY_MESSAGES: Record<Locale, { nameRequired: string; nameTooLong: string }> = {
+  ko: { nameRequired: '숙소명을 입력해 주세요.', nameTooLong: '숙소명은 60자 이내로 입력해 주세요.' },
+  en: { nameRequired: 'Please enter a property name.', nameTooLong: 'Property name must be 60 characters or fewer.' },
+  ja: { nameRequired: '宿名を入力してください。', nameTooLong: '宿名は60文字以内で入力してください。' },
+  zh: { nameRequired: '请输入房源名称。', nameTooLong: '房源名称请控制在60个字符以内。' },
+}
+
+export function validateProperty(
+  input: { name: string },
+  locale: Locale = 'ko',
+): string | null {
+  const m = PROPERTY_MESSAGES[locale]
+  if (!input.name.trim()) return m.nameRequired
+  if (input.name.trim().length > 60) return m.nameTooLong
   return null
 }
 

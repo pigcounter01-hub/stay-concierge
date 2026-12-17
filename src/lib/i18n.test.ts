@@ -69,3 +69,62 @@ describe('운영자 화면 번역', () => {
     }
   })
 })
+
+describe('배치4 i18n', () => {
+  it('파라미터 치환과 배치4 키가 4개 언어로 있다', async () => {
+    expect(MESSAGES.ko.coverPhotoLimit).toContain('{max}')
+    expect(MESSAGES.en.coverPhotoLimit).toContain('{max}')
+    for (const key of [
+      'wifiAccessInfo',
+      'coverPhotoLegend',
+      'publishGuide',
+      'qrPrintSection',
+      'guideEditTitle',
+      'requestStatusLinkHint',
+      'statusInProgress',
+      'onbPropertyLabel',
+    ] as const) {
+      for (const locale of ['ko', 'en', 'ja', 'zh'] as const) {
+        expect(MESSAGES[locale][key]).toBeTruthy()
+      }
+      expect(MESSAGES.en[key]).not.toBe(MESSAGES.ko[key])
+      expect(MESSAGES.ja[key]).not.toBe(MESSAGES.ko[key])
+      expect(MESSAGES.zh[key]).not.toBe(MESSAGES.ko[key])
+    }
+  })
+
+  it('App·게스트 요청·QR 화면이 번역 키를 쓴다', () => {
+    const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8')
+    for (const key of ['wifiAccessInfo', 'coverPhotoHint', 'publishGuide', 'guideEditTitle']) {
+      expect(app).toContain(`t('${key}'`)
+    }
+    const guest = readFileSync(
+      join(process.cwd(), 'src/components/GuestRequestPage.tsx'),
+      'utf8',
+    )
+    expect(guest).toContain("t('requestStatusLinkHint')")
+    expect(guest).toContain('friendlyErrorMessage(err, locale)')
+    const qr = readFileSync(join(process.cwd(), 'src/components/QrCode.tsx'), 'utf8')
+    expect(qr).toContain("t('pngDownload')")
+  })
+
+  it('검증 오류와 온보딩이 locale을 따른다', async () => {
+    const { validateProperty } = await import('./properties')
+    const { validateRequest, validatePhotos } = await import('./requests')
+    const { validateGuidePhotoFile } = await import('./guidePhoto')
+    const { validateVideoUrl } = await import('./media')
+    const { onboardingSteps } = await import('./onboarding')
+    expect(validateProperty({ name: '' }, 'en')).toContain('property name')
+    expect(validateRequest({ type: '시설', body: '' }, 'ja')).toContain('リクエスト')
+    expect(validatePhotos([{ type: 'image/gif', size: 1 }], 'zh')).toContain('JPEG')
+    expect(
+      validateGuidePhotoFile({ name: 'a.gif', type: 'image/gif', size: 1 }, 'original', 'en'),
+    ).toContain('JPEG')
+    expect(validateVideoUrl('http://example.com/a.mp4', 'en')).toContain('https')
+    const steps = onboardingSteps(
+      { propertyCount: 0, publicGuideCount: 0, published: false },
+      'en',
+    )
+    expect(steps[0].label).toBe(MESSAGES.en.onbPropertyLabel)
+  })
+})
