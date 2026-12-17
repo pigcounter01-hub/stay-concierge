@@ -356,6 +356,51 @@ export async function copyCoverPhoto(input: {
   return { coverImageUrl: data.publicUrl, coverImageStoragePath }
 }
 
+export interface WifiInfo {
+  ssid: string
+  password: string
+  /** WPA/WPA2/WEP/nopass 등. 빈 값이면 WPA로 본다. */
+  security: string
+}
+
+export const EMPTY_WIFI: WifiInfo = { ssid: '', password: '', security: '' }
+
+export interface LocalPlace {
+  id: string
+  propertyId: string
+  category: string
+  name: string
+  description: string
+  /** 거리 안내 문구 (예: 도보 3분, 지하철 2정거장) */
+  distanceText: string
+  walkMinutes: number | null
+  /** 지도 검색어. 비어 있으면 장소 이름을 쓴다. */
+  mapQuery: string
+  sortOrder: number
+  isVisible: boolean
+}
+
+export interface ServiceItem {
+  id: string
+  propertyId: string
+  name: string
+  description: string
+  priceKrw: number
+  /** 결제 안내 문구 (PG 연동 전 안내까지만) */
+  paymentGuide: string
+  sortOrder: number
+  isActive: boolean
+}
+
+export type TranslationLocale = 'en' | 'ja' | 'zh'
+
+export interface ContentTranslation {
+  contentId: string
+  locale: TranslationLocale
+  title: string
+  body: string
+}
+
 export interface PublicGuide {
   property: {
     id: string
@@ -367,6 +412,79 @@ export interface PublicGuide {
     reviewUrl: string
   }
   contents: ContentItem[]
+  /** 공개 QR 안내에 나가는 와이파이 정보. 출입 안내·도어 코드는 여기 넣지 않는다. */
+  wifi: WifiInfo
+  localPlaces: LocalPlace[]
+  serviceItems: ServiceItem[]
+  translations: ContentTranslation[]
+}
+
+/**
+ * 경쟁사 기능 확장 컬럼(anon 조회 가능해야 하는 것만).
+ * access_guide·door_code는 공개 조회에 절대 넣지 않는다(예약자 전용 RPC만).
+ */
+export const PUBLIC_WIFI_COLUMNS = 'wifi_ssid,wifi_password,wifi_security'
+export const PUBLIC_PLACE_COLUMNS =
+  'id,property_id,category,name,description,distance_text,walk_minutes,map_query,sort_order,is_visible'
+export const PUBLIC_SERVICE_ITEM_COLUMNS =
+  'id,property_id,name,description,price_krw,payment_guide,sort_order,is_active'
+export const PUBLIC_TRANSLATION_COLUMNS = 'content_id,locale,title,body'
+
+function toLocalPlace(row: Record<string, unknown>): LocalPlace {
+  return {
+    id: row.id as string,
+    propertyId: row.property_id as string,
+    category: (row.category as string) ?? '',
+    name: (row.name as string) ?? '',
+    description: (row.description as string) ?? '',
+    distanceText: (row.distance_text as string) ?? '',
+    walkMinutes:
+      row.walk_minutes === null || row.walk_minutes === undefined
+        ? null
+        : Number(row.walk_minutes),
+    mapQuery: (row.map_query as string) ?? '',
+    sortOrder: Number(row.sort_order ?? 0),
+    isVisible: row.is_visible === undefined ? true : Boolean(row.is_visible),
+  }
+}
+
+function toServiceItem(row: Record<string, unknown>): ServiceItem {
+  return {
+    id: row.id as string,
+    propertyId: row.property_id as string,
+    name: (row.name as string) ?? '',
+    description: (row.description as string) ?? '',
+    priceKrw: Number(row.price_krw ?? 0),
+    paymentGuide: (row.payment_guide as string) ?? '',
+    sortOrder: Number(row.sort_order ?? 0),
+    isActive: row.is_active === undefined ? true : Boolean(row.is_active),
+  }
+}
+
+function toTranslation(row: Record<string, unknown>): ContentTranslation {
+  return {
+    contentId: row.content_id as string,
+    locale: row.locale as TranslationLocale,
+    title: (row.title as string) ?? '',
+    body: (row.body as string) ?? '',
+  }
+}
+
+/**
+ * 확장 테이블 조회는 마이그레이션·권한이 아직 없으면 빈 값으로 둔다.
+ * 공개 안내 본체가 확장 기능 때문에 깨지면 안 된다.
+ */
+async function safeRows<T>(
+  query: PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  map: (row: Record<string, unknown>) => T,
+): Promise<T[]> {
+  try {
+    const { data, error } = await query
+    if (error || !Array.isArray(data)) return []
+    return (data as Array<Record<string, unknown>>).map(map)
+  } catch {
+    return []
+  }
 }
 
 /** 로그인 없이 공개 안내 조회. 발행·활성 숙소의 공개+검수 항목만. */
@@ -399,6 +517,58 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
     .not('reviewed_at', 'is', null)
     .order('sort_order', { ascending: true })
   if (contentError) throw new Error(contentError.message)
+  const contentItems = (contents as unknown as ContentRow[]).map(toContent)
+
+  const [wifi, localPlaces, serviceItems, translations] = await Promise.all([
+    (async (): Promise<WifiInfo> => {
+      try {
+        const { data, error: wifiError } = await db
+          .from('properties')
+          .select(PUBLIC_WIFI_COLUMNS)
+          .eq('id', row.id)
+          .maybeSingle()
+        if (wifiError || !data) return { ...EMPTY_WIFI }
+        const wifiRow = data as unknown as Record<string, unknown>
+        return {
+          ssid: (wifiRow.wifi_ssid as string) ?? '',
+          password: (wifiRow.wifi_password as string) ?? '',
+          security: (wifiRow.wifi_security as string) ?? '',
+        }
+      } catch {
+        return { ...EMPTY_WIFI }
+      }
+    })(),
+    safeRows(
+      db
+        .from('local_places')
+        .select(PUBLIC_PLACE_COLUMNS)
+        .eq('property_id', row.id)
+        .eq('is_visible', true)
+        .order('sort_order', { ascending: true }),
+      toLocalPlace,
+    ),
+    safeRows(
+      db
+        .from('service_items')
+        .select(PUBLIC_SERVICE_ITEM_COLUMNS)
+        .eq('property_id', row.id)
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true }),
+      toServiceItem,
+    ),
+    contentItems.length
+      ? safeRows(
+          db
+            .from('content_translations')
+            .select(PUBLIC_TRANSLATION_COLUMNS)
+            .in(
+              'content_id',
+              contentItems.map((c) => c.id),
+            ),
+          toTranslation,
+        )
+      : Promise.resolve([] as ContentTranslation[]),
+  ])
 
   return {
     property: {
@@ -412,7 +582,11 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
       ),
       reviewUrl: row.review_url ?? '',
     },
-    contents: (contents as unknown as ContentRow[]).map(toContent),
+    contents: contentItems,
+    wifi,
+    localPlaces,
+    serviceItems,
+    translations,
   }
 }
 
@@ -1154,4 +1328,606 @@ export async function masterListErrorLogs(limit = 50): Promise<ErrorLog[]> {
     path: (row.path as string) ?? '',
     createdAt: row.created_at as string,
   }))
+}
+
+// --- 경쟁사 기능: 와이파이·주변 장소·예약·부가서비스·메시지·번역 ---
+// 스키마·RPC는 supabase/migrations/20261217011000_competitor_features.sql 기준.
+
+export interface PropertyAccess extends WifiInfo {
+  /** 예약자 전용 출입 안내. 공개 안내에는 나가지 않는다. */
+  accessGuide: string
+  /** 예약자 전용 도어 코드. 공개 안내에는 나가지 않는다. */
+  doorCode: string
+}
+
+export const EMPTY_PROPERTY_ACCESS: PropertyAccess = {
+  ...EMPTY_WIFI,
+  accessGuide: '',
+  doorCode: '',
+}
+
+const ACCESS_COLUMNS = 'wifi_ssid,wifi_password,wifi_security,access_guide,door_code'
+
+/** 운영자: 본인 숙소의 와이파이·출입 정보. RLS가 소유권을 검증한다. */
+export async function fetchPropertyAccess(propertyId: string): Promise<PropertyAccess> {
+  const { data, error } = await client()
+    .from('properties')
+    .select(ACCESS_COLUMNS)
+    .eq('id', propertyId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return { ...EMPTY_PROPERTY_ACCESS }
+  const row = data as unknown as Record<string, unknown>
+  return {
+    ssid: (row.wifi_ssid as string) ?? '',
+    password: (row.wifi_password as string) ?? '',
+    security: (row.wifi_security as string) ?? '',
+    accessGuide: (row.access_guide as string) ?? '',
+    doorCode: (row.door_code as string) ?? '',
+  }
+}
+
+export async function savePropertyAccess(
+  propertyId: string,
+  access: PropertyAccess,
+): Promise<void> {
+  const security = ['WPA', 'WEP', 'nopass'].includes(access.security)
+    ? access.security
+    : 'WPA'
+  const { error } = await client()
+    .from('properties')
+    .update({
+      wifi_ssid: access.ssid.trim(),
+      wifi_password: access.password,
+      wifi_security: security,
+      access_guide: access.accessGuide,
+      door_code: access.doorCode.trim(),
+    })
+    .eq('id', propertyId)
+  if (error) throw new Error(error.message)
+}
+
+// --- 주변 장소 (운영자 CRUD) ---
+
+export async function fetchLocalPlaces(propertyId: string): Promise<LocalPlace[]> {
+  const { data, error } = await client()
+    .from('local_places')
+    .select(PUBLIC_PLACE_COLUMNS)
+    .eq('property_id', propertyId)
+    .order('sort_order', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map(toLocalPlace)
+}
+
+export async function saveLocalPlace(place: LocalPlace): Promise<LocalPlace> {
+  const { data, error } = await client()
+    .from('local_places')
+    .upsert({
+      id: place.id,
+      property_id: place.propertyId,
+      category: place.category.trim() || '주변',
+      name: place.name.trim(),
+      description: place.description,
+      distance_text: place.distanceText.trim(),
+      walk_minutes: place.walkMinutes,
+      map_query: place.mapQuery.trim(),
+      sort_order: place.sortOrder,
+      is_visible: place.isVisible,
+    })
+    .select(PUBLIC_PLACE_COLUMNS)
+    .single()
+  if (error) throw new Error(error.message)
+  return toLocalPlace(data as unknown as Record<string, unknown>)
+}
+
+export async function deleteLocalPlace(id: string): Promise<void> {
+  const { error } = await client().from('local_places').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// --- 부가서비스 항목 (운영자 CRUD) ---
+
+export async function fetchServiceItems(propertyId: string): Promise<ServiceItem[]> {
+  const { data, error } = await client()
+    .from('service_items')
+    .select(PUBLIC_SERVICE_ITEM_COLUMNS)
+    .eq('property_id', propertyId)
+    .order('sort_order', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map(toServiceItem)
+}
+
+export async function saveServiceItem(item: ServiceItem): Promise<ServiceItem> {
+  const { data, error } = await client()
+    .from('service_items')
+    .upsert({
+      id: item.id,
+      property_id: item.propertyId,
+      name: item.name.trim(),
+      description: item.description,
+      price_krw: Math.max(0, Math.round(item.priceKrw) || 0),
+      payment_guide: item.paymentGuide,
+      sort_order: item.sortOrder,
+      is_active: item.isActive,
+    })
+    .select(PUBLIC_SERVICE_ITEM_COLUMNS)
+    .single()
+  if (error) throw new Error(error.message)
+  return toServiceItem(data as unknown as Record<string, unknown>)
+}
+
+export async function deleteServiceItem(id: string): Promise<void> {
+  const { error } = await client().from('service_items').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// --- 부가서비스 신청 ---
+
+export type ServiceRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export const SERVICE_REQUEST_STATUS_LABELS: Record<ServiceRequestStatus, string> = {
+  pending: '대기 중',
+  approved: '승인됨',
+  rejected: '거절됨',
+  cancelled: '취소됨',
+}
+
+export interface ServiceRequest {
+  id: string
+  propertyId: string
+  serviceItemId: string
+  /** 이름·표시. 이메일이면 운영자가 그 주소로 연락할 수 있다. */
+  guestLabel: string
+  note: string
+  status: ServiceRequestStatus
+  createdAt: string
+  decidedAt: string | null
+}
+
+const SERVICE_REQUEST_COLUMNS =
+  'id,property_id,service_item_id,guest_label,note,status,created_at,decided_at'
+
+function toServiceRequest(row: Record<string, unknown>): ServiceRequest {
+  return {
+    id: row.id as string,
+    propertyId: (row.property_id as string) ?? '',
+    serviceItemId: (row.service_item_id as string) ?? '',
+    guestLabel: (row.guest_label as string) ?? '',
+    note: (row.note as string) ?? '',
+    status: (row.status as ServiceRequestStatus) ?? 'pending',
+    createdAt: (row.created_at as string) ?? '',
+    decidedAt: (row.decided_at as string | null) ?? null,
+  }
+}
+
+/** RPC 반환이 표(배열)든 객체든 첫 행을 꺼낸다. */
+function firstRpcRow(data: unknown): Record<string, unknown> | null {
+  if (Array.isArray(data)) {
+    return (data[0] as Record<string, unknown> | undefined) ?? null
+  }
+  if (data && typeof data === 'object') return data as Record<string, unknown>
+  return null
+}
+
+export interface SubmittedServiceRequest {
+  requestId: string
+  /** 같은 멱등 키 재제출이면 null (토큰은 해시만 저장돼 다시 발급할 수 없다). */
+  token: string | null
+}
+
+/** 공개 부가서비스 신청: 서버 RPC가 검증·속도 제한·토큰 발급을 한다. */
+export async function submitServiceRequest(input: {
+  slug: string
+  serviceItemId: string
+  guestLabel: string
+  note: string
+  idempotencyKey: string
+}): Promise<SubmittedServiceRequest> {
+  const { data, error } = await client().rpc('submit_service_request', {
+    p_slug: input.slug,
+    p_service_item_id: input.serviceItemId,
+    p_guest_label: input.guestLabel,
+    p_note: input.note,
+    p_idempotency_key: input.idempotencyKey,
+  })
+  if (error) throw new Error(error.message)
+  const row = firstRpcRow(data)
+  if (!row) throw new Error('신청 접수 결과를 받지 못했어요.')
+  return {
+    requestId: (row.id as string) ?? '',
+    token: (row.token as string | null) ?? null,
+  }
+}
+
+export interface ServiceRequestStatusView {
+  id: string
+  status: ServiceRequestStatus
+  guestLabel: string
+  note: string
+  createdAt: string
+  decidedAt: string | null
+  propertyName: string
+  propertySlug: string
+  serviceName: string
+  priceKrw: number
+  paymentGuide: string
+}
+
+/** 비공개 확인 링크 토큰으로 본인 신청 하나만 조회한다. */
+export async function fetchServiceRequestStatus(
+  slug: string,
+  token: string,
+): Promise<ServiceRequestStatusView | null> {
+  const { data, error } = await client().rpc('get_service_request', {
+    p_slug: slug,
+    p_token: token,
+  })
+  if (error) throw new Error(error.message)
+  const row = firstRpcRow(data)
+  if (!row) return null
+  return {
+    id: row.id as string,
+    status: (row.status as ServiceRequestStatus) ?? 'pending',
+    guestLabel: (row.guest_label as string) ?? '',
+    note: (row.note as string) ?? '',
+    createdAt: (row.created_at as string) ?? '',
+    decidedAt: (row.decided_at as string | null) ?? null,
+    propertyName: (row.property_name as string) ?? '',
+    propertySlug: (row.property_slug as string) ?? slug,
+    serviceName: (row.service_item_name as string) ?? '',
+    priceKrw: Number(row.price_krw ?? 0),
+    paymentGuide: (row.payment_guide as string) ?? '',
+  }
+}
+
+/** 운영자: 본인 숙소 신청만 RLS로 조회된다. 토큰 해시는 가져오지 않는다. */
+export async function fetchServiceRequests(
+  propertyIds: string[],
+): Promise<ServiceRequest[]> {
+  if (propertyIds.length === 0) return []
+  const { data, error } = await client()
+    .from('service_requests')
+    .select(SERVICE_REQUEST_COLUMNS)
+    .in('property_id', propertyIds)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map(toServiceRequest)
+}
+
+/** 운영자 승인·거절: 서버 RPC가 소유권과 상태 전이(대기 중만)를 검증한다. */
+export async function decideServiceRequest(input: {
+  requestId: string
+  decision: 'approved' | 'rejected'
+}): Promise<void> {
+  const { error } = await client().rpc('decide_service_request', {
+    p_id: input.requestId,
+    p_status: input.decision,
+  })
+  if (error) throw new Error(error.message)
+}
+
+// --- 예약 (운영자 등록·폐기, 예약자 전용 안내) ---
+
+export interface Reservation {
+  id: string
+  propertyId: string
+  /** 이름·표시. 이메일이면 예약 메시지가 그 주소로 간다. */
+  guestLabel: string
+  checkinAt: string
+  checkoutAt: string
+  revokedAt: string | null
+  createdAt: string
+}
+
+const RESERVATION_COLUMNS =
+  'id,property_id,guest_label,checkin_at,checkout_at,revoked_at,created_at'
+
+function toReservation(row: Record<string, unknown>): Reservation {
+  return {
+    id: row.id as string,
+    propertyId: (row.property_id as string) ?? '',
+    guestLabel: (row.guest_label as string) ?? '',
+    checkinAt: (row.checkin_at as string) ?? '',
+    checkoutAt: (row.checkout_at as string) ?? '',
+    revokedAt: (row.revoked_at as string | null) ?? null,
+    createdAt: (row.created_at as string) ?? '',
+  }
+}
+
+/** 운영자: 본인 숙소 예약만 RLS로 조회된다. 토큰 해시는 가져오지 않는다. */
+export async function fetchReservations(propertyId: string): Promise<Reservation[]> {
+  const { data, error } = await client()
+    .from('reservations')
+    .select(RESERVATION_COLUMNS)
+    .eq('property_id', propertyId)
+    .order('checkin_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map(toReservation)
+}
+
+export interface CreatedReservation {
+  reservationId: string
+  /** 전용 링크용 토큰 원문. 이 응답에서만 받을 수 있고 다시 조회할 수 없다. */
+  token: string
+}
+
+/**
+ * 운영자 예약 등록: 서버 RPC가 토큰을 발급하고 해시만 저장하며,
+ * 활성 템플릿으로 예약 메시지도 함께 만든다.
+ */
+export async function createReservation(input: {
+  propertyId: string
+  guestLabel: string
+  checkinAt: string
+  checkoutAt: string
+}): Promise<CreatedReservation> {
+  const { data, error } = await client().rpc('create_reservation', {
+    p_property_id: input.propertyId,
+    p_guest_label: input.guestLabel,
+    p_checkin_at: input.checkinAt,
+    p_checkout_at: input.checkoutAt,
+  })
+  if (error) throw new Error(error.message)
+  const row = firstRpcRow(data)
+  if (!row) throw new Error('예약 등록 결과를 받지 못했어요.')
+  return {
+    reservationId: (row.id as string) ?? '',
+    token: (row.token as string) ?? '',
+  }
+}
+
+export async function revokeReservation(reservationId: string): Promise<void> {
+  const { error } = await client().rpc('revoke_reservation', { p_id: reservationId })
+  if (error) throw new Error(error.message)
+}
+
+export type ReservationGuideStatus =
+  | 'active'
+  | 'before'
+  | 'after'
+  | 'revoked'
+  | 'invalid'
+
+export interface ReservationGuide {
+  status: ReservationGuideStatus
+  /** 기간 안(active)일 때만 채워진다. 기간 밖·폐기는 상태만 내려온다. */
+  propertyName: string
+  propertySlug: string
+  guestLabel: string
+  checkinAt: string
+  checkoutAt: string
+  accessGuide: string
+  doorCode: string
+  wifi: WifiInfo
+}
+
+/**
+ * 예약자 전용 안내: 해시 토큰으로 서버 RPC를 호출한다.
+ * 공개 구간은 체크인 24시간 전 ~ 체크아웃 6시간 후(서버 강제).
+ */
+export async function fetchReservationGuide(
+  slug: string,
+  token: string,
+): Promise<ReservationGuide | null> {
+  const { data, error } = await client().rpc('get_reservation_guide', {
+    p_slug: slug,
+    p_token: token,
+  })
+  if (error) throw new Error(error.message)
+  const row = firstRpcRow(data)
+  if (!row) return null
+  const status = (row.status as ReservationGuideStatus) ?? 'invalid'
+  const active = status === 'active'
+  return {
+    status,
+    propertyName: active ? ((row.property_name as string) ?? '') : '',
+    propertySlug: active ? ((row.property_slug as string) ?? slug) : slug,
+    guestLabel: active ? ((row.guest_label as string) ?? '') : '',
+    checkinAt: active ? ((row.checkin_at as string) ?? '') : '',
+    checkoutAt: active ? ((row.checkout_at as string) ?? '') : '',
+    // 기간 밖이면 서버가 보내더라도 화면에 쓰지 않는다.
+    accessGuide: active ? ((row.access_guide as string) ?? '') : '',
+    doorCode: active ? ((row.door_code as string) ?? '') : '',
+    wifi: active
+      ? {
+          ssid: (row.wifi_ssid as string) ?? '',
+          password: (row.wifi_password as string) ?? '',
+          security: (row.wifi_security as string) ?? '',
+        }
+      : { ...EMPTY_WIFI },
+  }
+}
+
+// --- 메시지 템플릿·발송 대기 (운영자) ---
+
+export type MessageTriggerType =
+  | 'checkin_minus_1d'
+  | 'checkin_day'
+  | 'checkout_minus_1d'
+  | 'checkout_day'
+
+export interface MessageTemplate {
+  id: string
+  ownerId: string
+  /** null이면 운영자의 모든 숙소에 적용되는 기본 템플릿 */
+  propertyId: string | null
+  triggerType: MessageTriggerType
+  channel: 'email' | 'sms'
+  subject: string
+  body: string
+  isActive: boolean
+}
+
+const TEMPLATE_COLUMNS =
+  'id,owner_id,property_id,trigger_type,channel,subject,body,is_active'
+
+function toMessageTemplate(row: Record<string, unknown>): MessageTemplate {
+  return {
+    id: row.id as string,
+    ownerId: (row.owner_id as string) ?? '',
+    propertyId: (row.property_id as string | null) ?? null,
+    triggerType: (row.trigger_type as MessageTriggerType) ?? 'checkin_day',
+    channel: row.channel === 'sms' ? 'sms' : 'email',
+    subject: (row.subject as string) ?? '',
+    body: (row.body as string) ?? '',
+    isActive: row.is_active === undefined ? true : Boolean(row.is_active),
+  }
+}
+
+/** 이 숙소 템플릿 + 전체 숙소 기본 템플릿을 함께 가져온다. */
+export async function fetchMessageTemplates(
+  ownerId: string,
+  propertyId: string,
+): Promise<MessageTemplate[]> {
+  const { data, error } = await client()
+    .from('message_templates')
+    .select(TEMPLATE_COLUMNS)
+    .eq('owner_id', ownerId)
+    .or(`property_id.is.null,property_id.eq.${propertyId}`)
+    .order('trigger_type', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map(toMessageTemplate)
+}
+
+export async function saveMessageTemplate(
+  template: MessageTemplate,
+): Promise<MessageTemplate> {
+  const { data, error } = await client()
+    .from('message_templates')
+    .upsert({
+      id: template.id,
+      owner_id: template.ownerId,
+      property_id: template.propertyId,
+      trigger_type: template.triggerType,
+      channel: template.channel,
+      subject: template.subject.trim(),
+      body: template.body,
+      is_active: template.isActive,
+    })
+    .select(TEMPLATE_COLUMNS)
+    .single()
+  if (error) throw new Error(error.message)
+  return toMessageTemplate(data as unknown as Record<string, unknown>)
+}
+
+export async function deleteMessageTemplate(id: string): Promise<void> {
+  const { error } = await client().from('message_templates').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export type ScheduledMessageStatus =
+  | 'pending'
+  | 'sending'
+  | 'sent'
+  | 'failed'
+  | 'cancelled'
+
+export const SCHEDULED_MESSAGE_STATUS_LABELS: Record<ScheduledMessageStatus, string> = {
+  pending: '발송 대기',
+  sending: '발송 중',
+  sent: '발송됨',
+  failed: '발송 실패',
+  cancelled: '취소됨',
+}
+
+export interface ScheduledMessage {
+  id: string
+  reservationId: string
+  templateId: string
+  channel: string
+  /** 수신처를 모르면 null이고 pending으로 남는다. */
+  recipient: string | null
+  subject: string
+  body: string
+  sendAt: string
+  status: ScheduledMessageStatus
+  attempts: number
+  lastError: string
+  sentAt: string | null
+  createdAt: string
+}
+
+const SCHEDULED_MESSAGE_COLUMNS =
+  'id,reservation_id,template_id,channel,recipient,subject,body,send_at,status,attempts,last_error,sent_at,created_at'
+
+/**
+ * 발송 대기 목록(예약 단위). 발송 키가 없거나 수신처를 모르면 pending으로
+ * 남아 있고, 화면은 그 상태를 그대로 보여준다(보낸 척하지 않는다).
+ */
+export async function fetchScheduledMessages(
+  reservationIds: string[],
+): Promise<ScheduledMessage[]> {
+  if (reservationIds.length === 0) return []
+  const { data, error } = await client()
+    .from('scheduled_messages')
+    .select(SCHEDULED_MESSAGE_COLUMNS)
+    .in('reservation_id', reservationIds)
+    .order('send_at', { ascending: true })
+    .limit(200)
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    reservationId: (row.reservation_id as string) ?? '',
+    templateId: (row.template_id as string) ?? '',
+    channel: (row.channel as string) ?? 'email',
+    recipient: (row.recipient as string | null) ?? null,
+    subject: (row.subject as string) ?? '',
+    body: (row.body as string) ?? '',
+    sendAt: (row.send_at as string) ?? '',
+    status: (row.status as ScheduledMessageStatus) ?? 'pending',
+    attempts: Number(row.attempts ?? 0),
+    lastError: (row.last_error as string) ?? '',
+    sentAt: (row.sent_at as string | null) ?? null,
+    createdAt: (row.created_at as string) ?? '',
+  }))
+}
+
+// --- 안내 번역 (운영자 저장, 공개 조회는 fetchPublicGuide) ---
+
+export async function fetchContentTranslations(
+  contentIds: string[],
+): Promise<ContentTranslation[]> {
+  if (contentIds.length === 0) return []
+  const { data, error } = await client()
+    .from('content_translations')
+    .select(PUBLIC_TRANSLATION_COLUMNS)
+    .in('content_id', contentIds)
+  if (error) throw new Error(error.message)
+  return (data as unknown as Array<Record<string, unknown>>).map(toTranslation)
+}
+
+/**
+ * 안내 하나의 en/ja/zh 번역을 저장한다.
+ * 제목·본문이 모두 빈 언어는 행을 지워 원문으로 돌아가게 한다.
+ */
+export async function saveContentTranslations(
+  contentId: string,
+  translations: ContentTranslation[],
+): Promise<ContentTranslation[]> {
+  const db = client()
+  const filled = translations.filter((t) => t.title.trim() || t.body.trim())
+  const emptied = translations.filter((t) => !t.title.trim() && !t.body.trim())
+  if (filled.length) {
+    const { error } = await db.from('content_translations').upsert(
+      filled.map((t) => ({
+        content_id: contentId,
+        locale: t.locale,
+        title: t.title.trim(),
+        body: t.body,
+      })),
+      { onConflict: 'content_id,locale' },
+    )
+    if (error) throw new Error(error.message)
+  }
+  for (const t of emptied) {
+    const { error } = await db
+      .from('content_translations')
+      .delete()
+      .eq('content_id', contentId)
+      .eq('locale', t.locale)
+    if (error) throw new Error(error.message)
+  }
+  return filled.map((t) => ({ ...t, contentId, title: t.title.trim() }))
 }

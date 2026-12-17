@@ -31,6 +31,9 @@ export type Route =
   | { kind: 'myRequest'; slug: string }
   | { kind: 'checkout'; slug: string }
   | { kind: 'feedback'; slug: string }
+  | { kind: 'stay'; slug: string }
+  | { kind: 'services'; slug: string }
+  | { kind: 'myService'; slug: string }
 
 export function parseRoute(pathname: string, basePath: string = BASE_PATH): Route {
   const parts = stripBasePath(pathname, basePath).split('/').filter(Boolean).map(decodeURIComponent)
@@ -52,6 +55,15 @@ export function parseRoute(pathname: string, basePath: string = BASE_PATH): Rout
   if (parts[0] === 'g' && parts[1] && parts[2] === 'feedback' && parts.length === 3) {
     return { kind: 'feedback', slug: parts[1] }
   }
+  if (parts[0] === 'g' && parts[1] && parts[2] === 'stay' && parts.length === 3) {
+    return { kind: 'stay', slug: parts[1] }
+  }
+  if (parts[0] === 'g' && parts[1] && parts[2] === 'services' && parts.length === 3) {
+    return { kind: 'services', slug: parts[1] }
+  }
+  if (parts[0] === 'g' && parts[1] && parts[2] === 'my-service' && parts.length === 3) {
+    return { kind: 'myService', slug: parts[1] }
+  }
   return { kind: 'operator' }
 }
 
@@ -66,4 +78,38 @@ export function guideContentUrl(
   basePath: string = BASE_PATH,
 ): string {
   return appUrl(origin, `/g/${encodeURIComponent(slug)}/c/${encodeURIComponent(contentId)}`, basePath)
+}
+
+/**
+ * 예약자 전용 안내 링크. 토큰은 서버 로그에 남지 않게 URL 해시에 둔다.
+ * (해시는 서버로 전송되지 않는다.)
+ */
+export function stayUrl(
+  origin: string,
+  slug: string,
+  token?: string,
+  basePath: string = BASE_PATH,
+): string {
+  const base = appUrl(origin, `/g/${encodeURIComponent(slug)}/stay`, basePath)
+  return token ? `${base}#${token}` : base
+}
+
+/** 부가서비스 신청 페이지 링크. */
+export function servicesUrl(
+  origin: string,
+  slug: string,
+  basePath: string = BASE_PATH,
+): string {
+  return appUrl(origin, `/g/${encodeURIComponent(slug)}/services`, basePath)
+}
+
+/** 부가서비스 신청 확인 링크. 토큰은 해시에 둔다. */
+export function myServiceUrl(
+  origin: string,
+  slug: string,
+  token?: string,
+  basePath: string = BASE_PATH,
+): string {
+  const base = appUrl(origin, `/g/${encodeURIComponent(slug)}/my-service`, basePath)
+  return token ? `${base}#${token}` : base
 }

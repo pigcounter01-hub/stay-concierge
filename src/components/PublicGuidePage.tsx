@@ -6,6 +6,13 @@ import { loadDemoGuide } from '../lib/demoGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import { localizedContent } from '../lib/competitor'
+import {
+  GuideSearch,
+  LocalPlacesSection,
+  ServiceSection,
+  WifiCard,
+} from './GuestExtras'
 
 function GuideImage({
   src,
@@ -112,9 +119,12 @@ export default function PublicGuidePage({
     )
   }
 
-  const { property, contents } = guide
+  const { property, contents, wifi, localPlaces, serviceItems, translations } = guide
   const origin = window.location.origin
   const selected = contentId ? contents.find((c) => c.id === contentId) : undefined
+  const selectedText = selected
+    ? localizedContent(selected, translations.filter((row) => row.contentId === selected.id), locale)
+    : null
 
   if (contentId) {
     return (
@@ -136,7 +146,9 @@ export default function PublicGuidePage({
             <p className="text-sm font-semibold text-neutral-500 break-words">
               {selected.category}
             </p>
-            <h1 className="mt-1 text-2xl font-bold break-words">{selected.title}</h1>
+            <h1 className="mt-1 text-2xl font-bold break-words">
+              {selectedText?.title ?? selected.title}
+            </h1>
             {selected.productName && (
               <p className="mt-1 text-sm text-neutral-600 break-words">
                 {t('product')}: {selected.productName}
@@ -146,7 +158,7 @@ export default function PublicGuidePage({
               <GuideImage
                 key={selected.imageUrl}
                 src={selected.imageUrl}
-                alt={selected.title}
+                alt={selectedText?.title ?? selected.title}
                 className="mt-4 w-full rounded-xl border object-cover"
               />
             )}
@@ -163,7 +175,9 @@ export default function PublicGuidePage({
                 />
               </section>
             )}
-            <p className="mt-4 leading-relaxed whitespace-pre-wrap break-words">{selected.body}</p>
+            <p className="mt-4 leading-relaxed whitespace-pre-wrap break-words">
+              {selectedText?.body ?? selected.body}
+            </p>
             {selected.linkUrl && (
               <a
                 href={selected.linkUrl}
@@ -257,23 +271,30 @@ export default function PublicGuidePage({
         />
       )}
 
+      <WifiCard wifi={wifi} />
+
+      <GuideSearch slug={slug} contents={contents} translations={translations} />
+
       {priority.length > 0 && (
         <section className="mt-6">
           <h2 className="font-bold break-words">{t('frequentGuides')}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            {priority.map((item) => (
-              <a
-                key={item.id}
-                href={guideContentUrl(origin, slug, item.id)}
-                aria-label={item.title}
-                className="min-h-11 rounded-xl border p-3 break-words"
-              >
-                <span className="text-xs font-semibold text-neutral-500 break-words">
-                  {item.category}
-                </span>
-                <span className="mt-1 block font-semibold break-words">{item.title}</span>
-              </a>
-            ))}
+            {priority.map((item) => {
+              const text = localizedContent(item, translations.filter((row) => row.contentId === item.id), locale)
+              return (
+                <a
+                  key={item.id}
+                  href={guideContentUrl(origin, slug, item.id)}
+                  aria-label={text.title}
+                  className="min-h-11 rounded-xl border p-3 break-words"
+                >
+                  <span className="text-xs font-semibold text-neutral-500 break-words">
+                    {item.category}
+                  </span>
+                  <span className="mt-1 block font-semibold break-words">{text.title}</span>
+                </a>
+              )
+            })}
             <a
               href={requestFormUrl(origin, slug)}
               aria-label={t('requestOperator')}
@@ -299,23 +320,32 @@ export default function PublicGuidePage({
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {contents.map((item) => (
-              <li key={item.id}>
-                <a
-                  href={guideContentUrl(origin, slug, item.id)}
-                  aria-label={item.title}
-                  className="block min-h-11 rounded-xl border p-3 break-words"
-                >
-                  <span className="text-xs font-semibold text-neutral-500 break-words">
-                    {item.category}
-                  </span>
-                  <span className="mt-0.5 block font-semibold break-words">{item.title}</span>
-                </a>
-              </li>
-            ))}
+            {contents.map((item) => {
+              const text = localizedContent(item, translations.filter((row) => row.contentId === item.id), locale)
+              return (
+                <li key={item.id}>
+                  <a
+                    href={guideContentUrl(origin, slug, item.id)}
+                    aria-label={text.title}
+                    className="block min-h-11 rounded-xl border p-3 break-words"
+                  >
+                    <span className="text-xs font-semibold text-neutral-500 break-words">
+                      {item.category}
+                    </span>
+                    <span className="mt-0.5 block font-semibold break-words">
+                      {text.title}
+                    </span>
+                  </a>
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
+
+      <LocalPlacesSection places={localPlaces} />
+
+      <ServiceSection slug={slug} items={serviceItems} />
 
       <section className="mt-8 grid grid-cols-2 gap-2">
         <a

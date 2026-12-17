@@ -1,5 +1,12 @@
 import type { Locale } from './i18n'
 
+const INTL_LOCALES: Record<Locale, string> = {
+  ko: 'ko-KR',
+  en: 'en-US',
+  ja: 'ja-JP',
+  zh: 'zh-CN',
+}
+
 export function formatDateTime(
   value: string | Date,
   locale: Locale = 'ko',
@@ -7,7 +14,7 @@ export function formatDateTime(
 ): string {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(locale === 'ko' ? 'ko-KR' : 'en-US', {
+  return new Intl.DateTimeFormat(INTL_LOCALES[locale], {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone,
@@ -21,7 +28,7 @@ export function formatDate(
 ): string {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(locale === 'ko' ? 'ko-KR' : 'en-US', {
+  return new Intl.DateTimeFormat(INTL_LOCALES[locale], {
     dateStyle: 'medium',
     timeZone,
   }).format(date)
