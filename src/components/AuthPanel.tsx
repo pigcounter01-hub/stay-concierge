@@ -18,6 +18,7 @@ import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
 import { APP_ENV_LABELS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
+import { sampleUrl } from '../lib/publicGuide'
 import PasswordInput from './PasswordInput'
 
 type Mode = 'login' | 'signup' | 'forgot'
@@ -52,7 +53,7 @@ export default function AuthPanel({
   const [message, setMessage] = useState(initialMessage)
   const [busy, setBusy] = useState(false)
   const [showResend, setShowResend] = useState(false)
-  const { locale } = useI18n()
+  const { t } = useI18n()
 
   // GitHub Pages처럼 하위 경로 배포에서도 앱 루트로 돌아오게 base를 포함한다.
   const origin = appRootUrl(window.location.origin)
@@ -200,21 +201,9 @@ export default function AuthPanel({
         <LanguageSwitcher />
       </div>
       <h1 className="mt-2 text-3xl font-bold">
-        {locale === 'ko'
-          ? mode === 'login'
-            ? '운영자 로그인'
-            : mode === 'signup'
-              ? '운영자 가입'
-              : '비밀번호 재설정'
-          : mode === 'login'
-            ? 'Host sign in'
-            : mode === 'signup'
-              ? 'Host sign up'
-              : 'Reset password'}
+        {mode === 'login' ? t('hostSignIn') : mode === 'signup' ? t('hostSignUp') : t('resetPassword')}
       </h1>
-      <p className="mt-2 text-sm text-neutral-600">
-        생활형 숙소 안내·요청·퇴실을 숙소명 단위로 관리합니다.
-      </p>
+      <p className="mt-2 text-sm text-neutral-700">{t('authIntro')}</p>
       {demo && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           Supabase 프로젝트가 아직 연결되지 않아 로컬 데모 모드입니다. 실제 데이터는 서버에
@@ -227,7 +216,9 @@ export default function AuthPanel({
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="이메일"
+          placeholder={t('email')}
+          aria-label={t('email')}
+          autoComplete="email"
           className="w-full rounded-lg border p-3"
         />
         {mode !== 'forgot' && (
@@ -236,7 +227,8 @@ export default function AuthPanel({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            placeholder={mode === 'signup' ? '비밀번호 (8자 이상)' : '비밀번호'}
+            placeholder={mode === 'signup' ? t('passwordMin') : t('password')}
+            aria-label={t('password')}
             className="w-full rounded-lg border p-3"
           />
         )}
@@ -286,12 +278,12 @@ export default function AuthPanel({
           className="w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50"
         >
           {busy
-            ? '처리 중…'
+            ? t('processing')
             : mode === 'login'
-              ? '로그인'
+              ? t('signIn')
               : mode === 'signup'
-                ? '가입하기'
-                : '재설정 메일 보내기'}
+                ? t('signUp')
+                : t('sendResetEmail')}
         </button>
       </form>
 
@@ -314,7 +306,7 @@ export default function AuthPanel({
             }}
             className="underline"
           >
-            계정이 없으면 가입하기
+            {t('noAccountSignUp')}
           </button>
         )}
         {mode !== 'login' && (
@@ -325,7 +317,7 @@ export default function AuthPanel({
             }}
             className="underline"
           >
-            이미 계정이 있으면 로그인
+            {t('hasAccountSignIn')}
           </button>
         )}
         {mode !== 'forgot' && (
@@ -336,7 +328,7 @@ export default function AuthPanel({
             }}
             className="underline"
           >
-            비밀번호를 잊었어요
+            {t('forgotPassword')}
           </button>
         )}
       </div>
@@ -349,8 +341,17 @@ export default function AuthPanel({
           데모로 둘러보기
         </button>
       )}
+      <a
+        href={sampleUrl(window.location.origin)}
+        className="mt-4 block w-full rounded-lg border p-3 text-center font-semibold"
+      >
+        {t('browseSample')}
+        <span className="mt-0.5 block text-sm font-normal text-neutral-700">
+          {t('browseSampleHint')}
+        </span>
+      </a>
       {message && (
-        <p className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>
+        <p role="status" aria-live="polite" className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>
       )}
 
       {legalView && (

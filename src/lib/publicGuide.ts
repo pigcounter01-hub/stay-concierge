@@ -25,6 +25,7 @@ export function priorityContents(items: ContentItem[]): ContentItem[] {
 
 export type Route =
   | { kind: 'operator' }
+  | { kind: 'sample' }
   | { kind: 'guide'; slug: string }
   | { kind: 'guideContent'; slug: string; contentId: string }
   | { kind: 'requestForm'; slug: string }
@@ -37,6 +38,9 @@ export type Route =
 
 export function parseRoute(pathname: string, basePath: string = BASE_PATH): Route {
   const parts = stripBasePath(pathname, basePath).split('/').filter(Boolean).map(decodeURIComponent)
+  if (parts[0] === 'sample' && parts.length === 1) {
+    return { kind: 'sample' }
+  }
   if (parts[0] === 'g' && parts[1] && parts.length === 2) {
     return { kind: 'guide', slug: parts[1] }
   }
@@ -112,4 +116,44 @@ export function myServiceUrl(
 ): string {
   const base = appUrl(origin, `/g/${encodeURIComponent(slug)}/my-service`, basePath)
   return token ? `${base}#${token}` : base
+}
+
+/** 샘플 숙소 둘러보기 주소. 로그인 없이 게스트 안내를 미리 본다. */
+export function sampleUrl(origin: string, basePath: string = BASE_PATH): string {
+  return appUrl(origin, '/sample', basePath)
+}
+
+/** 공개 안내 분류 목록: 공개+검수 항목에서 등장 순서대로 중복 없이. */
+export function guideCategories(items: ContentItem[]): string[] {
+  return [...new Set(filterPublicContents(items).map((item) => item.category).filter(Boolean))]
+}
+
+/** 분류 필터: 빈 문자열이면 전체. */
+export function filterContentsByCategory(items: ContentItem[], category: string): ContentItem[] {
+  const publicItems = filterPublicContents(items)
+  return category ? publicItems.filter((item) => item.category === category) : publicItems
+}
+
+export interface QuickLink {
+  id: 'wifi' | 'frequent' | 'allGuides' | 'nearby' | 'services' | 'checkout'
+  /** 페이지 안 앵커 id */
+  anchor: string
+}
+
+/** 게스트 안내 빠른 이동: 실제 섹션이 있는 것만 노출한다. */
+export function quickLinksFor(input: {
+  hasWifi: boolean
+  hasPriority: boolean
+  hasContents: boolean
+  hasPlaces: boolean
+  hasServices: boolean
+}): QuickLink[] {
+  const links: QuickLink[] = []
+  if (input.hasWifi) links.push({ id: 'wifi', anchor: 'wifi' })
+  if (input.hasPriority) links.push({ id: 'frequent', anchor: 'frequent-guides' })
+  if (input.hasContents) links.push({ id: 'allGuides', anchor: 'all-guides' })
+  if (input.hasPlaces) links.push({ id: 'nearby', anchor: 'nearby-places' })
+  if (input.hasServices) links.push({ id: 'services', anchor: 'services' })
+  links.push({ id: 'checkout', anchor: 'checkout-feedback' })
+  return links
 }

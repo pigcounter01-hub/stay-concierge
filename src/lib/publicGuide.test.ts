@@ -74,3 +74,39 @@ describe('라우트와 URL', () => {
     )
   })
 })
+
+describe('빠른 링크·분류 필터·샘플 라우트', () => {
+  it('있는 섹션만 빠른 링크로 만든다', async () => {
+    const { quickLinksFor } = await import('./publicGuide')
+    expect(
+      quickLinksFor({ hasWifi: true, hasPriority: false, hasContents: true, hasPlaces: false, hasServices: true }).map((l) => l.id),
+    ).toEqual(['wifi', 'allGuides', 'services', 'checkout'])
+    expect(
+      quickLinksFor({ hasWifi: false, hasPriority: false, hasContents: false, hasPlaces: false, hasServices: false }).map((l) => l.id),
+    ).toEqual(['checkout'])
+  })
+
+  it('분류 목록과 필터는 공개+검수 항목만 쓴다', async () => {
+    const { guideCategories, filterContentsByCategory } = await import('./publicGuide')
+    const items = [
+      item({ id: 'a', category: '세탁', sortOrder: 2 }),
+      item({ id: 'b', category: '와이파이', sortOrder: 1 }),
+      item({ id: 'c', category: '세탁', sortOrder: 3 }),
+      item({ id: 'd', category: '숨김', visibility: 'private' }),
+    ]
+    expect(guideCategories(items)).toEqual(['와이파이', '세탁'])
+    expect(filterContentsByCategory(items, '세탁').map((i) => i.id)).toEqual(['a', 'c'])
+    expect(filterContentsByCategory(items, '').map((i) => i.id)).toEqual(['b', 'a', 'c'])
+    expect(filterContentsByCategory(items, '없는분류')).toEqual([])
+  })
+
+  it('/sample 라우트와 샘플 URL', async () => {
+    const { sampleUrl } = await import('./publicGuide')
+    expect(parseRoute('/sample')).toEqual({ kind: 'sample' })
+    expect(parseRoute('/sample/extra')).toEqual({ kind: 'operator' })
+    expect(sampleUrl('https://example.com')).toBe('https://example.com/sample')
+    expect(sampleUrl('https://example.com', '/stay-concierge/')).toBe(
+      'https://example.com/stay-concierge/sample',
+    )
+  })
+})

@@ -65,7 +65,7 @@ export function WifiCard({ wifi }: { wifi: WifiInfo }) {
     wifi.security === 'WEP' || wifi.security === 'nopass' ? wifi.security : 'WPA'
   const payload = wifiQrPayload(wifi.ssid, wifi.password, security)
   return (
-    <section className="mt-6 rounded-xl border p-4">
+    <section id="wifi" className="mt-6 scroll-mt-4 rounded-xl border p-4">
       <h2 className="font-bold break-words">{t('wifi')}</h2>
       <div className="mt-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -112,7 +112,7 @@ export function LocalPlacesSection({ places }: { places: LocalPlace[] }) {
   const visible = category ? places.filter((p) => p.category === category) : places
   const mapLabels = MAP_LABELS[locale]
   return (
-    <section className="mt-8">
+    <section id="nearby-places" className="mt-8 scroll-mt-4">
       <h2 className="font-bold break-words">{t('nearbyPlaces')}</h2>
       {categories.length > 1 && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -200,10 +200,12 @@ export function GuideSearch({
   slug,
   contents,
   translations,
+  sample = false,
 }: {
   slug: string
   contents: ContentItem[]
   translations: ContentTranslation[]
+  sample?: boolean
 }) {
   const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
@@ -254,6 +256,11 @@ export function GuideSearch({
       {trimmed && results.length === 0 && (
         <div className="mt-3">
           <p className="text-sm text-neutral-600 break-words">{t('guideSearchNoResult')}</p>
+          {sample ? (
+            <p className="mt-2 text-sm font-semibold text-neutral-600 break-words">
+              {t('sampleActionDisabled')}
+            </p>
+          ) : (
           <a
             href={requestFormUrl(origin, slug)}
             aria-label={t('requestOperator')}
@@ -261,6 +268,7 @@ export function GuideSearch({
           >
             {t('requestOperator')}
           </a>
+          )}
         </div>
       )}
     </section>
@@ -283,7 +291,7 @@ export function SampleServiceList() {
   return (
     <ul className="mt-3 divide-y rounded-xl border" aria-label={sampleLabel}>
       {SAMPLE_SERVICE_ITEMS.map((sample) => (
-        <li key={sample.name} className="p-3 opacity-80">
+        <li key={sample.name} className="p-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
               {sampleLabel}
@@ -292,7 +300,7 @@ export function SampleServiceList() {
             <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold break-words">
               {servicePriceLabel(sample.priceKrw)}
             </span>
-            <span className="text-xs text-neutral-500 break-words">{notAvailable}</span>
+            <span className="text-xs text-neutral-700 break-words">{notAvailable}</span>
           </div>
           <p className="mt-1 text-sm break-words text-neutral-600">
             {sample.description}
@@ -307,14 +315,16 @@ export function SampleServiceList() {
 export function ServiceSection({
   slug,
   items,
+  sample = false,
 }: {
   slug: string
   items: ServiceItem[]
+  sample?: boolean
 }) {
   const { locale, t } = useI18n()
   if (items.length === 0) {
     return (
-      <section className="mt-8">
+      <section id="services" className="mt-8 scroll-mt-4">
         <h2 className="font-bold break-words">{t('services')}</h2>
         <p className="mt-1 text-sm text-neutral-600 break-words">
           {locale === 'ko'
@@ -326,7 +336,7 @@ export function ServiceSection({
     )
   }
   return (
-    <section className="mt-8">
+    <section id="services" className="mt-8 scroll-mt-4">
       <h2 className="font-bold break-words">{t('services')}</h2>
       <ul className="mt-3 divide-y rounded-xl border">
         {items.map((item) => (
@@ -350,6 +360,11 @@ export function ServiceSection({
           </li>
         ))}
       </ul>
+      {sample ? (
+        <p className="mt-3 text-sm font-semibold text-neutral-600 break-words">
+          {t('sampleActionDisabled')}
+        </p>
+      ) : (
       <a
         href={servicesUrl(window.location.origin, slug)}
         aria-label={t('servicesAction')}
@@ -357,6 +372,7 @@ export function ServiceSection({
       >
         {t('servicesAction')}
       </a>
+      )}
     </section>
   )
 }
