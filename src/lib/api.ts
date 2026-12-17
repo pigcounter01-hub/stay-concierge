@@ -229,3 +229,217 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
     contents: (contents as unknown as ContentRow[]).map(toContent),
   }
 }
+
+import type { GuestRequest, RequestEvent, RequestStatus, RequestType } from './requests'
+
+export interface SubmittedRequest {
+  requestId: string
+  token: string | null
+  expiresAt: string
+  alreadyExists: boolean
+}
+
+/** 공개 요청 접수: 서버 RPC가 검증·속도 제한·토큰 발급을 한다. */
+export async function submitGuestRequest(input: {
+  slug: string
+  type: RequestType
+  body: string
+  idempotencyKey: string
+}): Promise<SubmittedRequest> {
+  const { data, error } = await client().rpc('submit_guest_request', {
+    p_slug: input.slug,
+    p_type: input.type,
+    p_body: input.body,
+    p_idempotency_key: input.idempotencyKey,
+  })
+  if (error) throw new Error(error.message)
+  const row = (data as Array<Record<string, unknown>>)[0]
+  if (!row) throw new Error('요청 접수 결과를 받지 못했어요.')
+  return {
+    requestId: row.request_id as string,
+    token: (row.token as string | null) ?? null,
+    expiresAt: row.expires_at as string,
+    alreadyExists: Boolean(row.already_exists),
+  }
+}
+
+export interface GuestRequestStatus {
+  id: string
+  type: RequestType
+  body: string
+  status: RequestStatus
+  createdAt: string
+  updatedAt: string
+  expiresAt: string
+  propertyName: string
+  propertySlug: string
+  events: RequestEvent[]
+  attachmentCount: number
+}
+
+/** 비공개 확인 링크 토큰으로 본인 요청 하나만 조회한다. */
+export async function fetchGuestRequestStatus(
+  token: string,
+): Promise<GuestRequestStatus | null> {
+  const { data, error } = await client().rpc('get_guest_request', { p_token: token })
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const row = data as Record<string, unknown>
+  const events = (row.events as Array<Record<string, unknown>>).map((e) => ({
+    actorType: e.actor_type as RequestEvent['actorType'],
+    status: e.status as RequestStatus,
+    message: (e.message as string) ?? '',
+    createdAt: e.created_at as string,
+  }))
+  return {
+    id: row.id as string,
+    type: row.type as RequestType,
+    body: row.body as string,
+    status: row.status as RequestStatus,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+    expiresAt: row.expires_at as string,
+    propertyName: row.property_name as string,
+    propertySlug: row.property_slug as string,
+    events,
+    attachmentCount: Number(row.attachment_count ?? 0),
+  }
+}
+
+/**
+ * 사진 업로드: 토큰 검증으로 저장 경로를 발급받은 뒤 비공개 버킷에 올리고
+ * 완료를 확인한다. 발급받지 않은 경로에는 업로드 정책이 열리지 않는다.
+ */
+export async function uploadRequestPhoto(token: string, file: File): Promise<void> {
+  const db = client()
+  const { data, error } = await db.rpc('create_request_attachment', {
+    p_token: token,
+    p_file_name: file.name,
+    p_content_type: file.type,
+    p_size_bytes: file.size,
+  })
+  if (error) throw new Error(error.message)
+  const row = (data as Array<Record<string, unknown>>)[0]
+  if (!row) throw new Error('사진 업로드 자리를 받지 못했어요.')
+  const attachmentId = row.attachment_id as string
+  const storagePath = row.storage_path as string
+
+  const { error: uploadError } = await db.storage
+    .from('request-photos')
+    .upload(storagePath, file, { contentType: file.type, upsert: false })
+  if (uploadError) throw new Error(uploadError.message)
+
+  const { error: confirmError } = await db.rpc('confirm_request_attachment', {
+    p_token: token,
+    p_attachment_id: attachmentId,
+  })
+  if (confirmError) throw new Error(confirmError.message)
+}
+
+export async function recordSelfHelp(input: {
+  slug: string
+  contentId: string
+  result: 'resolved' | 'unresolved'
+}): Promise<void> {
+  const { error } = await client().rpc('record_self_help', {
+    p_slug: input.slug,
+    p_content_id: input.contentId,
+    p_result: input.result,
+  })
+  if (error) throw new Error(error.message)
+}
+
+interface GuestRequestRow {
+  id: string
+  property_id: string
+  type: RequestType
+  body: string
+  status: RequestStatus
+  created_at: string
+  updated_at: string
+}
+
+function toGuestRequest(row: GuestRequestRow): GuestRequest {
+  return {
+    id: row.id,
+    propertyId: row.property_id,
+    type: row.type,
+    body: row.body,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+/** 운영자: 본인 숙소 요청만 RLS로 조회된다. 토큰 해시는 가져오지 않는다. */
+export async function fetchMyRequests(propertyIds: string[]): Promise<GuestRequest[]> {
+  if (propertyIds.length === 0) return []
+  const { data, error } = await client()
+    .from('guest_requests')
+    .select('id,property_id,type,body,status,created_at,updated_at')
+    .in('property_id', propertyIds)
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data as GuestRequestRow[]).map(toGuestRequest)
+}
+
+export async function fetchRequestEvents(requestId: string): Promise<RequestEvent[]> {
+  const { data, error } = await client()
+    .from('request_events')
+    .select('actor_type,status,message,created_at')
+    .eq('request_id', requestId)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((e) => ({
+    actorType: e.actor_type as RequestEvent['actorType'],
+    status: e.status as RequestStatus,
+    message: (e.message as string) ?? '',
+    createdAt: e.created_at as string,
+  }))
+}
+
+export interface RequestPhoto {
+  id: string
+  fileName: string
+  signedUrl: string
+}
+
+/** 운영자 사진 조회: 비공개 버킷 단기 서명 URL(10분). */
+export async function fetchRequestPhotos(requestId: string): Promise<RequestPhoto[]> {
+  const db = client()
+  const { data, error } = await db
+    .from('attachments')
+    .select('id,storage_path,file_name')
+    .eq('request_id', requestId)
+    .not('uploaded_at', 'is', null)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(error.message)
+  const photos: RequestPhoto[] = []
+  for (const row of data as Array<Record<string, unknown>>) {
+    const { data: signed, error: signError } = await db.storage
+      .from('request-photos')
+      .createSignedUrl(row.storage_path as string, 600)
+    if (!signError && signed?.signedUrl) {
+      photos.push({
+        id: row.id as string,
+        fileName: (row.file_name as string) ?? '',
+        signedUrl: signed.signedUrl,
+      })
+    }
+  }
+  return photos
+}
+
+/** 운영자 상태 변경·답변: 서버 RPC가 소유권과 상태 전이를 검증한다. */
+export async function updateGuestRequest(input: {
+  requestId: string
+  status: RequestStatus
+  message: string
+}): Promise<void> {
+  const { error } = await client().rpc('update_guest_request', {
+    p_request_id: input.requestId,
+    p_status: input.status,
+    p_message: input.message,
+  })
+  if (error) throw new Error(error.message)
+}
