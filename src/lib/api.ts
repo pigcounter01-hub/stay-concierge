@@ -7,6 +7,13 @@ import {
   type Feedback,
 } from './checkout'
 import { supabase } from './supabase'
+import {
+  GUIDE_PHOTOS_BUCKET,
+  buildGuidePhotoPath,
+  guidePhotoExtension,
+  guidePhotoMimeType,
+  validateGuidePhotoFile,
+} from './guidePhoto'
 
 function client() {
   if (!supabase) throw new Error('Supabase가 연결되지 않았습니다.')
@@ -37,6 +44,7 @@ interface ContentRow {
   product_name: string
   link_url: string
   image_url: string
+  image_storage_path?: string | null
   video_url?: string | null
   visibility: 'public' | 'private'
   sort_order: number
@@ -46,7 +54,7 @@ interface ContentRow {
 const PROPERTY_COLUMNS =
   'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,published,is_active,created_at,checkout_items,review_url'
 const CONTENT_COLUMNS =
-  'id,property_id,category,title,body,product_name,link_url,image_url,video_url,visibility,sort_order,reviewed_at'
+  'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at'
 
 /**
  * 공개(anon) 조회는 컬럼 권한이 제한돼 있다.
@@ -86,6 +94,7 @@ function toContent(row: ContentRow): ContentItem {
     productName: row.product_name,
     linkUrl: row.link_url,
     imageUrl: row.image_url,
+    imageStoragePath: row.image_storage_path ?? '',
     videoUrl: row.video_url ?? '',
     visibility: row.visibility,
     sortOrder: row.sort_order,
@@ -103,6 +112,7 @@ function contentPayload(item: ContentItem) {
     product_name: item.productName,
     link_url: item.linkUrl,
     image_url: item.imageUrl,
+    image_storage_path: item.imageStoragePath ?? '',
     video_url: item.videoUrl ?? '',
     visibility: item.visibility,
     sort_order: item.sortOrder,
@@ -196,6 +206,86 @@ export async function saveContent(item: ContentItem): Promise<ContentItem> {
 export async function deleteContent(id: string): Promise<void> {
   const { error } = await client().from('content_items').delete().eq('id', id)
   if (error) throw new Error(error.message)
+}
+
+export interface UploadedGuidePhoto {
+  imageUrl: string
+  imageStoragePath: string
+}
+
+/**
+ * 안내 사진 업로드. 경로는 owner/property/content 규칙을 따르고,
+ * Storage RLS가 본인 숙소·안내인지 다시 검증한다.
+ * 안내 행이 먼저 저장돼 있어야 정책이 열린다.
+ */
+export async function uploadGuidePhoto(input: {
+  ownerId: string
+  propertyId: string
+  contentId: string
+  file: File
+}): Promise<UploadedGuidePhoto> {
+  const validationError = validateGuidePhotoFile(input.file, 'upload')
+  if (validationError) throw new Error(validationError)
+  const mimeType = guidePhotoMimeType(input.file)
+  if (!mimeType) throw new Error('안내 사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
+  const imageStoragePath = buildGuidePhotoPath({
+    ownerId: input.ownerId,
+    propertyId: input.propertyId,
+    contentId: input.contentId,
+    fileId: crypto.randomUUID(),
+    extension: guidePhotoExtension(mimeType),
+  })
+  const db = client()
+  const { error } = await db.storage
+    .from(GUIDE_PHOTOS_BUCKET)
+    .upload(imageStoragePath, input.file, {
+      contentType: mimeType,
+      cacheControl: '31536000',
+      upsert: false,
+    })
+  if (error) throw new Error(error.message)
+  const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(imageStoragePath)
+  return { imageUrl: data.publicUrl, imageStoragePath }
+}
+
+/**
+ * 업로드 파일 정리. 실패해도 안내 저장을 되돌리지 않으므로
+ * 성공 여부를 돌려주고, 호출자가 오류 로그와 안내 문구로 남긴다.
+ */
+export async function deleteGuidePhoto(imageStoragePath: string): Promise<boolean> {
+  if (!imageStoragePath) return true
+  try {
+    const { error } = await client()
+      .storage.from(GUIDE_PHOTOS_BUCKET)
+      .remove([imageStoragePath])
+    return !error
+  } catch {
+    return false
+  }
+}
+
+/** 숙소 복제 시 업로드 사진을 새 안내 전용 경로로 복사한다. */
+export async function copyGuidePhoto(input: {
+  sourcePath: string
+  ownerId: string
+  propertyId: string
+  contentId: string
+}): Promise<UploadedGuidePhoto> {
+  const extension = input.sourcePath.split('.').pop()?.toLowerCase() ?? ''
+  const imageStoragePath = buildGuidePhotoPath({
+    ownerId: input.ownerId,
+    propertyId: input.propertyId,
+    contentId: input.contentId,
+    fileId: crypto.randomUUID(),
+    extension,
+  })
+  const db = client()
+  const { error } = await db.storage
+    .from(GUIDE_PHOTOS_BUCKET)
+    .copy(input.sourcePath, imageStoragePath)
+  if (error) throw new Error(error.message)
+  const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(imageStoragePath)
+  return { imageUrl: data.publicUrl, imageStoragePath }
 }
 
 export interface PublicGuide {

@@ -7,7 +7,7 @@
 // 1. 호출자 JWT로 본인 확인, 본문의 확인 문구('탈퇴') 검사
 // 2. prepare_account_deletion RPC: 마스터/감사 로그 작성자 차단,
 //    공개 안내 종료, 삭제할 사진 경로 목록 반환
-// 3. storage(request-photos) 객체 삭제 — 실패하면 계정은 지우지 않고 중단
+// 3. storage(request-photos, guide-photos) 객체 삭제 — 실패하면 계정은 지우지 않고 중단
 //    (숙소는 미발행 상태로 남고, 다시 시도할 수 있다)
 // 4. anonymize_account_audit RPC: 감사 로그의 개인 식별 내용 익명화
 // 5. auth admin API로 계정 삭제 → profiles 이하 FK cascade로
@@ -59,6 +59,7 @@ async function rpc<T>(
 
 interface PreparedDeletion {
   storage_paths: string[]
+  guide_storage_paths?: string[]
   property_count: number
 }
 
@@ -123,22 +124,30 @@ async function handler(req: Request): Promise<Response> {
   }
 
   // 사진 먼저 삭제. 실패하면 계정은 남기고 중단한다 (재시도 가능).
-  const paths = prepared.storage_paths ?? []
-  for (let i = 0; i < paths.length; i += 100) {
-    const chunk = paths.slice(i, i + 100)
-    const res = await fetch(`${supabaseUrl}/storage/v1/object/request-photos`, {
-      method: 'DELETE',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ prefixes: chunk }),
-    })
-    if (!res.ok) {
-      return jsonResponse(502, {
-        error: `사진을 삭제하지 못해 탈퇴를 중단했어요 (${res.status}). 공개 안내는 종료된 상태이며, 다시 시도할 수 있습니다.`,
+  // 요청 사진과 안내 사진을 각 버킷에서 지운다.
+  const buckets: Array<{ name: string; paths: string[] }> = [
+    { name: 'request-photos', paths: prepared.storage_paths ?? [] },
+    { name: 'guide-photos', paths: prepared.guide_storage_paths ?? [] },
+  ]
+  let deletedPhotos = 0
+  for (const bucket of buckets) {
+    for (let i = 0; i < bucket.paths.length; i += 100) {
+      const chunk = bucket.paths.slice(i, i + 100)
+      const res = await fetch(`${supabaseUrl}/storage/v1/object/${bucket.name}`, {
+        method: 'DELETE',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prefixes: chunk }),
       })
+      if (!res.ok) {
+        return jsonResponse(502, {
+          error: `사진을 삭제하지 못해 탈퇴를 중단했어요 (${res.status}). 공개 안내는 종료된 상태이며, 다시 시도할 수 있습니다.`,
+        })
+      }
+      deletedPhotos += chunk.length
     }
   }
 
@@ -170,7 +179,7 @@ async function handler(req: Request): Promise<Response> {
   return jsonResponse(200, {
     ok: true,
     deleted_properties: prepared.property_count,
-    deleted_photos: paths.length,
+    deleted_photos: deletedPhotos,
   })
 }
 

@@ -28,6 +28,11 @@ export interface ContentItem {
   productName: string
   linkUrl: string
   imageUrl: string
+  /**
+   * 직접 업로드한 안내 사진의 Storage 경로(선택).
+   * 외부 URL 사진은 비어 있고, 교체·삭제 정리 대상은 이 경로가 있는 파일만이다.
+   */
+  imageStoragePath?: string
   /** 안내 동영상 URL(선택). 새 미디어 타입은 lib/media.ts에 추가한다. */
   videoUrl?: string
   visibility: 'public' | 'private'
@@ -100,6 +105,9 @@ export function duplicateProperty(
       ...c,
       id: newId(),
       propertyId: property.id,
+      // 업로드 파일 경로는 원본 안내 전용이라 복제본에 그대로 넘기지 않는다.
+      // 실제 복제에서는 파일을 새 경로로 복사한 뒤 이 값을 채운다.
+      imageStoragePath: '',
       // 복제본은 다시 검수해야 공개된다.
       visibility: 'private' as const,
       reviewedAt: null,
