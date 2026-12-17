@@ -11,6 +11,16 @@ StayInKo와 저장소·DB·배포를 분리합니다.
 ## 현재 상태 (6주차, 통합 점검·파일럿 준비)
 
 - 운영자 로그인/가입 (Supabase Auth, 환경변수 없으면 로컬 데모 모드)
+- 가입 시 이용약관·개인정보 동의 필수(전문 보기 모달, 법률 검토 전 초안 표시),
+  동의 버전·시각을 profiles에 기록. 이메일 인증 안내와 인증 메일 재발송,
+  인증 전 로그인 시도 시 안내
+- 비밀번호 재설정: 재설정 메일 요청 → 링크로 돌아오면 새 비밀번호 입력,
+  만료 링크 안내. 중복 제출 방지
+- 회원 탈퇴: 비밀번호 재확인 + '탈퇴' 입력 후 Edge Function
+  `supabase/functions/delete-account/`가 사진·숙소·안내·요청·설정·구독·
+  프로필과 auth 계정을 삭제한다. **함수가 배포되지 않은 환경에서는
+  탈퇴가 완료되지 않는다.** 마스터 계정은 탈퇴 차단, 감사 로그는
+  운영 기록으로 남기되 개인 식별 내용을 익명화한다
 - 숙소 등록·목록·수정·비활성화·복제를 Supabase에 실제 저장 (본인 숙소만, RLS)
 - 한국형 템플릿: 숙소 유형별 안내 초안 자동 생성 (비공개·미검수로 시작)
 - 안내 콘텐츠 편집 공통 폼, 검수 완료·공개, 숨기기/해당 없음, 삭제
@@ -45,13 +55,14 @@ StayInKo와 저장소·DB·배포를 분리합니다.
 - 후기 안내: 만족도 점수와 무관하게 동일한 문구·링크를 보여준다.
   후기 링크는 숙소별로 설정하며, 긍정 유도·대가 문구는 넣지 않는다.
   플랫폼별 외부 링크 허용 정책은 출시 전에 확인해야 한다
-- Supabase 마이그레이션: `20261217000000`~`20261217005000` (적용 완료),
-  `20261217006000_master_mfa_rls.sql` (**적용 필요**, 아래 순서 참고)
+- Supabase 마이그레이션: `20261217000000`~`20261217006000` (적용 완료),
+  `20261217007000_auth_consent_account_deletion.sql` (**적용 필요**, 아래 순서 참고)
 - 6주차: 출시 기준 대조표·파일럿 가이드·개인정보/약관 초안 (`docs/`),
   보안 점검에서 마스터 MFA 우회 RLS 정책 발견 → 06000 마이그레이션으로 수정
 
 아직 안 된 것: 이메일 실제 발송(제공자 키·Edge Function 배포·스케줄 필요),
-실제 계정 라이브 검증, 청소 기능(수요 확인 후 조건부).
+인증/재설정 메일 실제 수신 검증(Supabase Auth 이메일 설정·redirect URL 필요),
+탈퇴 Edge Function 배포, 실제 계정 라이브 검증, 청소 기능(수요 확인 후 조건부).
 
 ## 실행 방법
 
@@ -93,6 +104,30 @@ update public.profiles set role = 'master'
 where id = (select id from auth.users where email = '마스터이메일');
 ```
 
+## 이메일 인증·비밀번호 재설정 메일이 실제로 가려면
+
+인증 메일과 재설정 메일은 Supabase Auth가 보낸다. 앱 코드만으로는 부족하고
+아래 설정이 필요하다.
+
+1. Supabase 대시보드 Authentication → Providers → Email에서
+   "Confirm email" 켜기 (끄면 가입 즉시 로그인되고 인증 메일이 가지 않는다)
+2. Authentication → URL Configuration에 배포 주소 등록:
+   Site URL과 Redirect URLs에 앱 origin(예: `https://배포주소`) 추가.
+   등록되지 않은 주소로는 인증·재설정 링크가 돌아오지 않는다.
+   로컬 개발 시 `http://localhost:5173`도 추가한다.
+3. 기본 발송은 Supabase 내장 메일러라 발송 한도가 낮고 스팸으로 분류될 수
+   있다. 파일럿 전에 Authentication → SMTP Settings에 자체 SMTP
+   (Resend 등)를 연결하는 것을 권장한다.
+4. 메일 템플릿(Confirm signup, Reset password) 문구를 한국어로 다듬는다.
+
+## 회원 탈퇴를 실제로 켜려면
+
+1. 마이그레이션 `20261217007000` 적용
+2. Edge Function 배포: `supabase functions deploy delete-account`
+   (SUPABASE_URL·SUPABASE_ANON_KEY·SUPABASE_SERVICE_ROLE_KEY는 자동 주입)
+3. 테스트 계정으로 탈퇴 전 흐름 검증: 사진·숙소·요청 삭제, 감사 로그 익명화,
+   마스터 계정 차단
+
 ## 이메일 알림을 실제로 켜려면
 
 1. Resend 등 이메일 제공자 계정과 발신 도메인 인증, API 키 발급
@@ -106,10 +141,10 @@ where id = (select id from auth.users where email = '마스터이메일');
 
 ## 다음 단계 (사용자 승인 필요)
 
-1. **마이그레이션 `20261217006000_master_mfa_rls.sql` 적용**
-   (마스터 조회 정책 MFA 강제, 퇴실 알림 로그 조회 수정).
-   **배포·파일럿보다 먼저** 적용한다.
-2. 6주차 PR 병합
+1. **마이그레이션 `20261217007000_auth_consent_account_deletion.sql` 적용**
+   (동의 기록 컬럼, 탈퇴 준비/익명화 RPC). 앱·Edge Function 배포보다 먼저.
+2. 회원가입·로그인 보완 PR 병합, delete-account Edge Function 배포,
+   Supabase Auth 이메일 인증·redirect URL·SMTP 설정
 3. 검증 SQL 3종(requests_rpc, week4, week5) 실제 DB 실행,
    실제 계정 라이브 검증(가입→발행→QR→요청→퇴실→만족도 전 흐름)
 4. 이메일 제공자 키 발급·Edge Function 배포·스케줄 설정

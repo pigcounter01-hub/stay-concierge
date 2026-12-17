@@ -1,0 +1,106 @@
+// 회원가입·로그인 보조 로직: 동의 검증, 비밀번호 재설정, 탈퇴 확인.
+// 실제 인증 호출은 Supabase Auth가 담당하고, 여기서는 입력 검증과
+// 오류 분류 같은 순수 로직만 둔다 (단위 테스트 대상).
+
+/** 약관·개인정보 초안 버전. 내용이 바뀌면 버전을 올려 동의 기록과 구분한다. */
+export const TERMS_VERSION = '2026-12-17-draft-1'
+export const PRIVACY_VERSION = '2026-12-17-draft-1'
+
+export const MIN_PASSWORD_LENGTH = 8
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function validateEmail(email: string): string | null {
+  if (!EMAIL_PATTERN.test(email.trim())) return '올바른 이메일 주소를 입력해 주세요.'
+  return null
+}
+
+/** 가입 시 이용약관·개인정보 수집/이용 동의는 둘 다 필수다. */
+export function validateConsent(termsAgreed: boolean, privacyAgreed: boolean): string | null {
+  if (!termsAgreed) return '이용약관에 동의해야 가입할 수 있어요.'
+  if (!privacyAgreed) return '개인정보 수집·이용에 동의해야 가입할 수 있어요.'
+  return null
+}
+
+export function validateSignupPassword(password: string): string | null {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `비밀번호는 ${MIN_PASSWORD_LENGTH}자 이상으로 정해 주세요.`
+  }
+  return null
+}
+
+/** 비밀번호 재설정 메일 요청 입력 검증. */
+export function validatePasswordResetRequest(email: string): string | null {
+  return validateEmail(email)
+}
+
+/** 재설정 링크로 돌아온 뒤 새 비밀번호 입력 검증. */
+export function validateNewPassword(password: string, confirm: string): string | null {
+  const error = validateSignupPassword(password)
+  if (error) return error
+  if (password !== confirm) return '새 비밀번호가 서로 다릅니다. 다시 확인해 주세요.'
+  return null
+}
+
+/** 탈퇴 확인 문구. 실수로 누르는 것을 막기 위해 정확히 입력해야 한다. */
+export const DELETE_CONFIRMATION_TEXT = '탈퇴'
+
+export function validateDeleteConfirmation(input: string): string | null {
+  if (input.trim() !== DELETE_CONFIRMATION_TEXT) {
+    return `탈퇴하려면 '${DELETE_CONFIRMATION_TEXT}'라고 정확히 입력해 주세요.`
+  }
+  return null
+}
+
+/**
+ * Supabase Auth 오류가 "이메일 인증 미완료"인지 판정한다.
+ * 코드(email_not_confirmed)를 우선 보고, 없으면 메시지 문구로 본다.
+ */
+export function isEmailNotConfirmedError(error: {
+  code?: string
+  message?: string
+} | null | undefined): boolean {
+  if (!error) return false
+  if (error.code === 'email_not_confirmed') return true
+  const message = (error.message ?? '').toLowerCase()
+  return message.includes('email not confirmed') || message.includes('not confirmed')
+}
+
+/** 재설정/인증 링크가 만료됐을 때 Supabase가 돌려주는 오류인지 판정한다. */
+export function isExpiredLinkError(error: {
+  code?: string
+  message?: string
+} | null | undefined): boolean {
+  if (!error) return false
+  if (error.code === 'otp_expired') return true
+  const message = (error.message ?? '').toLowerCase()
+  return (
+    message.includes('expired') ||
+    message.includes('invalid token') ||
+    message.includes('token is invalid')
+  )
+}
+
+/**
+ * 인증 메일 링크로 돌아왔을 때 URL 해시에 담긴 오류를 읽는다.
+ * 예: #error=access_denied&error_code=otp_expired&error_description=...
+ * 오류가 없으면 null.
+ */
+export function parseAuthHashError(hash: string): string | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  const code = params.get('error_code')
+  const description = params.get('error_description')
+  if (!code && !params.get('error')) return null
+  if (code === 'otp_expired') {
+    return '메일 링크가 만료됐어요. 아래에서 인증 메일이나 비밀번호 재설정 메일을 다시 요청해 주세요.'
+  }
+  return description
+    ? `인증 링크를 처리하지 못했어요: ${description.replaceAll('+', ' ')}`
+    : '인증 링크를 처리하지 못했어요. 메일을 다시 요청해 주세요.'
+}
+
+/** URL 해시가 비밀번호 재설정 링크(type=recovery)인지 판정한다. */
+export function isRecoveryHash(hash: string): boolean {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  return params.get('type') === 'recovery'
+}
