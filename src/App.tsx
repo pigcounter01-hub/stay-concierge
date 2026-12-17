@@ -311,7 +311,7 @@ function OperatorApp() {
     event.target.value = ''
     if (!file) return
     if (demo) {
-      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요. 고급 옵션에서 사진 URL을 입력해 주세요.')
+      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요.')
       return
     }
     const error = validateGuidePhotoFile(file, 'original')
@@ -348,12 +348,12 @@ function OperatorApp() {
       return
     }
     if (selectedCoverPhoto && demo) {
-      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요. 고급 옵션에서 사진 URL을 입력해 주세요.')
+      setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요.')
       return
     }
     const oldCoverImageUrl = editing?.coverImageUrl ?? ''
     const oldCoverStoragePath = editing?.coverImageStoragePath ?? ''
-    const manualCoverImageUrl = removeCoverPhoto ? '' : coverImageUrl.trim()
+    const manualCoverImageUrl = removeCoverPhoto ? '' : oldCoverImageUrl
     // 업로드 정책은 숙소 행이 있어야 열리므로 먼저 숙소를 저장한다.
     // 새 사진을 올리는 동안에는 기존 대표사진을 그대로 둬서 실패해도 깨지지 않는다.
     const baseCoverImageUrl = selectedCoverPhoto ? oldCoverImageUrl : manualCoverImageUrl
@@ -718,8 +718,7 @@ function OperatorApp() {
           </p>
           {demo && (
             <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
-              데모 모드에서는 대표사진 업로드가 비활성화돼 있어요. 고급 옵션에서
-              사진 URL만 입력할 수 있습니다.
+              데모 모드에서는 대표사진 업로드가 비활성화돼 있어요.
             </p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -781,7 +780,7 @@ function OperatorApp() {
           {(coverPreviewUrl || (!removeCoverPhoto && coverImageUrl)) &&
             (coverPreviewFailed ? (
               <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
-                대표 사진 미리보기를 불러오지 못했어요. 주소나 파일을 확인해 주세요.
+                대표 사진 미리보기를 불러오지 못했어요. 다른 사진으로 교체해 주세요.
               </p>
             ) : (
               <img
@@ -796,29 +795,6 @@ function OperatorApp() {
               {coverPhotoStatus}
             </p>
           )}
-          <details className="mt-3">
-            <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">
-              고급 옵션: 외부 사진 URL로 입력
-            </summary>
-            <input
-              value={coverImageUrl}
-              disabled={busy || Boolean(selectedCoverPhoto)}
-              onChange={(e) => {
-                setCoverImageUrl(e.target.value)
-                setRemoveCoverPhoto(false)
-                setCoverPreviewFailed(false)
-              }}
-              placeholder="외부 대표 사진 URL (선택)"
-              aria-label="외부 대표 사진 URL"
-              className="mt-1 w-full rounded-lg border p-3 disabled:opacity-50"
-            />
-            {selectedCoverPhoto && (
-              <p className="mt-1 text-xs text-neutral-600">
-                직접 선택한 사진을 저장합니다. 외부 URL을 쓰려면 선택한 사진을
-                삭제해 주세요.
-              </p>
-            )}
-          </details>
         </fieldset>
         <input
           value={reviewUrl}
@@ -1149,7 +1125,7 @@ function ContentEditor({
     event.target.value = ''
     if (!file) return
     if (demo) {
-      onMessage('데모 모드에서는 사진을 업로드할 수 없어요. 사진 URL을 입력해 주세요.')
+      onMessage('데모 모드에서는 사진을 업로드할 수 없어요.')
       return
     }
     const error = validateGuidePhotoFile(file, 'original')
@@ -1205,7 +1181,7 @@ function ContentEditor({
       return
     }
     if (selectedPhoto && demo) {
-      onMessage('데모 모드에서는 사진을 업로드할 수 없어요. 사진 URL을 입력해 주세요.')
+      onMessage('데모 모드에서는 사진을 업로드할 수 없어요.')
       return
     }
 
@@ -1213,7 +1189,7 @@ function ContentEditor({
     const contentId = editingId ?? crypto.randomUUID()
     const oldImageUrl = existing?.imageUrl ?? ''
     const oldStoragePath = existing?.imageStoragePath ?? ''
-    const manualImageUrl = removePhoto ? '' : imageUrl.trim()
+    const manualImageUrl = removePhoto ? '' : oldImageUrl
     const photoChanged =
       Boolean(selectedPhoto) || removePhoto || manualImageUrl !== oldImageUrl
     const contentChanged =
@@ -1418,13 +1394,12 @@ function ContentEditor({
         <fieldset className="rounded-lg border p-3">
           <legend className="px-1 text-sm font-semibold">안내 사진 (선택)</legend>
           <p className="text-sm text-neutral-600">
-            사진을 직접 올리거나 외부 사진 URL을 입력할 수 있어요. 직접 올린 사진은
-            공개 안내에서 볼 수 있게 공개 주소로 저장되니, 신분증·도어락 번호처럼
-            민감한 내용은 올리지 마세요.
+            사진을 파일로 올려 주세요. 공개 안내에서 볼 수 있게 공개 주소로
+            저장되니, 신분증·도어락 번호처럼 민감한 내용은 올리지 마세요.
           </p>
           {demo && (
             <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
-              데모 모드에서는 사진 업로드가 비활성화돼 있어요. 사진 URL만 입력할 수 있습니다.
+              데모 모드에서는 사진 업로드가 비활성화돼 있어요.
             </p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -1487,7 +1462,7 @@ function ContentEditor({
           {(photoPreviewUrl || (!removePhoto && imageUrl)) &&
             (photoPreviewFailed ? (
               <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
-                사진 미리보기를 불러오지 못했어요. 주소나 파일을 확인해 주세요.
+                사진 미리보기를 불러오지 못했어요. 다른 사진으로 교체해 주세요.
               </p>
             ) : (
               <img
@@ -1500,23 +1475,6 @@ function ContentEditor({
           {photoStatus && (
             <p className="mt-2 text-sm text-neutral-700" aria-live="polite">
               {photoStatus}
-            </p>
-          )}
-          <input
-            value={imageUrl}
-            disabled={busy || Boolean(selectedPhoto)}
-            onChange={(e) => {
-              setImageUrl(e.target.value)
-              setRemovePhoto(false)
-              setPhotoPreviewFailed(false)
-            }}
-            placeholder="외부 사진 URL (선택)"
-            aria-label="외부 사진 URL"
-            className="mt-3 w-full rounded-lg border p-3 disabled:opacity-50"
-          />
-          {selectedPhoto && (
-            <p className="mt-1 text-xs text-neutral-600">
-              직접 선택한 사진을 저장합니다. 외부 URL을 쓰려면 선택한 사진을 삭제해 주세요.
             </p>
           )}
         </fieldset>
