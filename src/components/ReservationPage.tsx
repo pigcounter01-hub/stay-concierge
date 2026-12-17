@@ -2,98 +2,13 @@ import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useState } from 'react'
 import { fetchReservationGuide, type ReservationGuide } from '../lib/api'
 import { formatDateTime } from '../lib/format'
-import { LanguageSwitcher, useI18n, type Locale } from '../lib/i18n'
+import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { guideUrl, servicesUrl } from '../lib/publicGuide'
 import { isTokenFormat, requestFormUrl } from '../lib/requests'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { CopyButton, WifiCard } from './GuestExtras'
 
 const errorMessage = friendlyErrorMessage
-
-const LABELS: Record<
-  Locale,
-  {
-    title: string
-    loading: string
-    invalidLink: string
-    notFound: string
-    demo: string
-    before: string
-    after: string
-    revoked: string
-    period: string
-    accessGuide: string
-    doorCode: string
-    keepPrivate: string
-    help: string
-    services: string
-  }
-> = {
-  ko: {
-    title: '예약자 전용 안내',
-    loading: '예약 안내를 불러오는 중…',
-    invalidLink: '전용 링크가 올바르지 않아요. 운영자에게 받은 링크 전체를 열어 주세요.',
-    notFound: '예약을 찾을 수 없어요. 링크가 만료됐거나 폐기됐을 수 있습니다. 운영자에게 문의해 주세요.',
-    demo: '데모 모드에서는 예약자 전용 안내를 확인할 수 없어요.',
-    before: '아직 안내 공개 기간이 아니에요. 출입 안내와 도어 코드는 체크인 24시간 전부터 이 링크에서 볼 수 있습니다.',
-    after: '체크아웃 기간이 지나 출입 안내가 종료됐어요. 도움이 필요하면 운영자에게 문의해 주세요.',
-    revoked: '이 전용 링크는 운영자가 폐기했어요. 운영자에게 문의해 주세요.',
-    period: '숙박 기간',
-    accessGuide: '출입 안내',
-    doorCode: '도어 코드',
-    keepPrivate: '이 링크와 도어 코드는 다른 사람과 공유하지 마세요.',
-    help: '도움 요청하기',
-    services: '부가서비스 신청하기',
-  },
-  en: {
-    title: 'Your stay guide',
-    loading: 'Loading your stay guide…',
-    invalidLink: 'This private link is not valid. Please open the full link from your host.',
-    notFound: 'Reservation not found. The link may have expired or been revoked. Please contact your host.',
-    demo: 'The private stay guide is not available in demo mode.',
-    before: 'Your guide is not open yet. Entry instructions and the door code will appear here from 24 hours before check-in.',
-    after: 'Your stay has ended, so entry instructions are no longer shown. Please contact your host if you need help.',
-    revoked: 'This private link was revoked by the host. Please contact your host.',
-    period: 'Stay dates',
-    accessGuide: 'Entry instructions',
-    doorCode: 'Door code',
-    keepPrivate: 'Please do not share this link or the door code with anyone.',
-    help: 'Ask for help',
-    services: 'Request an extra service',
-  },
-  ja: {
-    title: '宿泊者専用案内',
-    loading: '宿泊案内を読み込んでいます…',
-    invalidLink: '専用リンクが正しくありません。ホストから受け取ったリンク全体を開いてください。',
-    notFound: '予約が見つかりません。リンクが期限切れか無効化された可能性があります。ホストにお問い合わせください。',
-    demo: 'デモモードでは宿泊者専用案内を確認できません。',
-    before: 'まだチェックイン期間ではありません。入室案内とドアコードはチェックイン日からこのリンクで確認できます。',
-    after: 'チェックアウト期間が過ぎ、入室案内は終了しました。必要な場合はホストにお問い合わせください。',
-    revoked: 'この専用リンクはホストにより無効化されました。ホストにお問い合わせください。',
-    period: '宿泊期間',
-    accessGuide: '入室案内',
-    doorCode: 'ドアコード',
-    keepPrivate: 'このリンクとドアコードを他の人と共有しないでください。',
-    help: 'ヘルプを依頼する',
-    services: '追加サービスを申し込む',
-  },
-  zh: {
-    title: '住客专属指南',
-    loading: '正在加载住宿指南…',
-    invalidLink: '专属链接无效。请打开房东发给您的完整链接。',
-    notFound: '找不到预订。链接可能已过期或被撤销。请联系房东。',
-    demo: '演示模式下无法查看住客专属指南。',
-    before: '尚未到入住期间。入住说明和门锁密码将从入住日起在此链接显示。',
-    after: '住宿已结束，入住说明不再显示。如需帮助请联系房东。',
-    revoked: '该专属链接已被房东撤销。请联系房东。',
-    period: '住宿期间',
-    accessGuide: '入住说明',
-    doorCode: '门锁密码',
-    keepPrivate: '请勿与他人分享此链接和门锁密码。',
-    help: '请求帮助',
-    services: '申请附加服务',
-  },
-}
 
 /**
  * 예약자 전용 안내 (/g/:slug/stay#토큰).
@@ -102,7 +17,22 @@ const LABELS: Record<
  */
 export default function ReservationPage({ slug }: { slug: string }) {
   const { locale, t } = useI18n()
-  const labels = LABELS[locale]
+  const labels = {
+    title: t('reservationTitle'),
+    loading: t('reservationLoading'),
+    invalidLink: t('reservationInvalidLink'),
+    notFound: t('reservationNotFound'),
+    demo: t('reservationDemo'),
+    before: t('reservationBefore'),
+    after: t('reservationAfter'),
+    revoked: t('reservationRevoked'),
+    period: t('reservationPeriod'),
+    accessGuide: t('reservationAccessGuide'),
+    doorCode: t('reservationDoorCode'),
+    keepPrivate: t('reservationKeepPrivate'),
+    help: t('reservationHelp'),
+    services: t('servicesAction'),
+  }
   const token = window.location.hash.replace(/^#/, '')
   const [guide, setGuide] = useState<ReservationGuide | null>(null)
   const [loading, setLoading] = useState(
@@ -122,7 +52,7 @@ export default function ReservationPage({ slug }: { slug: string }) {
         else setGuide(result)
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(errorMessage(e))
+        if (!cancelled) setError(errorMessage(e, locale))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

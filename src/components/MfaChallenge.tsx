@@ -8,15 +8,10 @@ import {
   type MfaFactor,
 } from '../lib/mfa'
 import { supabase } from '../lib/supabase'
+import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import { friendlyErrorMessage } from '../lib/friendlyError'
+import { formatDate } from '../lib/format'
 
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('ko-KR')
-}
 
 /**
  * 로그인 후 aal2 승급 화면.
@@ -31,6 +26,7 @@ export default function MfaChallenge({
   onVerified: () => void
   onCancel?: () => void
 }) {
+  const { locale, t } = useI18n()
   const [factors, setFactors] = useState<MfaFactor[] | null>(null)
   const [factorId, setFactorId] = useState('')
   const [code, setCode] = useState('')
@@ -49,18 +45,18 @@ export default function MfaChallenge({
       .catch((e: unknown) => {
         if (!cancelled) {
           setFactors([])
-          setMessage(`인증 앱 정보를 불러오지 못했어요: ${errorText(e)}`)
+          setMessage(t('mfaLoadFailed', { error: friendlyErrorMessage(e, locale) }))
         }
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [locale, t])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (busy || !factorId) return
-    const formatError = validateTotpCode(code)
+    const formatError = validateTotpCode(code, locale)
     if (formatError) {
       setMessage(formatError)
       return
@@ -73,7 +69,7 @@ export default function MfaChallenge({
       onVerified()
     } catch (err) {
       setCode('')
-      setMessage(errorText(err))
+      setMessage(friendlyErrorMessage(err, locale))
     } finally {
       setBusy(false)
     }
@@ -81,25 +77,24 @@ export default function MfaChallenge({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10 sm:px-5">
-      <p className="text-sm font-semibold tracking-wide text-neutral-500 break-words">
-        Stay Concierge LITE
-      </p>
-      <h1 className="mt-2 text-3xl font-bold break-words">인증 앱 확인</h1>
-      <p className="mt-2 text-sm text-neutral-600 break-words">
-        이 계정은 2단계 인증이 켜져 있어요. 인증 앱에 표시된 6자리 코드를
-        입력해 주세요.
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold tracking-wide text-neutral-500 break-words">
+          Stay Concierge LITE
+        </p>
+        <LanguageSwitcher />
+      </div>
+      <h1 className="mt-2 text-3xl font-bold break-words">{t('mfaTitle')}</h1>
+      <p className="mt-2 text-sm text-neutral-600 break-words">{t('mfaHint')}</p>
 
       {!supabase ? (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 break-words">
-          데모 모드에서는 인증 앱 확인을 할 수 없어요.
+          {t('mfaDemo')}
         </p>
       ) : factors === null ? (
-        <p className="mt-4 text-sm text-neutral-600">인증 앱 정보를 불러오는 중…</p>
+        <p className="mt-4 text-sm text-neutral-600">{t('mfaLoading')}</p>
       ) : factors.length === 0 ? (
         <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800 break-words">
-          {message ||
-            '등록된 인증 앱을 찾을 수 없어요. 인증 앱을 잃어버렸다면 운영자에게 계정 복구를 문의해 주세요.'}
+          {message || t('mfaNotFound')}
         </p>
       ) : (
         <form onSubmit={handleSubmit} className="mt-6 space-y-3">
@@ -107,14 +102,14 @@ export default function MfaChallenge({
             <select
               value={factorId}
               onChange={(e) => setFactorId(e.target.value)}
-              aria-label="코드를 확인할 인증 앱 선택"
+              aria-label={t('mfaSelectApp')}
               className="min-h-11 w-full rounded-lg border p-3"
             >
               {factors.map((factor) => (
                 <option key={factor.id} value={factor.id}>
-                  {factor.friendlyName || '인증 앱'}
-                  {formatDate(factor.createdAt)
-                    ? ` (${formatDate(factor.createdAt)} 등록)`
+                  {factor.friendlyName || t('mfaApp')}
+                  {formatDate(factor.createdAt, locale)
+                    ? t('mfaRegisteredOn', { date: formatDate(factor.createdAt, locale) })
                     : ''}
                 </option>
               ))}
@@ -126,15 +121,15 @@ export default function MfaChallenge({
             inputMode="numeric"
             autoComplete="one-time-code"
             autoFocus
-            placeholder="6자리 코드"
-            aria-label="인증 앱 6자리 코드"
+            placeholder={t('mfaCodePlaceholder')}
+            aria-label={t('mfaCodeLabel')}
             className="min-h-11 w-full rounded-lg border p-3 text-center text-lg tracking-[0.3em]"
           />
           <button
             disabled={busy || !factorId}
             className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50 break-words"
           >
-            {busy ? '확인 중…' : '확인'}
+            {busy ? t('mfaVerifying') : t('mfaVerify')}
           </button>
         </form>
       )}
@@ -154,7 +149,7 @@ export default function MfaChallenge({
           disabled={busy}
           className="mt-3 min-h-11 text-sm underline disabled:opacity-50 break-words"
         >
-          취소하고 로그아웃
+          {t('mfaCancelLogout')}
         </button>
       )}
     </main>

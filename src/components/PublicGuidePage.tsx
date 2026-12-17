@@ -14,6 +14,7 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
 import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import { friendlyErrorMessage } from '../lib/friendlyError'
 import { localizedContent } from '../lib/competitor'
 import {
   GuideSearch,
@@ -159,7 +160,7 @@ export default function PublicGuidePage({
         if (!cancelled) setGuide(result)
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : '안내를 불러오지 못했어요.')
+        if (!cancelled) setError(friendlyErrorMessage(e, locale))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

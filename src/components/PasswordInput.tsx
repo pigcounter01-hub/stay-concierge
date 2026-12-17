@@ -1,13 +1,6 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { nextPasswordVisibility, passwordInputType } from '../lib/passwordInput'
-import { useI18n, type Locale } from '../lib/i18n'
-
-const TOGGLE_LABELS: Record<Locale, { show: string; hide: string }> = {
-  ko: { show: '비밀번호 보기', hide: '비밀번호 숨기기' },
-  en: { show: 'Show password', hide: 'Hide password' },
-  ja: { show: 'パスワードを表示', hide: 'パスワードを隠す' },
-  zh: { show: '显示密码', hide: '隐藏密码' },
-}
+import { useI18n } from '../lib/i18n'
 
 /**
  * 비밀번호 입력칸 + 눈 아이콘 보기/숨기기 토글.
@@ -21,8 +14,8 @@ export default function PasswordInput({
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
   const [visible, setVisible] = useState(false)
-  const { locale } = useI18n()
-  const toggleLabel = visible ? TOGGLE_LABELS[locale].hide : TOGGLE_LABELS[locale].show
+  const { t } = useI18n()
+  const toggleLabel = visible ? t('passwordHide') : t('passwordShow')
   return (
     <div className="relative">
       <input

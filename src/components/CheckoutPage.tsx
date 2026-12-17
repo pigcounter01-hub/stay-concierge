@@ -8,7 +8,9 @@ import {
 } from '../lib/api'
 import {
   FEEDBACK_CATEGORIES,
+  FEEDBACK_CATEGORY_LABEL_KEYS,
   feedbackUrl,
+  localizedCheckoutItem,
   reviewGuideForScore,
   validateCheckoutReport,
   validateFeedback,
@@ -18,43 +20,8 @@ import { createDemoCheckoutReport, createDemoFeedback } from '../lib/demoCheckou
 import { guideUrl } from '../lib/publicGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { loadDemoGuide } from '../lib/demoGuide'
-import { LanguageSwitcher, useI18n, type Locale } from '../lib/i18n'
+import { LanguageSwitcher, useI18n } from '../lib/i18n'
 
-function errorMessage(e: unknown, locale: Locale = 'ko'): string {
-  if (locale === 'ko') return friendlyErrorMessage(e)
-  const raw = e instanceof Error ? e.message : ''
-  return /[가-힣]/.test(raw) || !raw
-    ? 'Something went wrong. Please try again shortly.'
-    : raw
-}
-
-/** 검증 로직(lib)은 그대로 두고, 알려진 검증 문구만 화면 언어로 바꿔 보여준다. */
-function localizeValidation(message: string, locale: Locale): string {
-  if (locale === 'ko') return message
-  const exact: Record<string, string> = {
-    '퇴실 체크 항목을 하나 이상 확인해 주세요.':
-      'Please check at least one checkout item.',
-    '전체 만족도를 선택해 주세요.': 'Please select your overall satisfaction.',
-    '전체 만족도를 1~5점으로 선택해 주세요.':
-      'Please rate your overall satisfaction from 1 to 5.',
-  }
-  if (exact[message]) return exact[message]
-  return message
-    .replace(/^체크 항목은 최대 (\d+)개까지예요\.$/, 'You can check up to $1 items.')
-    .replace(/^메모는 (\d+)자 이하로 입력해 주세요\.$/, 'Please keep your note within $1 characters.')
-    .replace(
-      /^(청결|안내|편의) 점수는 1~5점으로 선택해 주세요\.$/,
-      (_m, label: string) => {
-        const labels: Record<string, string> = {
-          청결: 'Cleanliness',
-          안내: 'Guide',
-          편의: 'Convenience',
-        }
-        return `${labels[label]} must be rated from 1 to 5.`
-      },
-    )
-    .replace(/^의견은 (\d+)자 이하로 입력해 주세요\.$/, 'Please keep your comment within $1 characters.')
-}
 
 function useGuide(slug: string) {
   const { locale } = useI18n()
@@ -72,7 +39,7 @@ function useGuide(slug: string) {
         if (!cancelled) setGuide(result)
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(errorMessage(e, locale))
+        if (!cancelled) setError(friendlyErrorMessage(e, locale))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -100,7 +67,7 @@ function GuideShell({
   guide: PublicGuide | null
   children: (guide: PublicGuide) => React.ReactNode
 }) {
-  const { locale, t } = useI18n()
+  const { t } = useI18n()
   const origin = window.location.origin
   if (loading) {
     return (
@@ -149,9 +116,7 @@ function GuideShell({
           aria-label={t('backToGuide')}
           className="inline-flex min-h-11 items-center text-sm underline break-words"
         >
-          {locale === 'ko'
-            ? `← ${guide.property.name} ${t('backToGuide')}`
-            : `← ${t('backToGuide')} · ${guide.property.name}`}
+          {`← ${t('backToGuide')} · ${guide.property.name}`}
         </a>
         <LanguageSwitcher />
       </div>
@@ -168,14 +133,11 @@ export function ReviewGuideBox({
   score: number | null
   reviewUrl: string
 }) {
-  const { locale } = useI18n()
-  const guide = reviewGuideForScore(score)
+  const { locale, t } = useI18n()
   // 언어 안에서는 점수와 무관하게 동일한 문구를 유지한다.
-  const title = locale === 'ko' ? guide.title : 'Leave a review'
-  const body =
-    locale === 'ko'
-      ? guide.body
-      : 'You can leave a review on the platform where you booked. Honest notes about what was good and what could be better help the host improve.'
+  const guide = reviewGuideForScore(score, locale)
+  const title = guide.title
+  const body = guide.body
   return (
     <section className="mt-6 rounded-xl border p-4">
       <h2 className="font-bold break-words">{title}</h2>
@@ -185,16 +147,14 @@ export function ReviewGuideBox({
           href={reviewUrl}
           target="_blank"
           rel="noreferrer"
-          aria-label={locale === 'ko' ? '후기 작성 페이지 열기' : 'Open the review page'}
+          aria-label={t('openReviewPage')}
           className="mt-3 inline-flex min-h-11 items-center rounded-lg border px-4 py-2 font-semibold break-words"
         >
-          {locale === 'ko' ? '후기 작성 페이지 열기' : 'Open the review page'}
+          {t('openReviewPage')}
         </a>
       ) : (
         <p className="mt-2 text-sm text-neutral-600 break-words">
-          {locale === 'ko'
-            ? '예약하신 플랫폼 앱이나 메시지에서 후기를 남기실 수 있어요.'
-            : 'You can leave a review in your booking platform app or messages.'}
+          {t('reviewOnPlatform')}
         </p>
       )}
     </section>
@@ -215,9 +175,9 @@ export function CheckoutPage({ slug }: { slug: string }) {
   async function handleSubmit(e: FormEvent, current: PublicGuide) {
     e.preventDefault()
     if (busy) return
-    const validation = validateCheckoutReport({ checkedItems: checked, note })
+    const validation = validateCheckoutReport({ checkedItems: checked, note }, locale)
     if (validation) {
-      setMessage(localizeValidation(validation, locale))
+      setMessage(validation)
       return
     }
     setBusy(true)
@@ -241,9 +201,7 @@ export function CheckoutPage({ slug }: { slug: string }) {
     } catch (err) {
       // 입력값은 그대로 두고 오류만 알린다.
       setMessage(
-        locale === 'ko'
-          ? `퇴실 신고를 보내지 못했어요: ${errorMessage(err, locale)}`
-          : `Could not send your checkout report: ${errorMessage(err, locale)}`,
+        t('checkoutSendFailed', { error: friendlyErrorMessage(err, locale) }),
       )
     } finally {
       setBusy(false)
@@ -255,16 +213,12 @@ export function CheckoutPage({ slug }: { slug: string }) {
       {(current) => (
         <>
           <h1 className="mt-4 text-2xl font-bold break-words">
-            {locale === 'ko'
-              ? `${current.property.name} 퇴실 체크`
-              : `${current.property.name} · ${t('checkoutTitle')}`}
+            {`${current.property.name} · ${t('checkoutTitle')}`}
           </h1>
           {done ? (
             <>
               <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm break-words">
-                {locale === 'ko'
-                  ? '퇴실 신고가 접수됐어요. 운영자가 확인한 뒤 처리합니다. 신고만으로 퇴실이 확정되는 것은 아니니, 열쇠·카드 반납 등 안내를 마저 따라 주세요.'
-                  : 'Your checkout report has been received. The host will review it. Reporting alone does not confirm checkout, so please finish the remaining steps such as returning keys or cards.'}
+                {t('checkoutDoneNotice')}
               </p>
               <a
                 href={feedbackUrl(window.location.origin, slug)}
@@ -279,35 +233,31 @@ export function CheckoutPage({ slug }: { slug: string }) {
             <form
               onSubmit={(e) => void handleSubmit(e, current)}
               className="mt-5 space-y-4 rounded-xl border p-4"
-              aria-label={locale === 'ko' ? '퇴실 신고 글쓰기' : 'Write a checkout report'}
+              aria-label={t('writeCheckoutReport')}
             >
               <div className="border-b pb-3">
                 <p className="text-xs font-semibold text-neutral-500 break-words">
-                  {locale === 'ko' ? '글쓰기 · 퇴실 신고' : 'Write · Checkout report'}
+                  {t('writeCheckoutHeading')}
                 </p>
                 <label className="mt-2 block">
                   <span className="text-sm font-bold break-words">
-                    {locale === 'ko' ? '제목' : 'Title'}
+                    {t('postTitle')}
                   </span>
                   <input
                     readOnly
-                    value={
-                      locale === 'ko'
-                        ? `${current.property.name} 퇴실 신고합니다`
-                        : `Checkout report for ${current.property.name}`
-                    }
-                    aria-label={locale === 'ko' ? '제목' : 'Title'}
+                    value={t('checkoutReportTitle', { name: current.property.name })}
+                    aria-label={t('postTitle')}
                     className="mt-1 min-h-11 w-full rounded-lg border bg-neutral-50 p-3 font-semibold"
                   />
                 </label>
                 <p className="mt-2 text-xs text-neutral-500 break-words">
                   {current.property.name} ·{' '}
-                  {locale === 'ko' ? '작성자: 이용자' : 'Author: Guest'}
+                  {t('authorGuest')}
                 </p>
               </div>
               <fieldset>
                 <legend className="font-bold break-words">
-                  {locale === 'ko' ? '퇴실 전 확인해 주세요' : 'Please check before checkout'}
+                  {t('checkBeforeCheckout')}
                 </legend>
                 <div className="mt-3 space-y-2">
                   {current.property.checkoutItems.map((item) => (
@@ -317,7 +267,7 @@ export function CheckoutPage({ slug }: { slug: string }) {
                     >
                       <input
                         type="checkbox"
-                        aria-label={item}
+                        aria-label={localizedCheckoutItem(item, locale)}
                         checked={checked.includes(item)}
                         onChange={(e) =>
                           setChecked((prev) =>
@@ -328,54 +278,34 @@ export function CheckoutPage({ slug }: { slug: string }) {
                         }
                         className="mt-0.5"
                       />
-                      <span className="break-words">{item}</span>
+                      <span className="break-words">{localizedCheckoutItem(item, locale)}</span>
                     </label>
                   ))}
                 </div>
               </fieldset>
               <label className="block">
                 <span className="text-sm font-bold break-words">
-                  {locale === 'ko' ? '내용' : 'Details'}
+                  {t('postDetails')}
                 </span>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder={
-                  locale === 'ko' ? '운영자에게 남길 메모 (선택)' : 'Note for the host (optional)'
-                }
-                aria-label={
-                  locale === 'ko' ? '운영자에게 남길 메모 (선택)' : 'Note for the host (optional)'
-                }
+                placeholder={t('noteForHost')}
+                aria-label={t('noteForHost')}
                 rows={5}
                 maxLength={500}
                 className="mt-1 w-full rounded-lg border p-3"
               />
               </label>
               <p className="text-xs text-neutral-500 break-words">
-                {locale === 'ko'
-                  ? '신고하면 운영자에게 알림이 갑니다. 운영자 확인 전에는 숙소 상태가 바뀌지 않습니다.'
-                  : 'The host will be notified when you report. The property status does not change until the host confirms.'}
+                {t('checkoutNotifyNotice')}
               </p>
               <button
                 disabled={busy}
-                aria-label={
-                  busy
-                    ? locale === 'ko'
-                      ? '보내는 중…'
-                      : 'Sending…'
-                    : locale === 'ko'
-                      ? '글 등록하기 (퇴실 신고)'
-                      : 'Report checkout'
-                }
+                aria-label={busy ? t('sending') : t('submitCheckoutPost')}
                 className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50 break-words"
               >
-                {busy
-                  ? locale === 'ko'
-                    ? '보내는 중…'
-                    : 'Sending…'
-                  : locale === 'ko'
-                    ? '글 등록하기 (퇴실 신고)'
-                    : 'Report checkout'}
+                {busy ? t('sending') : t('submitCheckoutPost')}
               </button>
               {message && (
                 <p role="alert" className="text-sm text-red-700 break-words">
@@ -401,12 +331,12 @@ function ScorePicker({
   onChange: (value: number) => void
   required?: boolean
 }) {
-  const { locale } = useI18n()
+  const { t } = useI18n()
   return (
     <fieldset>
       <legend className="text-sm font-bold break-words">
         {label}
-        {required ? '' : locale === 'ko' ? ' (선택)' : ' (optional)'}
+        {required ? '' : t('optionalSuffix')}
       </legend>
       <div className="mt-2 flex flex-wrap gap-2">
         {[1, 2, 3, 4, 5].map((score) => (
@@ -414,26 +344,18 @@ function ScorePicker({
             key={score}
             type="button"
             aria-pressed={value === score}
-            aria-label={
-              locale === 'ko' ? `${label} ${score}점` : `${label}: ${score} out of 5`
-            }
+            aria-label={t('scoreAria', { label, score })}
             onClick={() => onChange(score)}
             className={`min-h-11 min-w-11 rounded-lg border px-3 py-2 font-semibold ${
               value === score ? 'border-neutral-900 bg-neutral-900 text-white' : ''
             }`}
           >
-            {locale === 'ko' ? `${score}점` : score}
+            {t('scoreLabel', { score })}
           </button>
         ))}
       </div>
     </fieldset>
   )
-}
-
-const FEEDBACK_CATEGORY_LABELS_EN: Record<FeedbackCategoryKey, string> = {
-  cleanliness: 'Cleanliness',
-  guide: 'Guide',
-  convenience: 'Convenience',
 }
 
 export function FeedbackPage({ slug }: { slug: string }) {
@@ -454,15 +376,18 @@ export function FeedbackPage({ slug }: { slug: string }) {
   async function handleSubmit(e: FormEvent, current: PublicGuide) {
     e.preventDefault()
     if (busy) return
-    const validation = validateFeedback({
-      overallScore: overall ?? 0,
-      cleanlinessScore: scores.cleanliness,
-      guideScore: scores.guide,
-      convenienceScore: scores.convenience,
-      comment,
-    })
+    const validation = validateFeedback(
+      {
+        overallScore: overall ?? 0,
+        cleanlinessScore: scores.cleanliness,
+        guideScore: scores.guide,
+        convenienceScore: scores.convenience,
+        comment,
+      },
+      locale,
+    )
     if (validation || overall == null) {
-      setMessage(localizeValidation(validation ?? '전체 만족도를 선택해 주세요.', locale))
+      setMessage(validation ?? t('validateOverallRequired'))
       return
     }
     setBusy(true)
@@ -491,9 +416,7 @@ export function FeedbackPage({ slug }: { slug: string }) {
       setDone(true)
     } catch (err) {
       setMessage(
-        locale === 'ko'
-          ? `만족도를 보내지 못했어요: ${errorMessage(err, locale)}`
-          : `Could not send your feedback: ${errorMessage(err, locale)}`,
+        t('feedbackSendFailed', { error: friendlyErrorMessage(err, locale) }),
       )
     } finally {
       setBusy(false)
@@ -505,16 +428,12 @@ export function FeedbackPage({ slug }: { slug: string }) {
       {(current) => (
         <>
           <h1 className="mt-4 text-2xl font-bold break-words">
-            {locale === 'ko'
-              ? `${current.property.name} 만족도`
-              : `${current.property.name} · ${t('feedbackTitle')}`}
+            {`${current.property.name} · ${t('feedbackTitle')}`}
           </h1>
           {done ? (
             <>
               <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm break-words">
-                {locale === 'ko'
-                  ? '응답해 주셔서 감사합니다. 익명으로 운영자에게 전달됩니다.'
-                  : 'Thank you for your response. It will be shared with the host anonymously.'}
+                {t('feedbackDoneNotice')}
               </p>
               {/* 점수와 무관하게 같은 후기 안내를 보여준다. */}
               <ReviewGuideBox score={overall} reviewUrl={current.property.reviewUrl} />
@@ -523,47 +442,41 @@ export function FeedbackPage({ slug }: { slug: string }) {
             <form
               onSubmit={(e) => void handleSubmit(e, current)}
               className="mt-5 space-y-5 rounded-xl border p-4"
-              aria-label={locale === 'ko' ? '만족도 글쓰기' : 'Write feedback'}
+              aria-label={t('writeFeedback')}
             >
               <div className="border-b pb-3">
                 <p className="text-xs font-semibold text-neutral-500 break-words">
-                  {locale === 'ko' ? '글쓰기 · 만족도' : 'Write · Feedback'}
+                  {t('writeFeedbackHeading')}
                 </p>
                 <label className="mt-2 block">
                   <span className="text-sm font-bold break-words">
-                    {locale === 'ko' ? '제목' : 'Title'}
+                    {t('postTitle')}
                   </span>
                   <input
                     readOnly
-                    value={
-                      locale === 'ko'
-                        ? `${current.property.name} 만족도 후기`
-                        : `Feedback for ${current.property.name}`
-                    }
-                    aria-label={locale === 'ko' ? '제목' : 'Title'}
+                    value={t('feedbackPostTitle', { name: current.property.name })}
+                    aria-label={t('postTitle')}
                     className="mt-1 min-h-11 w-full rounded-lg border bg-neutral-50 p-3 font-semibold"
                   />
                 </label>
                 <p className="mt-2 text-xs text-neutral-500 break-words">
                   {current.property.name} ·{' '}
-                  {locale === 'ko' ? '작성자: 익명' : 'Author: Anonymous'}
+                  {t('authorAnonymous')}
                 </p>
               </div>
               <p className="text-sm text-neutral-600 break-words">
-                {locale === 'ko'
-                  ? '익명 응답이에요. 이름이나 연락처는 수집하지 않습니다.'
-                  : 'This response is anonymous. We do not collect your name or contact details.'}
+                {t('feedbackAnonymousNotice')}
               </p>
               <ScorePicker
-                label={locale === 'ko' ? '전체 만족도' : 'Overall satisfaction'}
+                label={t('overallSatisfaction')}
                 value={overall}
                 onChange={setOverall}
                 required
               />
-              {FEEDBACK_CATEGORIES.map(({ key, label }) => (
+              {FEEDBACK_CATEGORIES.map(({ key }) => (
                 <ScorePicker
                   key={key}
-                  label={locale === 'ko' ? label : FEEDBACK_CATEGORY_LABELS_EN[key]}
+                  label={t(FEEDBACK_CATEGORY_LABEL_KEYS[key])}
                   value={scores[key]}
                   onChange={(value) =>
                     setScores((prev) => ({ ...prev, [key]: value }))
@@ -572,21 +485,13 @@ export function FeedbackPage({ slug }: { slug: string }) {
               ))}
               <label className="block">
                 <span className="text-sm font-bold break-words">
-                  {locale === 'ko' ? '내용' : 'Details'}
+                  {t('postDetails')}
                 </span>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder={
-                  locale === 'ko'
-                    ? '좋았던 점이나 아쉬웠던 점 (선택)'
-                    : 'What was good or could be better (optional)'
-                }
-                aria-label={
-                  locale === 'ko'
-                    ? '좋았던 점이나 아쉬웠던 점 (선택)'
-                    : 'What was good or could be better (optional)'
-                }
+                placeholder={t('feedbackCommentPlaceholder')}
+                aria-label={t('feedbackCommentPlaceholder')}
                 rows={6}
                 maxLength={1000}
                 className="mt-1 w-full rounded-lg border p-3"
@@ -594,24 +499,10 @@ export function FeedbackPage({ slug }: { slug: string }) {
               </label>
               <button
                 disabled={busy}
-                aria-label={
-                  busy
-                    ? locale === 'ko'
-                      ? '보내는 중…'
-                      : 'Sending…'
-                    : locale === 'ko'
-                      ? '글 등록하기 (만족도)'
-                      : 'Send feedback'
-                }
+                aria-label={busy ? t('sending') : t('submitFeedbackPost')}
                 className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50 break-words"
               >
-                {busy
-                  ? locale === 'ko'
-                    ? '보내는 중…'
-                    : 'Sending…'
-                  : locale === 'ko'
-                    ? '글 등록하기 (만족도)'
-                    : 'Send feedback'}
+                {busy ? t('sending') : t('submitFeedbackPost')}
               </button>
               {message && (
                 <p role="alert" className="text-sm text-red-700 break-words">

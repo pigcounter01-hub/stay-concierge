@@ -56,7 +56,7 @@ import {
 import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
 import type { Role } from './lib/master'
 import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
-import { APP_ENV_LABELS } from './lib/env'
+import { APP_ENV_LABEL_KEYS } from './lib/env'
 import { LanguageSwitcher, useI18n } from './lib/i18n'
 import { validateVideoUrl } from './lib/media'
 import { isFeatureEnabled } from './lib/features'
@@ -299,7 +299,7 @@ function OperatorApp() {
   const [userId, setUserId] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState('')
   const [recovery, setRecovery] = useState(() => isRecoveryHash(window.location.hash))
-  const [authMessage] = useState(() => parseAuthHashError(window.location.hash) ?? '')
+  const [authMessage] = useState(() => parseAuthHashError(window.location.hash, locale) ?? '')
   const [properties, setProperties] = useState<Property[]>(() =>
     isSupabaseConfigured ? [] : loadDemoProperties(),
   )
@@ -955,7 +955,7 @@ function OperatorApp() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-neutral-500">
-            Stay Concierge LITE · {APP_ENV_LABELS[appEnv]}
+            Stay Concierge LITE · {t(APP_ENV_LABEL_KEYS[appEnv])}
           </p>
           <h1 className="text-2xl font-bold">{t('myProperties')}</h1>
         </div>

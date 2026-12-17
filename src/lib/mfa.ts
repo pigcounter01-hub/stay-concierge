@@ -1,3 +1,4 @@
+import { MESSAGES, type Locale } from './i18n'
 // MFA(TOTP 인증 앱) 등록·검증·해제와 aal2 승급 판정.
 // 순수 로직(코드 형식, 승급 판정, 오류 변환)은 단위 테스트 대상이고,
 // Supabase 호출 래퍼는 실패 시 한국어 메시지를 담은 Error를 던진다.
@@ -44,10 +45,10 @@ export function normalizeTotpCode(input: string): string {
 }
 
 /** TOTP 코드는 6자리 숫자다. 통과하면 null, 아니면 한국어 안내를 돌려준다. */
-export function validateTotpCode(input: string): string | null {
+export function validateTotpCode(input: string, locale: Locale = 'ko'): string | null {
   const code = normalizeTotpCode(input)
-  if (!code) return '인증 앱에 표시된 6자리 코드를 입력해 주세요.'
-  if (!/^\d{6}$/.test(code)) return '코드는 숫자 6자리예요. 인증 앱의 현재 코드를 다시 확인해 주세요.'
+  if (!code) return MESSAGES[locale].mfaCodeRequired
+  if (!/^\d{6}$/.test(code)) return MESSAGES[locale].mfaCodeFormat
   return null
 }
 

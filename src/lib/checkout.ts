@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import { MESSAGES, type Locale, type MessageKey } from './i18n'
 /** 퇴실·만족도·후기 안내 (5주차, L06). 청소는 수요 확인 후 조건부라 제외한다. */
 import { appUrl, BASE_PATH } from './basePath'
 
@@ -54,20 +54,37 @@ export function parseCheckoutItemsText(text: string): string[] {
   return normalizeCheckoutItems(text.split('\n'))
 }
 
-export function validateCheckoutReport(input: {
-  checkedItems: string[]
-  note: string
-}): string | null {
-  if (input.checkedItems.length === 0) {
-    return '퇴실 체크 항목을 하나 이상 확인해 주세요.'
-  }
+export function validateCheckoutReport(
+  input: { checkedItems: string[]; note: string },
+  locale: Locale = 'ko',
+): string | null {
+  const m = MESSAGES[locale]
+  if (input.checkedItems.length === 0) return m.validateCheckoutItemRequired
   if (input.checkedItems.length > MAX_CHECKOUT_ITEMS) {
-    return `체크 항목은 최대 ${MAX_CHECKOUT_ITEMS}개까지예요.`
+    return m.validateCheckoutItemMax.replace('{max}', String(MAX_CHECKOUT_ITEMS))
   }
   if (input.note.trim().length > MAX_CHECKOUT_NOTE_LENGTH) {
-    return `메모는 ${MAX_CHECKOUT_NOTE_LENGTH}자 이하로 입력해 주세요.`
+    return m.validateNoteMax.replace('{max}', String(MAX_CHECKOUT_NOTE_LENGTH))
   }
   return null
+}
+
+/**
+ * 기본 퇴실 항목은 한국어 저장값이 기준이다. 저장값이 기본 항목과
+ * 정확히 같을 때만 표시 언어로 바꾸고, 운영자가 고친 항목은 원문 그대로 둔다.
+ */
+const DEFAULT_CHECKOUT_ITEM_KEYS: Record<string, MessageKey> = {
+  '개인 물품을 모두 챙겼어요': 'checkoutItemPersonal',
+  '쓰레기와 분리수거를 정리했어요': 'checkoutItemTrash',
+  '창문을 닫았어요': 'checkoutItemWindows',
+  '냉난방을 껐어요': 'checkoutItemClimate',
+  '조명을 껐어요': 'checkoutItemLights',
+  '열쇠·카드를 정해진 곳에 반납했어요': 'checkoutItemKey',
+}
+
+export function localizedCheckoutItem(item: string, locale: Locale = 'ko'): string {
+  const key = DEFAULT_CHECKOUT_ITEM_KEYS[item]
+  return key ? MESSAGES[locale][key] : item
 }
 
 /**
@@ -115,22 +132,37 @@ function isScore(value: number | null | undefined): boolean {
   return value == null || (Number.isInteger(value) && value >= 1 && value <= 5)
 }
 
-export function validateFeedback(input: {
-  overallScore: number
-  cleanlinessScore?: number | null
-  guideScore?: number | null
-  convenienceScore?: number | null
-  comment: string
-}): string | null {
+export const FEEDBACK_CATEGORY_LABEL_KEYS: Record<FeedbackCategoryKey, MessageKey> = {
+  cleanliness: 'feedbackCleanliness',
+  guide: 'feedbackGuide',
+  convenience: 'feedbackConvenience',
+}
+
+export function validateFeedback(
+  input: {
+    overallScore: number
+    cleanlinessScore?: number | null
+    guideScore?: number | null
+    convenienceScore?: number | null
+    comment: string
+  },
+  locale: Locale = 'ko',
+): string | null {
+  const m = MESSAGES[locale]
   if (!Number.isInteger(input.overallScore) || input.overallScore < 1 || input.overallScore > 5) {
-    return '전체 만족도를 1~5점으로 선택해 주세요.'
+    return m.validateOverallRange
   }
-  for (const { key, label } of FEEDBACK_CATEGORIES) {
+  for (const { key } of FEEDBACK_CATEGORIES) {
     const value = input[`${key}Score` as const]
-    if (!isScore(value)) return `${label} 점수는 1~5점으로 선택해 주세요.`
+    if (!isScore(value)) {
+      return m.validateCategoryRange.replace(
+        '{label}',
+        m[FEEDBACK_CATEGORY_LABEL_KEYS[key]],
+      )
+    }
   }
   if (input.comment.trim().length > MAX_FEEDBACK_COMMENT_LENGTH) {
-    return `의견은 ${MAX_FEEDBACK_COMMENT_LENGTH}자 이하로 입력해 주세요.`
+    return m.validateCommentMax.replace('{max}', String(MAX_FEEDBACK_COMMENT_LENGTH))
   }
   return null
 }
@@ -177,11 +209,11 @@ export interface ReviewGuide {
  * 후기 안내는 만족도 점수와 무관하게 항상 동일하다.
  * 긍정 후기 유도나 대가 문구를 넣지 않는다. 점수 인자는 동일성 검증을 위해 받는다.
  */
-export function reviewGuideForScore(_score: number | null): ReviewGuide {
-  return {
-    title: '후기 남기기',
-    body: '예약하신 플랫폼에서 후기를 남기실 수 있어요. 좋았던 점과 아쉬웠던 점을 솔직하게 적어 주시면 운영에 도움이 됩니다.',
-  }
+export function reviewGuideForScore(
+  _score: number | null,
+  locale: Locale = 'ko',
+): ReviewGuide {
+  return { title: MESSAGES[locale].reviewTitle, body: MESSAGES[locale].reviewBody }
 }
 
 const REVIEW_URL_MESSAGES: Record<Locale, { tooLong: string; protocol: string; invalid: string }> = {

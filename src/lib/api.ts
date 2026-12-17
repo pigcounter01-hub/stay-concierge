@@ -1526,13 +1526,6 @@ export async function deleteServiceItem(id: string): Promise<void> {
 
 export type ServiceRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
 
-export const SERVICE_REQUEST_STATUS_LABELS: Record<ServiceRequestStatus, string> = {
-  pending: '대기 중',
-  approved: '승인됨',
-  rejected: '거절됨',
-  cancelled: '취소됨',
-}
-
 export interface ServiceRequest {
   id: string
   propertyId: string

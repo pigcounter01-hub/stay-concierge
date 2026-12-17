@@ -128,3 +128,66 @@ describe('배치4 i18n', () => {
     expect(steps[0].label).toBe(MESSAGES.en.onbPropertyLabel)
   })
 })
+
+describe('배치5 i18n', () => {
+  it('인증·퇴실·부가서비스·예약·MFA 키가 4개 언어로 있고 번역이 다르다', () => {
+    for (const key of [
+      'signupVerifyEmail',
+      'agreeTerms',
+      'setNewPassword',
+      'checkoutDoneNotice',
+      'feedbackAnonymousNotice',
+      'servicePageTitle',
+      'reservationBefore',
+      'mfaTitle',
+      'passwordShow',
+      'envProd',
+    ] as const) {
+      for (const locale of ['ko', 'en', 'ja', 'zh'] as const) {
+        expect(MESSAGES[locale][key]).toBeTruthy()
+      }
+      expect(MESSAGES.en[key]).not.toBe(MESSAGES.ko[key])
+      expect(MESSAGES.ja[key]).not.toBe(MESSAGES.ko[key])
+      expect(MESSAGES.zh[key]).not.toBe(MESSAGES.ko[key])
+    }
+  })
+
+  it('대상 화면에 ko/en 분기 하드코딩이 남지 않았다', () => {
+    for (const file of [
+      'AuthPanel.tsx',
+      'CheckoutPage.tsx',
+      'GuestExtras.tsx',
+      'ReservationPage.tsx',
+      'MfaChallenge.tsx',
+      'PasswordInput.tsx',
+    ]) {
+      const source = readFileSync(join(process.cwd(), 'src/components', file), 'utf8')
+      expect(source, file).not.toContain("locale === 'ko' ?")
+      expect(source, file).toContain("t('")
+    }
+  })
+
+  it('검증·가격·기본 퇴실 항목 표시가 locale을 따르고 저장값은 유지된다', async () => {
+    const { validateEmail, validateNewPassword, parseAuthHashError } = await import('./auth')
+    const { validateCheckoutReport, validateFeedback, localizedCheckoutItem, reviewGuideForScore } =
+      await import('./checkout')
+    const { servicePriceLabel } = await import('./competitor')
+    const { validateTotpCode } = await import('./mfa')
+    expect(validateEmail('bad', 'en')).toContain('valid email')
+    expect(validateNewPassword('12345678', '87654321', 'ja')).toContain('一致')
+    expect(parseAuthHashError('#error_code=otp_expired', 'zh')).toContain('过期')
+    expect(validateCheckoutReport({ checkedItems: [], note: '' }, 'en')).toContain('at least one')
+    expect(
+      validateFeedback({ overallScore: 5, cleanlinessScore: 9, comment: '' }, 'zh'),
+    ).toContain('清洁')
+    // 기본 항목만 표시 번역, 운영자가 고친 항목은 원문 유지
+    expect(localizedCheckoutItem('창문을 닫았어요', 'en')).toBe('I closed the windows')
+    expect(localizedCheckoutItem('창문을 닫았어요', 'ko')).toBe('창문을 닫았어요')
+    expect(localizedCheckoutItem('베란다 문을 닫았어요', 'en')).toBe('베란다 문을 닫았어요')
+    expect(reviewGuideForScore(1, 'ja').title).toBe(reviewGuideForScore(5, 'ja').title)
+    expect(servicePriceLabel(0, 'en')).toBe('Free')
+    expect(servicePriceLabel(15000, 'en')).toBe('₩15,000')
+    expect(servicePriceLabel(-1, 'zh')).toBe('价格咨询')
+    expect(validateTotpCode('12', 'en')).toContain('6 digits')
+  })
+})
