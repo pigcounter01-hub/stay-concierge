@@ -1,4 +1,5 @@
 import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
+import { normalizeCoverPhotos } from './boardFeatures'
 
 export type PropertyType = '원룸' | '오피스텔' | '투룸' | '레지던스'
 
@@ -15,6 +16,10 @@ export interface Property {
    * 외부 URL 대표사진은 비어 있고, 교체·삭제 정리 대상은 이 경로가 있는 파일만이다.
    */
   coverImageStoragePath?: string
+  /** 대표사진 최대 5장. 첫 장이 대표이며 coverImageUrl과 동기화한다. */
+  coverImageUrls?: string[]
+  /** coverImageUrls와 같은 순서의 업로드 경로(외부 URL 사진은 빈 값) */
+  coverImageStoragePaths?: string[]
   published: boolean
   isActive: boolean
   createdAt: string
@@ -88,6 +93,15 @@ export function duplicateProperty(
   newId: () => string,
   now: string,
 ): { property: Property; contents: ContentItem[] } {
+  // 업로드 사진은 원본 숙소 전용이라 복제본에 그대로 넘기지 않는다.
+  // 외부 URL 사진만 남기고, 실제 복제에서는 업로드 파일을 새 숙소
+  // cover 경로로 복사한 뒤 목록을 다시 채운다.
+  const keptPhotos = normalizeCoverPhotos({
+    urls: source.coverImageUrls,
+    storagePaths: source.coverImageStoragePaths,
+    fallbackUrl: source.coverImageUrl,
+    fallbackStoragePath: source.coverImageStoragePath,
+  }).filter((photo) => !photo.storagePath)
   const property: Property = {
     id: newId(),
     ownerId: source.ownerId,
@@ -95,10 +109,10 @@ export function duplicateProperty(
     type: source.type,
     publicSlug: uniqueSlug(`${source.name} 복사본`, existingSlugs),
     contactGuide: source.contactGuide,
-    coverImageUrl: source.coverImageUrl,
-    // 업로드 파일 경로는 원본 숙소 전용이라 복제본에 그대로 넘기지 않는다.
-    // 실제 복제에서는 파일을 새 숙소 cover 경로로 복사한 뒤 이 값을 채운다.
+    coverImageUrl: keptPhotos[0]?.url ?? '',
     coverImageStoragePath: '',
+    coverImageUrls: keptPhotos.map((photo) => photo.url),
+    coverImageStoragePaths: keptPhotos.map(() => ''),
     published: false,
     isActive: true,
     createdAt: now,

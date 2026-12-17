@@ -64,6 +64,11 @@ import {
   validateGuidePhotoFile,
 } from './lib/guidePhoto'
 import { reportError } from './lib/errors'
+import {
+  MAX_COVER_PHOTOS,
+  normalizeCoverPhotos,
+  type CoverPhoto,
+} from './lib/boardFeatures'
 import { needsMfaStepUp } from './lib/mfa'
 
 const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
@@ -144,6 +149,18 @@ function loadDemoProperties(): Property[] {
       : [...DEFAULT_CHECKOUT_ITEMS],
     reviewUrl: p.reviewUrl ?? '',
     coverImageStoragePath: p.coverImageStoragePath ?? '',
+    coverImageUrls: normalizeCoverPhotos({
+      urls: p.coverImageUrls,
+      storagePaths: p.coverImageStoragePaths,
+      fallbackUrl: p.coverImageUrl,
+      fallbackStoragePath: p.coverImageStoragePath,
+    }).map((photo) => photo.url),
+    coverImageStoragePaths: normalizeCoverPhotos({
+      urls: p.coverImageUrls,
+      storagePaths: p.coverImageStoragePaths,
+      fallbackUrl: p.coverImageUrl,
+      fallbackStoragePath: p.coverImageStoragePath,
+    }).map((photo) => photo.storagePath),
   }))
 }
 
@@ -190,11 +207,11 @@ function OperatorApp() {
   const [name, setName] = useState('')
   const [type, setType] = useState<PropertyType>('원룸')
   const [contactGuide, setContactGuide] = useState('')
-  const [coverImageUrl, setCoverImageUrl] = useState('')
-  const [selectedCoverPhoto, setSelectedCoverPhoto] = useState<File | null>(null)
-  const [coverPreviewUrl, setCoverPreviewUrl] = useState('')
-  const [coverPreviewFailed, setCoverPreviewFailed] = useState(false)
-  const [removeCoverPhoto, setRemoveCoverPhoto] = useState(false)
+  // 대표사진 초안: 기존 사진(url/path)과 새로 고른 파일(file/preview)을
+  // 한 목록으로 다룬다. 첫 장이 대표 사진이다.
+  const [coverDrafts, setCoverDrafts] = useState<
+    Array<CoverPhoto & { key: string; file?: File }>
+  >([])
   const [coverPhotoStatus, setCoverPhotoStatus] = useState('')
   const [reviewUrl, setReviewUrl] = useState('')
   const [checkoutItemsText, setCheckoutItemsText] = useState(
@@ -338,11 +355,12 @@ function OperatorApp() {
     }
   }, [selectedId, userId])
 
-  function clearSelectedCoverPhoto() {
-    setSelectedCoverPhoto(null)
-    setCoverPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev)
-      return ''
+  function clearCoverDrafts() {
+    setCoverDrafts((prev) => {
+      prev.forEach((draft) => {
+        if (draft.file) URL.revokeObjectURL(draft.url)
+      })
+      return []
     })
     setCoverPhotoStatus('')
   }
@@ -353,33 +371,62 @@ function OperatorApp() {
     setAccessLoaded(true)
     setName('')
     setContactGuide('')
-    setCoverImageUrl('')
     setReviewUrl('')
     setCheckoutItemsText(DEFAULT_CHECKOUT_ITEMS.join('\n'))
-    setRemoveCoverPhoto(false)
-    setCoverPreviewFailed(false)
-    clearSelectedCoverPhoto()
+    clearCoverDrafts()
   }
 
   function handleCoverPhotoSelect(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] ?? null
+    const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (!file) return
+    if (files.length === 0) return
     if (demo) {
       setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요.')
       return
     }
-    const error = validateGuidePhotoFile(file, 'original')
-    if (error) {
-      setMessage(error)
+    const room = MAX_COVER_PHOTOS - coverDrafts.length
+    if (room <= 0) {
+      setMessage(`대표사진은 최대 ${MAX_COVER_PHOTOS}장까지 올릴 수 있어요.`)
       return
     }
-    clearSelectedCoverPhoto()
-    setSelectedCoverPhoto(file)
-    setCoverPreviewUrl(URL.createObjectURL(file))
-    setRemoveCoverPhoto(false)
-    setCoverPreviewFailed(false)
-    setCoverPhotoStatus('선택한 사진은 저장할 때 압축해 업로드합니다.')
+    const accepted: Array<CoverPhoto & { key: string; file: File }> = []
+    for (const file of files.slice(0, room)) {
+      const error = validateGuidePhotoFile(file, 'original')
+      if (error) {
+        accepted.forEach((draft) => URL.revokeObjectURL(draft.url))
+        setMessage(error)
+        return
+      }
+      accepted.push({
+        key: crypto.randomUUID(),
+        url: URL.createObjectURL(file),
+        storagePath: '',
+        file,
+      })
+    }
+    setCoverDrafts((prev) => [...prev, ...accepted].slice(0, MAX_COVER_PHOTOS))
+    setCoverPhotoStatus(
+      files.length > room
+        ? `대표사진은 최대 ${MAX_COVER_PHOTOS}장이라 ${room}장만 추가했어요. 저장할 때 압축해 업로드합니다.`
+        : '선택한 사진은 저장할 때 압축해 업로드합니다.',
+    )
+  }
+
+  function removeCoverDraft(key: string) {
+    setCoverDrafts((prev) => {
+      const target = prev.find((draft) => draft.key === key)
+      if (target?.file) URL.revokeObjectURL(target.url)
+      return prev.filter((draft) => draft.key !== key)
+    })
+    setCoverPhotoStatus('저장하면 사진 목록이 반영됩니다.')
+  }
+
+  function makeCoverFirst(key: string) {
+    setCoverDrafts((prev) => {
+      const target = prev.find((draft) => draft.key === key)
+      if (!target) return prev
+      return [target, ...prev.filter((draft) => draft.key !== key)]
+    })
   }
 
   async function cleanupCoverPhoto(path: string): Promise<boolean> {
@@ -402,24 +449,33 @@ function OperatorApp() {
       setMessage(error)
       return
     }
-    if (selectedCoverPhoto && demo) {
+    const hasNewCoverPhoto = coverDrafts.some((draft) => draft.file)
+    if (hasNewCoverPhoto && demo) {
       setMessage('데모 모드에서는 대표사진을 업로드할 수 없어요.')
       return
     }
-    const oldCoverImageUrl = editing?.coverImageUrl ?? ''
-    const oldCoverStoragePath = editing?.coverImageStoragePath ?? ''
-    const manualCoverImageUrl = removeCoverPhoto ? '' : oldCoverImageUrl
+    const oldCoverPhotos = editing
+      ? normalizeCoverPhotos({
+          urls: editing.coverImageUrls,
+          storagePaths: editing.coverImageStoragePaths,
+          fallbackUrl: editing.coverImageUrl,
+          fallbackStoragePath: editing.coverImageStoragePath,
+        })
+      : []
     // 업로드 정책은 숙소 행이 있어야 열리므로 먼저 숙소를 저장한다.
-    // 새 사진을 올리는 동안에는 기존 대표사진을 그대로 둬서 실패해도 깨지지 않는다.
-    const baseCoverImageUrl = selectedCoverPhoto ? oldCoverImageUrl : manualCoverImageUrl
-    const baseCoverStoragePath = selectedCoverPhoto
-      ? oldCoverStoragePath
-      : manualCoverImageUrl === oldCoverImageUrl
-        ? oldCoverStoragePath
-        : ''
+    // 새 사진을 올리는 동안에는 기존 사진 목록을 그대로 둬서 실패해도 깨지지 않는다.
+    const baseCoverPhotos: CoverPhoto[] = hasNewCoverPhoto
+      ? oldCoverPhotos
+      : coverDrafts.map(({ url, storagePath }) => ({ url, storagePath }))
+    const baseCoverFields = {
+      coverImageUrl: baseCoverPhotos[0]?.url ?? '',
+      coverImageStoragePath: baseCoverPhotos[0]?.storagePath ?? '',
+      coverImageUrls: baseCoverPhotos.map((photo) => photo.url),
+      coverImageStoragePaths: baseCoverPhotos.map((photo) => photo.storagePath),
+    }
     setBusy(true)
     setMessage('')
-    setCoverPhotoStatus(selectedCoverPhoto ? '숙소를 저장하는 중…' : coverPhotoStatus)
+    setCoverPhotoStatus(hasNewCoverPhoto ? '숙소를 저장하는 중…' : coverPhotoStatus)
     let saved: Property
     let templateCount: number | null = null
     try {
@@ -429,8 +485,7 @@ function OperatorApp() {
           name: name.trim(),
           type,
           contactGuide,
-          coverImageUrl: baseCoverImageUrl,
-          coverImageStoragePath: baseCoverStoragePath,
+          ...baseCoverFields,
           reviewUrl: reviewUrl.trim(),
           checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
@@ -443,8 +498,7 @@ function OperatorApp() {
           type,
           publicSlug: uniqueSlug(name, properties.map((p) => p.publicSlug)),
           contactGuide,
-          coverImageUrl: baseCoverImageUrl,
-          coverImageStoragePath: baseCoverStoragePath,
+          ...baseCoverFields,
           published: false,
           isActive: true,
           createdAt: new Date().toISOString(),
@@ -486,33 +540,56 @@ function OperatorApp() {
 
     try {
       let cleanupOk = true
-      if (selectedCoverPhoto) {
-        setCoverPhotoStatus('대표사진을 압축하는 중… (위치정보 제거, 긴 변 1600px)')
-        const prepared = await prepareCoverPhoto(selectedCoverPhoto)
-        setCoverPhotoStatus('대표사진을 업로드하는 중…')
-        const uploaded = await uploadCoverPhoto({
-          ownerId: saved.ownerId,
-          propertyId: saved.id,
-          file: prepared,
-        })
+      if (hasNewCoverPhoto) {
+        const uploadedPaths: string[] = []
         try {
+          const finalPhotos: CoverPhoto[] = []
+          for (const draft of coverDrafts) {
+            if (!draft.file) {
+              finalPhotos.push({ url: draft.url, storagePath: draft.storagePath })
+              continue
+            }
+            setCoverPhotoStatus(
+              `대표사진 ${finalPhotos.length + 1}/${coverDrafts.length} 압축·업로드 중… (위치정보 제거, 긴 변 1600px)`,
+            )
+            const prepared = await prepareCoverPhoto(draft.file)
+            const uploaded = await uploadCoverPhoto({
+              ownerId: saved.ownerId,
+              propertyId: saved.id,
+              file: prepared,
+            })
+            uploadedPaths.push(uploaded.coverImageStoragePath)
+            finalPhotos.push({
+              url: uploaded.coverImageUrl,
+              storagePath: uploaded.coverImageStoragePath,
+            })
+          }
           saved = await updateProperty({
             ...saved,
-            coverImageUrl: uploaded.coverImageUrl,
-            coverImageStoragePath: uploaded.coverImageStoragePath,
+            coverImageUrl: finalPhotos[0]?.url ?? '',
+            coverImageStoragePath: finalPhotos[0]?.storagePath ?? '',
+            coverImageUrls: finalPhotos.map((photo) => photo.url),
+            coverImageStoragePaths: finalPhotos.map((photo) => photo.storagePath),
           })
+          setProperties((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
+          const keptPaths = new Set(finalPhotos.map((photo) => photo.storagePath))
+          for (const old of oldCoverPhotos) {
+            if (old.storagePath && !keptPaths.has(old.storagePath)) {
+              cleanupOk = (await cleanupCoverPhoto(old.storagePath)) && cleanupOk
+            }
+          }
         } catch (err) {
           // 숙소에 연결되지 않은 새 파일은 남기지 않는다.
-          await cleanupCoverPhoto(uploaded.coverImageStoragePath)
+          for (const path of uploadedPaths) await cleanupCoverPhoto(path)
           throw err
         }
-        setProperties((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
-        cleanupOk =
-          oldCoverStoragePath && oldCoverStoragePath !== uploaded.coverImageStoragePath
-            ? await cleanupCoverPhoto(oldCoverStoragePath)
-            : true
-      } else if (oldCoverStoragePath && baseCoverStoragePath !== oldCoverStoragePath) {
-        cleanupOk = await cleanupCoverPhoto(oldCoverStoragePath)
+      } else {
+        const keptPaths = new Set(baseCoverPhotos.map((photo) => photo.storagePath))
+        for (const old of oldCoverPhotos) {
+          if (old.storagePath && !keptPaths.has(old.storagePath)) {
+            cleanupOk = (await cleanupCoverPhoto(old.storagePath)) && cleanupOk
+          }
+        }
       }
       const wasEditing = Boolean(editing)
       resetPropertyForm()
@@ -529,7 +606,6 @@ function OperatorApp() {
     } catch (err) {
       // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
       setEditing(saved)
-      setCoverImageUrl(saved.coverImageUrl)
       setCoverPhotoStatus('대표사진 저장에 실패했어요. 다시 저장하면 재시도합니다.')
       setMessage(`숙소는 저장했지만 대표사진은 저장하지 못했어요: ${errorMessage(err)}`)
     } finally {
@@ -542,10 +618,15 @@ function OperatorApp() {
     setName(p.name)
     setType(p.type)
     setContactGuide(p.contactGuide)
-    setCoverImageUrl(p.coverImageUrl)
-    setRemoveCoverPhoto(false)
-    setCoverPreviewFailed(false)
-    clearSelectedCoverPhoto()
+    clearCoverDrafts()
+    setCoverDrafts(
+      normalizeCoverPhotos({
+        urls: p.coverImageUrls,
+        storagePaths: p.coverImageStoragePaths,
+        fallbackUrl: p.coverImageUrl,
+        fallbackStoragePath: p.coverImageStoragePath,
+      }).map((photo) => ({ ...photo, key: crypto.randomUUID() })),
+    )
     setReviewUrl(p.reviewUrl ?? '')
     setCheckoutItemsText(
       (p.checkoutItems?.length ? p.checkoutItems : DEFAULT_CHECKOUT_ITEMS).join('\n'),
@@ -587,27 +668,43 @@ function OperatorApp() {
       let saved = demo ? property : await insertProperty(property)
       let inserted = demo ? copied : await insertContents(copied)
       let photoCopyFailures = 0
-      let coverCopyFailed = false
-      if (!demo && p.coverImageStoragePath) {
-        try {
-          const copiedCover = await copyCoverPhoto({
-            sourcePath: p.coverImageStoragePath,
-            ownerId: saved.ownerId,
-            propertyId: saved.id,
-          })
+      let coverCopyFailures = 0
+      if (!demo) {
+        const sourcePhotos = normalizeCoverPhotos({
+          urls: p.coverImageUrls,
+          storagePaths: p.coverImageStoragePaths,
+          fallbackUrl: p.coverImageUrl,
+          fallbackStoragePath: p.coverImageStoragePath,
+        })
+        if (sourcePhotos.some((photo) => photo.storagePath)) {
+          const finalPhotos: CoverPhoto[] = []
+          for (const photo of sourcePhotos) {
+            if (!photo.storagePath) {
+              finalPhotos.push(photo)
+              continue
+            }
+            try {
+              const copiedCover = await copyCoverPhoto({
+                sourcePath: photo.storagePath,
+                ownerId: saved.ownerId,
+                propertyId: saved.id,
+              })
+              finalPhotos.push({
+                url: copiedCover.coverImageUrl,
+                storagePath: copiedCover.coverImageStoragePath,
+              })
+            } catch (err) {
+              // 원본 파일을 공유하면 원본 삭제 시 복제본 사진이 깨지므로 그 장만 뺀다.
+              coverCopyFailures += 1
+              void reportError('cover_photo_cleanup_failed', err)
+            }
+          }
           saved = await updateProperty({
             ...saved,
-            coverImageUrl: copiedCover.coverImageUrl,
-            coverImageStoragePath: copiedCover.coverImageStoragePath,
-          })
-        } catch (err) {
-          // 원본 파일을 공유하면 원본 교체·삭제 시 복제본 대표사진이 깨지므로 비운다.
-          coverCopyFailed = true
-          void reportError('cover_photo_cleanup_failed', err)
-          saved = await updateProperty({
-            ...saved,
-            coverImageUrl: '',
-            coverImageStoragePath: '',
+            coverImageUrl: finalPhotos[0]?.url ?? '',
+            coverImageStoragePath: finalPhotos[0]?.storagePath ?? '',
+            coverImageUrls: finalPhotos.map((photo) => photo.url),
+            coverImageStoragePaths: finalPhotos.map((photo) => photo.storagePath),
           })
         }
       }
@@ -647,8 +744,8 @@ function OperatorApp() {
       setContents((prev) => [...prev, ...inserted])
       setSelectedId(saved.id)
       setMessage(
-        photoCopyFailures || coverCopyFailed
-          ? `숙소를 복제했어요.${coverCopyFailed ? ' 대표사진은 복사하지 못해 비워 뒀습니다.' : ''}${
+        photoCopyFailures || coverCopyFailures
+          ? `숙소를 복제했어요.${coverCopyFailures ? ` 대표사진 ${coverCopyFailures}장은 복사하지 못해 뺐습니다.` : ''}${
               photoCopyFailures
                 ? ` 안내 사진 ${photoCopyFailures}장은 복사하지 못해 비워 뒀습니다.`
                 : ''
@@ -876,87 +973,96 @@ function OperatorApp() {
           </p>
         </fieldset>
         <fieldset className="rounded-lg border p-3">
-          <legend className="px-1 text-sm font-semibold">대표 사진 (선택)</legend>
-          <p className="text-sm text-neutral-600">
-            숙소 사진을 파일로 올려 주세요. 공개 안내 상단에 보이며, 공개 주소로
-            저장되니 신분증·도어락 번호처럼 민감한 내용은 올리지 마세요.
+          <legend className="px-1 text-sm font-semibold">
+            대표 사진 (선택, 최대 {MAX_COVER_PHOTOS}장 · {coverDrafts.length}/
+            {MAX_COVER_PHOTOS})
+          </legend>
+          <p className="text-sm text-neutral-600 break-words">
+            + 버튼을 눌러 사진을 골라 주세요. 첫 장이 대표 사진으로 공개 안내
+            상단과 숙소 목록에 보입니다. 공개 주소로 저장되니 신분증·도어락
+            번호처럼 민감한 내용은 올리지 마세요.
           </p>
           {demo && (
-            <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 break-words">
               데모 모드에서는 대표사진 업로드가 비활성화돼 있어요.
             </p>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label
-              className={`inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-semibold ${
-                demo || busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
-              }`}
-            >
-              {selectedCoverPhoto || coverImageUrl ? '대표 사진 교체' : '대표 사진 선택'}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={demo || busy}
-                onChange={handleCoverPhotoSelect}
-                className="sr-only"
-                aria-label="대표 사진 파일 선택"
-              />
-            </label>
-            {(selectedCoverPhoto || coverImageUrl) && !removeCoverPhoto && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  clearSelectedCoverPhoto()
-                  setRemoveCoverPhoto(true)
-                  setCoverImageUrl('')
-                  setCoverPreviewFailed(false)
-                  setCoverPhotoStatus('저장하면 대표 사진이 삭제됩니다.')
-                }}
-                className="min-h-11 rounded-lg border px-3 py-2 text-sm text-red-700 disabled:opacity-50"
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {coverDrafts.map((draft, index) => (
+              <figure key={draft.key} className="min-w-0">
+                <div className="relative">
+                  <img
+                    src={draft.url}
+                    alt={`대표 사진 ${index + 1} 미리보기`}
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                    }}
+                    className="aspect-square w-full rounded-lg border object-cover"
+                  />
+                  {index === 0 && (
+                    <span className="absolute left-1 top-1 rounded-full bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white">
+                      대표
+                    </span>
+                  )}
+                </div>
+                <figcaption className="mt-1 flex flex-wrap gap-1">
+                  {index !== 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => makeCoverFirst(draft.key)}
+                      aria-label={`대표 사진 ${index + 1}을 대표로 지정`}
+                      className="min-h-11 rounded-lg border px-2 py-1 text-xs font-semibold disabled:opacity-50"
+                    >
+                      대표로
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => removeCoverDraft(draft.key)}
+                    aria-label={`대표 사진 ${index + 1} 삭제`}
+                    className="min-h-11 rounded-lg border px-2 py-1 text-xs font-semibold text-red-700 disabled:opacity-50"
+                  >
+                    삭제
+                  </button>
+                </figcaption>
+              </figure>
+            ))}
+            {coverDrafts.length < MAX_COVER_PHOTOS && (
+              <label
+                className={`flex aspect-square min-h-11 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm font-semibold ${
+                  demo || busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                }`}
               >
-                대표 사진 삭제
-              </button>
-            )}
-            {removeCoverPhoto && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setRemoveCoverPhoto(false)
-                  setCoverImageUrl(editing?.coverImageUrl ?? '')
-                  setCoverPhotoStatus('')
-                }}
-                className="min-h-11 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
-              >
-                삭제 취소
-              </button>
+                <span aria-hidden="true" className="text-3xl leading-none">
+                  +
+                </span>
+                사진 추가
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  disabled={demo || busy}
+                  onChange={handleCoverPhotoSelect}
+                  className="sr-only"
+                  aria-label="대표 사진 파일 선택"
+                />
+              </label>
             )}
           </div>
-          <p className="mt-2 text-xs text-neutral-600">
+          {coverDrafts.length >= MAX_COVER_PHOTOS && (
+            <p className="mt-2 text-sm text-neutral-600 break-words">
+              대표사진 {MAX_COVER_PHOTOS}장이 다 찼어요. 더 올리려면 한 장을
+              먼저 삭제해 주세요.
+            </p>
+          )}
+          <p className="mt-2 text-xs text-neutral-600 break-words">
             JPEG·PNG·WebP, 원본 15MB 이하. 저장할 때 긴 변 1600px로 줄이고
             위치정보(EXIF)를 제거하며, 압축 후 5MB 이하만 업로드합니다.
           </p>
-          {selectedCoverPhoto && (
-            <p className="mt-1 text-xs break-all text-neutral-600">
-              선택한 파일: {selectedCoverPhoto.name}
-            </p>
-          )}
-          {(coverPreviewUrl || (!removeCoverPhoto && coverImageUrl)) &&
-            (coverPreviewFailed ? (
-              <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
-                대표 사진 미리보기를 불러오지 못했어요. 다른 사진으로 교체해 주세요.
-              </p>
-            ) : (
-              <img
-                src={coverPreviewUrl || coverImageUrl}
-                alt="대표 사진 미리보기"
-                onError={() => setCoverPreviewFailed(true)}
-                className="mt-3 max-h-64 w-full rounded-lg border object-cover"
-              />
-            ))}
           {coverPhotoStatus && (
-            <p className="mt-2 text-sm text-neutral-700" aria-live="polite">
+            <p className="mt-2 text-sm text-neutral-700 break-words" aria-live="polite">
               {coverPhotoStatus}
             </p>
           )}

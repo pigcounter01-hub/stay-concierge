@@ -25,6 +25,12 @@ import {
   type ServiceRequest,
 } from '../lib/api'
 import { servicePriceLabel } from '../lib/competitor'
+import {
+  MAX_LOCAL_PLACES,
+  SAMPLE_SERVICE_ITEMS,
+  canAddLocalPlace,
+  type SampleServiceItem,
+} from '../lib/boardFeatures'
 import { formatDateTime } from '../lib/format'
 import type { Property } from '../lib/properties'
 import { stayUrl } from '../lib/publicGuide'
@@ -252,6 +258,8 @@ function PlacesSection({
   const [walkMinutes, setWalkMinutes] = useState('')
   const [sortOrder, setSortOrder] = useState(0)
   const [isVisible, setIsVisible] = useState(true)
+  const [showForm, setShowForm] = useState(false)
+  const atLimit = !canAddLocalPlace(places.length, Boolean(editingId))
 
   function reset() {
     setEditingId(null)
@@ -265,6 +273,7 @@ function PlacesSection({
   }
 
   function startEdit(place: LocalPlace) {
+    setShowForm(true)
     setEditingId(place.id)
     setCategory(place.category || PLACE_CATEGORIES[0])
     setName(place.name)
@@ -278,7 +287,7 @@ function PlacesSection({
 
   async function handleSave(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim() || atLimit) return
     await run(async () => {
       await saveLocalPlace({
         id: editingId ?? crypto.randomUUID(),
@@ -300,8 +309,32 @@ function PlacesSection({
   return (
     <details className="mt-5 rounded-xl border p-3" open>
       <summary className="min-h-11 cursor-pointer font-bold break-words">
-        주변 장소 ({places.length})
+        주변 장소 추천 ({places.length}/{MAX_LOCAL_PLACES})
       </summary>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={demo || busy || atLimit}
+          onClick={() => {
+            reset()
+            setShowForm(true)
+          }}
+          aria-label="주변 장소 추가"
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">+</span> 장소 추가
+        </button>
+        <span className="text-sm text-neutral-600 break-words">
+          숙소당 최대 {MAX_LOCAL_PLACES}곳까지 추천할 수 있어요.
+        </span>
+      </div>
+      {atLimit && !editingId && (
+        <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 break-words">
+          주변 장소 {MAX_LOCAL_PLACES}곳이 다 찼어요. 더 추가하려면 한 곳을
+          먼저 삭제해 주세요. 기존 장소 수정은 그대로 할 수 있습니다.
+        </p>
+      )}
+      {showForm && (
       <form onSubmit={handleSave} className="mt-3 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select
@@ -370,16 +403,25 @@ function PlacesSection({
           공개 안내에 표시
         </label>
         <div className="flex flex-wrap gap-2">
-          <button disabled={busy || demo || !name.trim()} className={primaryClass}>
-            {editingId ? '장소 수정 저장' : '장소 추가'}
+          <button
+            disabled={busy || demo || !name.trim() || atLimit}
+            className={primaryClass}
+          >
+            {editingId ? '장소 수정 저장' : '+ 장소 등록'}
           </button>
-          {editingId && (
-            <button type="button" onClick={reset} className={buttonClass}>
-              취소
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              reset()
+              setShowForm(false)
+            }}
+            className={buttonClass}
+          >
+            취소
+          </button>
         </div>
       </form>
+      )}
       <ul className="mt-4 space-y-2">
         {places.length === 0 && (
           <li className="rounded-xl border border-dashed p-4 text-center text-sm text-neutral-600 break-words">
@@ -602,6 +644,16 @@ function ServicesSection({
     setIsActive(true)
   }
 
+  function fillFromSample(sample: SampleServiceItem) {
+    setEditingId(null)
+    setName(sample.name)
+    setDescription(sample.description)
+    setPriceKrw(sample.priceKrw)
+    setPaymentGuide(sample.paymentGuide)
+    setSortOrder((items.length + 1) * 10)
+    setIsActive(true)
+  }
+
   function startEdit(item: ServiceItem) {
     setEditingId(item.id)
     setName(item.name)
@@ -702,14 +754,42 @@ function ServicesSection({
           )}
         </div>
       </form>
-      <ul className="mt-4 space-y-2">
-        {items.length === 0 && (
-          <li className="rounded-xl border border-dashed p-4 text-center text-sm text-neutral-600 break-words">
-            아직 등록한 부가서비스가 없어요.
-          </li>
-        )}
+      {items.length === 0 && (
+        <div className="mt-4">
+          <h3 className="font-bold break-words">샘플 부가서비스</h3>
+          <p className="mt-1 text-sm text-neutral-600 break-words">
+            아래는 예시예요. 눌러서 등록 폼에 채운 뒤 가격·조건을 고쳐
+            저장하면 실제 서비스가 됩니다. 샘플 자체는 신청을 받지 않습니다.
+          </p>
+          <ul className="mt-3 divide-y rounded-xl border">
+            {SAMPLE_SERVICE_ITEMS.map((sample) => (
+              <li key={sample.name}>
+                <button
+                  type="button"
+                  disabled={demo || busy}
+                  onClick={() => fillFromSample(sample)}
+                  aria-label={`샘플 ${sample.name}을 등록 폼에 채우기`}
+                  className="flex min-h-11 w-full flex-wrap items-center gap-2 p-3 text-left disabled:opacity-50"
+                >
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                    샘플
+                  </span>
+                  <span className="font-semibold break-words">{sample.name}</span>
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold break-words">
+                    {servicePriceLabel(sample.priceKrw)} (예시)
+                  </span>
+                  <span className="w-full text-sm break-words text-neutral-600">
+                    {sample.description}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ul className="mt-4 divide-y rounded-xl border empty:hidden">
         {items.map((item) => (
-          <li key={item.id} className="rounded-xl border p-3">
+          <li key={item.id} className="p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold break-words">{item.name}</span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold break-words">

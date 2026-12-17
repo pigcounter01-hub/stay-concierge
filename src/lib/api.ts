@@ -15,6 +15,7 @@ import {
   guidePhotoMimeType,
   validateGuidePhotoFile,
 } from './guidePhoto'
+import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
 
 function client() {
   if (!supabase) throw new Error('Supabase가 연결되지 않았습니다.')
@@ -30,6 +31,8 @@ interface PropertyRow {
   contact_guide: string
   cover_image_url: string
   cover_image_storage_path?: string | null
+  cover_image_urls?: string[] | null
+  cover_image_storage_paths?: string[] | null
   published: boolean
   is_active: boolean
   created_at: string
@@ -54,7 +57,7 @@ interface ContentRow {
 }
 
 const PROPERTY_COLUMNS =
-  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,published,is_active,created_at,checkout_items,review_url'
+  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url'
 const CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at'
 
@@ -63,11 +66,17 @@ const CONTENT_COLUMNS =
  * owner_id, contact_guide를 공개 쿼리에 넣으면 권한 오류가 난다.
  */
 export const PUBLIC_PROPERTY_COLUMNS =
-  'id,name,type,public_slug,cover_image_url,published,is_active,created_at,updated_at,checkout_items,review_url'
+  'id,name,type,public_slug,cover_image_url,cover_image_urls,published,is_active,created_at,updated_at,checkout_items,review_url'
 export const PUBLIC_CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,video_url,visibility,sort_order,reviewed_at,created_at,updated_at'
 
 function toProperty(row: PropertyRow): Property {
+  const photos = normalizeCoverPhotos({
+    urls: row.cover_image_urls,
+    storagePaths: row.cover_image_storage_paths,
+    fallbackUrl: row.cover_image_url,
+    fallbackStoragePath: row.cover_image_storage_path ?? '',
+  })
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -75,8 +84,10 @@ function toProperty(row: PropertyRow): Property {
     type: row.type,
     publicSlug: row.public_slug,
     contactGuide: row.contact_guide,
-    coverImageUrl: row.cover_image_url,
-    coverImageStoragePath: row.cover_image_storage_path ?? '',
+    coverImageUrl: photos[0]?.url ?? '',
+    coverImageStoragePath: photos[0]?.storagePath ?? '',
+    coverImageUrls: photos.map((photo) => photo.url),
+    coverImageStoragePaths: photos.map((photo) => photo.storagePath),
     published: row.published,
     isActive: row.is_active,
     createdAt: row.created_at,
@@ -123,6 +134,23 @@ function contentPayload(item: ContentItem) {
   }
 }
 
+/** 대표사진 배열과 기존 단일 컬럼(첫 장)을 항상 함께 맞춘다. */
+function coverPhotoPayload(property: Property) {
+  const photos = normalizeCoverPhotos({
+    urls: property.coverImageUrls,
+    storagePaths: property.coverImageStoragePaths,
+    fallbackUrl: property.coverImageUrl,
+    fallbackStoragePath: property.coverImageStoragePath,
+  })
+  const arrays = coverPhotoArrays(photos)
+  return {
+    cover_image_url: photos[0]?.url ?? '',
+    cover_image_storage_path: photos[0]?.storagePath ?? '',
+    cover_image_urls: arrays.urls,
+    cover_image_storage_paths: arrays.storagePaths,
+  }
+}
+
 export async function fetchMyProperties(userId: string): Promise<Property[]> {
   const { data, error } = await client()
     .from('properties')
@@ -143,8 +171,7 @@ export async function insertProperty(property: Property): Promise<Property> {
       type: property.type,
       public_slug: property.publicSlug,
       contact_guide: property.contactGuide,
-      cover_image_url: property.coverImageUrl,
-      cover_image_storage_path: property.coverImageStoragePath ?? '',
+      ...coverPhotoPayload(property),
       published: property.published,
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
@@ -163,8 +190,7 @@ export async function updateProperty(property: Property): Promise<Property> {
       name: property.name,
       type: property.type,
       contact_guide: property.contactGuide,
-      cover_image_url: property.coverImageUrl,
-      cover_image_storage_path: property.coverImageStoragePath ?? '',
+      ...coverPhotoPayload(property),
       published: property.published,
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
@@ -408,6 +434,8 @@ export interface PublicGuide {
     type: PropertyType
     publicSlug: string
     coverImageUrl: string
+    /** 대표사진 최대 5장. 첫 장이 coverImageUrl과 같다. */
+    coverImageUrls: string[]
     checkoutItems: string[]
     reviewUrl: string
   }
@@ -490,13 +518,25 @@ async function safeRows<T>(
 /** 로그인 없이 공개 안내 조회. 발행·활성 숙소의 공개+검수 항목만. */
 export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null> {
   const db = client()
-  const { data: property, error } = await db
+  let { data: property, error } = await db
     .from('properties')
     .select(PUBLIC_PROPERTY_COLUMNS)
     .eq('public_slug', slug)
     .eq('published', true)
     .eq('is_active', true)
     .maybeSingle()
+  if (error && /cover_image_urls/.test(error.message)) {
+    // 대표사진 배열 마이그레이션 적용 전이면 기존 단일 사진으로 연다.
+    ;({ data: property, error } = await db
+      .from('properties')
+      .select(
+        'id,name,type,public_slug,cover_image_url,published,is_active,created_at,updated_at,checkout_items,review_url',
+      )
+      .eq('public_slug', slug)
+      .eq('published', true)
+      .eq('is_active', true)
+      .maybeSingle())
+  }
   if (error) throw new Error(error.message)
   if (!property) return null
 
@@ -506,6 +546,7 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
     type: PropertyType
     public_slug: string
     cover_image_url: string
+    cover_image_urls?: string[] | null
     checkout_items?: string[] | null
     review_url?: string | null
   }
@@ -576,7 +617,15 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
       name: row.name,
       type: row.type,
       publicSlug: row.public_slug,
-      coverImageUrl: row.cover_image_url,
+      coverImageUrl:
+        normalizeCoverPhotos({
+          urls: row.cover_image_urls,
+          fallbackUrl: row.cover_image_url,
+        })[0]?.url ?? '',
+      coverImageUrls: normalizeCoverPhotos({
+        urls: row.cover_image_urls,
+        fallbackUrl: row.cover_image_url,
+      }).map((photo) => photo.url),
       checkoutItems: normalizeCheckoutItems(
         row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
       ),
@@ -960,6 +1009,16 @@ export interface MasterOperatorDetail {
 }
 
 function toMasterProperty(row: Record<string, unknown>): MasterProperty {
+  const photos = normalizeCoverPhotos({
+    urls: Array.isArray(row.cover_image_urls)
+      ? (row.cover_image_urls as string[])
+      : undefined,
+    storagePaths: Array.isArray(row.cover_image_storage_paths)
+      ? (row.cover_image_storage_paths as string[])
+      : undefined,
+    fallbackUrl: (row.cover_image_url as string) ?? '',
+    fallbackStoragePath: (row.cover_image_storage_path as string) ?? '',
+  })
   return {
     id: row.id as string,
     ownerId: row.owner_id as string,
@@ -967,8 +1026,10 @@ function toMasterProperty(row: Record<string, unknown>): MasterProperty {
     type: row.type as PropertyType,
     publicSlug: row.public_slug as string,
     contactGuide: (row.contact_guide as string) ?? '',
-    coverImageUrl: (row.cover_image_url as string) ?? '',
-    coverImageStoragePath: (row.cover_image_storage_path as string) ?? '',
+    coverImageUrl: photos[0]?.url ?? '',
+    coverImageStoragePath: photos[0]?.storagePath ?? '',
+    coverImageUrls: photos.map((photo) => photo.url),
+    coverImageStoragePaths: photos.map((photo) => photo.storagePath),
     published: Boolean(row.published),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at as string,
