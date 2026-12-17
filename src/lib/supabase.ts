@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { resolveAppEnv, type AppEnv } from './env'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -8,3 +9,9 @@ export const supabase: SupabaseClient | null =
   url && anonKey ? createClient(url, anonKey) : null
 
 export const isSupabaseConfigured = supabase !== null
+
+/** VITE_APP_ENV=prod일 때만 운영으로 표시한다. 기본값 dev로 오인 방지. */
+export const appEnv: AppEnv = resolveAppEnv(
+  isSupabaseConfigured,
+  import.meta.env.VITE_APP_ENV as string | undefined,
+)

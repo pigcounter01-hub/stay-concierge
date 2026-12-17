@@ -1,3 +1,5 @@
+import { validateSpamRules } from './spam'
+
 export const REQUEST_TYPES = ['생활용품', '청결', '시설', '기타'] as const
 export type RequestType = (typeof REQUEST_TYPES)[number]
 
@@ -38,7 +40,7 @@ export function validateRequest(input: { type: string; body: string }): string |
   const body = input.body.trim()
   if (body.length < 1) return '요청 내용을 입력해 주세요.'
   if (body.length > MAX_BODY_LENGTH) return `요청 내용은 ${MAX_BODY_LENGTH}자 이하로 입력해 주세요.`
-  return null
+  return validateSpamRules(body)
 }
 
 export function validatePhotos(

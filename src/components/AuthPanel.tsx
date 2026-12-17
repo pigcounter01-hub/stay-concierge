@@ -12,6 +12,10 @@ import {
 } from '../lib/auth'
 import { LEGAL_DRAFT_NOTICE, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../lib/legal'
 import { supabase } from '../lib/supabase'
+import { checkAndMarkCooldown } from '../lib/rateLimit'
+import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import { appEnv } from '../lib/supabase'
+import { APP_ENV_LABELS } from '../lib/env'
 
 type Mode = 'login' | 'signup' | 'forgot'
 type LegalView = 'terms' | 'privacy' | null
@@ -45,6 +49,7 @@ export default function AuthPanel({
   const [message, setMessage] = useState(initialMessage)
   const [busy, setBusy] = useState(false)
   const [showResend, setShowResend] = useState(false)
+  const { locale } = useI18n()
 
   const origin = window.location.origin
 
@@ -61,6 +66,11 @@ export default function AuthPanel({
       const error = validatePasswordResetRequest(email)
       if (error) {
         setMessage(error)
+        return
+      }
+      const cooldown = checkAndMarkCooldown(`reset:${email.trim().toLowerCase()}`, 60_000)
+      if (cooldown > 0) {
+        setMessage(`재설정 메일은 1분에 한 번만 보낼 수 있어요. ${Math.ceil(cooldown / 1000)}초 뒤 다시 시도해 주세요.`)
         return
       }
       setBusy(true)
@@ -154,6 +164,11 @@ export default function AuthPanel({
       return
     }
     if (!supabase) return
+    const cooldown = checkAndMarkCooldown(`resend:${email.trim().toLowerCase()}`, 60_000)
+    if (cooldown > 0) {
+      setMessage(`인증 메일은 1분에 한 번만 보낼 수 있어요. ${Math.ceil(cooldown / 1000)}초 뒤 다시 시도해 주세요.`)
+      return
+    }
     setBusy(true)
     const { error } = await supabase.auth.resend({
       type: 'signup',
@@ -173,10 +188,25 @@ export default function AuthPanel({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-      <p className="text-sm font-semibold tracking-wide text-neutral-500">Stay Concierge LITE</p>
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10 sm:px-5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold tracking-wide text-neutral-500">
+          Stay Concierge LITE · {APP_ENV_LABELS[appEnv]}
+        </p>
+        <LanguageSwitcher />
+      </div>
       <h1 className="mt-2 text-3xl font-bold">
-        {mode === 'login' ? '운영자 로그인' : mode === 'signup' ? '운영자 가입' : '비밀번호 재설정'}
+        {locale === 'ko'
+          ? mode === 'login'
+            ? '운영자 로그인'
+            : mode === 'signup'
+              ? '운영자 가입'
+              : '비밀번호 재설정'
+          : mode === 'login'
+            ? 'Host sign in'
+            : mode === 'signup'
+              ? 'Host sign up'
+              : 'Reset password'}
       </h1>
       <p className="mt-2 text-sm text-neutral-600">
         생활형 숙소 안내·요청·퇴실을 숙소명 단위로 관리합니다.

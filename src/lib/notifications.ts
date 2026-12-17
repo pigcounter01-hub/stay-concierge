@@ -1,3 +1,6 @@
+/** 알림 채널. SMS 등 새 채널은 여기에 추가하고 Edge Function 발송기를 붙인다. */
+export type NotificationChannel = 'email' | 'sms'
+
 export type NotificationStatus = 'pending' | 'sending' | 'sent' | 'failed'
 
 export interface NotificationLog {
@@ -5,7 +8,7 @@ export interface NotificationLog {
   requestId: string | null
   checkoutReportId?: string | null
   eventType: string
-  channel: 'email' | 'sms'
+  channel: NotificationChannel
   status: NotificationStatus
   attempts: number
   errorMessage: string | null

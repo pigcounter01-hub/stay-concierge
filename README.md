@@ -59,6 +59,13 @@ StayInKo와 저장소·DB·배포를 분리합니다.
   `20261217007000_auth_consent_account_deletion.sql` (**적용 필요**, 아래 순서 참고)
 - 6주차: 출시 기준 대조표·파일럿 가이드·개인정보/약관 초안 (`docs/`),
   보안 점검에서 마스터 MFA 우회 RLS 정책 발견 → 06000 마이그레이션으로 수정
+- 환경 분리: `VITE_APP_ENV=dev|prod`로 개발/운영 환경을 구분한다
+  (절차는 `docs/operations.md`)
+- PWA: 홈 화면 설치를 지원한다. 서비스 워커는 정적 자산만 캐시하고
+  안내·요청·개인정보 데이터는 캐시하지 않는다
+- 오류 로그: 개인정보를 제외한 오류를 기록해 운영 점검에 쓴다
+  (기록 원칙·보관 주기는 `docs/operations.md`)
+- 운영자 정지: 마스터가 문제 운영자를 정지시켜 서비스 이용을 막을 수 있다
 
 아직 안 된 것: 이메일 실제 발송(제공자 키·Edge Function 배포·스케줄 필요),
 인증/재설정 메일 실제 수신 검증(Supabase Auth 이메일 설정·redirect URL 필요),
@@ -81,6 +88,8 @@ npm run dev
 cp .env.example .env
 ```
 
+- `VITE_APP_ENV`: `dev`(개발) 또는 `prod`(운영). 환경 배너와 오류 로그
+  환경 구분에 쓴다. 개발/운영 Supabase 분리 절차는 `docs/operations.md`
 - `VITE_SUPABASE_URL`: 새 Supabase 프로젝트 URL
 - `VITE_SUPABASE_ANON_KEY`: 새 Supabase 프로젝트 anon 키 (service role 키 금지)
 
@@ -91,8 +100,19 @@ npm test        # 운영자 격리·복제 단위 테스트
 npm run build   # 타입체크 + 빌드
 ```
 
-RLS 검증은 새 Supabase 프로젝트에 마이그레이션을 적용한 뒤
-`supabase/tests/rls_isolation_test.sql`의 UUID를 테스트 사용자로 바꿔 SQL Editor에서 실행합니다.
+RLS 검증은 마이그레이션을 적용한 **개발 DB에서만** 실행합니다(운영 DB 금지).
+검증 SQL 5종을 순서대로 실행하는 통합 스크립트와 절차는
+`supabase/tests/run_all.sql`, `docs/rls-verification.md`를 보세요.
+
+## 문서
+
+- [운영 문서](docs/operations.md): 개발/운영 환경 분리, 백업·복구,
+  API 요청 제한, 부적절 이미지 대응, 오류 로그 운영
+- [RLS 통합 검증](docs/rls-verification.md): 검증 SQL 실행 절차와 실패 시 조치
+- [다국가 정책 검토](docs/global-policy-review.md): 국외 이전, 언어, 시간대,
+  후기 정책, 결제·세금, 긴급번호 등 진출 전 검토 항목
+- [출시 기준 대조표](docs/launch-checklist.md), [파일럿 가이드](docs/pilot-guide.md),
+  [개인정보/약관 초안](docs/privacy-terms-draft.md)
 
 ## 마스터 계정 지정 (수동, UI에서 역할 상승 금지)
 
@@ -141,9 +161,10 @@ where id = (select id from auth.users where email = '마스터이메일');
 
 ## 다음 단계 (사용자 승인 필요)
 
-1. **마이그레이션 `20261217007000_auth_consent_account_deletion.sql` 적용**
-   (동의 기록 컬럼, 탈퇴 준비/익명화 RPC). 앱·Edge Function 배포보다 먼저.
-2. 회원가입·로그인 보완 PR 병합, delete-account Edge Function 배포,
+1. **마이그레이션 `20261217008000_ops_safety_global.sql` 적용**
+   (오류 로그, 운영자 정지, 동영상 URL, 스팸 규칙). 앱 배포보다 먼저.
+   07000은 이미 적용 완료 상태다.
+2. 미완성 항목 보완 PR 병합, delete-account Edge Function 배포,
    Supabase Auth 이메일 인증·redirect URL·SMTP 설정
 3. 검증 SQL 3종(requests_rpc, week4, week5) 실제 DB 실행,
    실제 계정 라이브 검증(가입→발행→QR→요청→퇴실→만족도 전 흐름)
@@ -151,3 +172,18 @@ where id = (select id from auth.users where email = '마스터이메일');
 5. 마스터 계정 지정 + MFA 등록, 모바일 360px 확인, 백업 복구 검증
 6. 개인정보 처리방침·약관 법률 검토, 플랫폼 후기 정책 확인,
    미리보기/운영 배포 주소 확정, 청소 수요 확인
+
+## 확장 지점
+
+- 기능 플래그: `src/lib/features.ts`에 키를 추가하고
+  `VITE_FEATURE_<KEY>=on/off`로 켜고 끈다. 기본값은 같은 파일에 있다.
+- 번역: `src/lib/i18n.tsx`의 메시지 사전에 키를 추가한다. 새 언어는
+  `Locale` 타입과 사전 하나를 더하면 된다. 운영자 입력 콘텐츠는 번역하지 않는다.
+- 콘텐츠 미디어: `src/lib/media.ts`의 `ContentMediaType`에 타입을 추가하고
+  공개 안내 렌더러에 케이스를 더한다. 현재 사진·동영상(URL) 지원.
+- 알림 채널: `src/lib/notifications.ts`의 `NotificationChannel`에 채널을
+  추가하고 Edge Function 발송기를 붙인다. 현재 이메일, SMS는 타입만 준비됨.
+- 오류·감사 로그: 이벤트 타입이 text라 새 타입은 코드 상수와
+  (감사 로그는) 체크 제약만 넓히면 된다.
+- 설정값: 환경 구분과 기능 플래그는 환경변수로 분리했다. 비밀키는
+  `.env`와 Supabase secrets에만 둔다.

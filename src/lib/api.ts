@@ -37,6 +37,7 @@ interface ContentRow {
   product_name: string
   link_url: string
   image_url: string
+  video_url?: string | null
   visibility: 'public' | 'private'
   sort_order: number
   reviewed_at: string | null
@@ -45,7 +46,7 @@ interface ContentRow {
 const PROPERTY_COLUMNS =
   'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,published,is_active,created_at,checkout_items,review_url'
 const CONTENT_COLUMNS =
-  'id,property_id,category,title,body,product_name,link_url,image_url,visibility,sort_order,reviewed_at'
+  'id,property_id,category,title,body,product_name,link_url,image_url,video_url,visibility,sort_order,reviewed_at'
 
 /**
  * 공개(anon) 조회는 컬럼 권한이 제한돼 있다.
@@ -54,7 +55,7 @@ const CONTENT_COLUMNS =
 export const PUBLIC_PROPERTY_COLUMNS =
   'id,name,type,public_slug,cover_image_url,published,is_active,created_at,updated_at,checkout_items,review_url'
 export const PUBLIC_CONTENT_COLUMNS =
-  'id,property_id,category,title,body,product_name,link_url,image_url,visibility,sort_order,reviewed_at,created_at,updated_at'
+  'id,property_id,category,title,body,product_name,link_url,image_url,video_url,visibility,sort_order,reviewed_at,created_at,updated_at'
 
 function toProperty(row: PropertyRow): Property {
   return {
@@ -85,6 +86,7 @@ function toContent(row: ContentRow): ContentItem {
     productName: row.product_name,
     linkUrl: row.link_url,
     imageUrl: row.image_url,
+    videoUrl: row.video_url ?? '',
     visibility: row.visibility,
     sortOrder: row.sort_order,
     reviewedAt: row.reviewed_at,
@@ -101,6 +103,7 @@ function contentPayload(item: ContentItem) {
     product_name: item.productName,
     link_url: item.linkUrl,
     image_url: item.imageUrl,
+    video_url: item.videoUrl ?? '',
     visibility: item.visibility,
     sort_order: item.sortOrder,
     reviewed_at: item.reviewedAt,
@@ -482,12 +485,14 @@ export interface MyProfile {
   id: string
   role: Role
   displayName: string
+  suspendedAt: string | null
+  suspensionReason: string
 }
 
 export async function fetchMyProfile(userId: string): Promise<MyProfile | null> {
   const { data, error } = await client()
     .from('profiles')
-    .select('id,role,display_name')
+    .select('id,role,display_name,suspended_at,suspension_reason')
     .eq('id', userId)
     .maybeSingle()
   if (error) throw new Error(error.message)
@@ -497,6 +502,8 @@ export async function fetchMyProfile(userId: string): Promise<MyProfile | null> 
     id: row.id as string,
     role: row.role as Role,
     displayName: (row.display_name as string) ?? '',
+    suspendedAt: (row.suspended_at as string | null) ?? null,
+    suspensionReason: (row.suspension_reason as string) ?? '',
   }
 }
 
@@ -605,6 +612,7 @@ export async function masterListOperators(
     subscriptionExpiresAt: (row.subscription_expires_at as string | null) ?? null,
     propertyLimit: Number(row.property_limit ?? 1),
     propertyCount: Number(row.property_count ?? 0),
+    suspendedAt: (row.suspended_at as string | null) ?? null,
   }))
 }
 
@@ -947,5 +955,44 @@ export async function fetchMyFeedback(propertyIds: string[]): Promise<Feedback[]
     convenienceScore: row.convenience_score,
     comment: row.comment ?? '',
     createdAt: row.created_at,
+  }))
+}
+
+
+export async function masterSetOperatorSuspension(input: {
+  operatorId: string
+  suspended: boolean
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('master_set_operator_suspension', {
+    p_operator_id: input.operatorId,
+    p_suspended: input.suspended,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export interface ErrorLog {
+  id: string
+  eventType: string
+  message: string
+  path: string
+  createdAt: string
+}
+
+/** 마스터 오류 조회: RLS가 role=master + MFA(aal2)만 허용한다. */
+export async function masterListErrorLogs(limit = 50): Promise<ErrorLog[]> {
+  const { data, error } = await client()
+    .from('error_logs')
+    .select('id,event_type,message,path,created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    eventType: row.event_type as string,
+    message: row.message as string,
+    path: (row.path as string) ?? '',
+    createdAt: row.created_at as string,
   }))
 }
