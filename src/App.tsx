@@ -5,6 +5,9 @@ import QrCode from './components/QrCode'
 import { MyRequestPage, RequestFormPage } from './components/GuestRequestPage'
 import OperatorRequests from './components/OperatorRequests'
 import OperatorSettings from './components/OperatorSettings'
+import AuthPanel from './components/AuthPanel'
+import DeleteAccount from './components/DeleteAccount'
+import { isRecoveryHash, parseAuthHashError } from './lib/auth'
 import MasterPanel from './components/MasterPanel'
 import { CheckoutPage, FeedbackPage } from './components/CheckoutPage'
 import OperatorCheckout from './components/OperatorCheckout'
@@ -77,9 +80,9 @@ export default function App() {
 
 function OperatorApp() {
   const [userId, setUserId] = useState<string | null>(null)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [userEmail, setUserEmail] = useState('')
+  const [recovery, setRecovery] = useState(() => isRecoveryHash(window.location.hash))
+  const [authMessage] = useState(() => parseAuthHashError(window.location.hash) ?? '')
   const [properties, setProperties] = useState<Property[]>(() =>
     isSupabaseConfigured ? [] : loadDemoProperties(),
   )
@@ -108,14 +111,20 @@ function OperatorApp() {
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null))
+    void supabase.auth.getSession().then(({ data }) => {
+      setUserId(data.session?.user.id ?? null)
+      setUserEmail(data.session?.user.email ?? '')
+    })
     void supabase.auth.mfa
       .getAuthenticatorAssuranceLevel()
       .then(({ data }) => setAal(data?.currentLevel ?? null))
       .catch(() => setAal(null))
-    const { data } = supabase.auth.onAuthStateChange((_e, session) =>
-      setUserId(session?.user.id ?? null),
-    )
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      setUserId(session?.user.id ?? null)
+      setUserEmail(session?.user.email ?? '')
+      // 재설정 링크로 돌아오면 세션이 생겨도 새 비밀번호 화면을 먼저 보여준다.
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -198,23 +207,6 @@ function OperatorApp() {
       cancelled = true
     }
   }, [selectedId, userId])
-
-  async function handleAuth(e: FormEvent) {
-    e.preventDefault()
-    setMessage('')
-    if (!supabase) {
-      setMessage('Supabase가 아직 연결되지 않았어요. 아래 데모 로그인을 사용해 주세요.')
-      return
-    }
-    setBusy(true)
-    const result =
-      mode === 'login'
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password })
-    setBusy(false)
-    if (result.error) setMessage(result.error.message)
-    else if (mode === 'signup') setMessage('가입했어요. 이메일 확인이 필요할 수 있습니다.')
-  }
 
   async function saveProperty(e: FormEvent) {
     e.preventDefault()
@@ -339,60 +331,22 @@ function OperatorApp() {
     }
   }
 
-  if (!userId) {
+  if (!userId || recovery) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-        <p className="text-sm font-semibold tracking-wide text-neutral-500">Stay Concierge LITE</p>
-        <h1 className="mt-2 text-3xl font-bold">운영자 로그인</h1>
-        <p className="mt-2 text-sm text-neutral-600">
-          생활형 숙소 안내·요청·퇴실을 숙소명 단위로 관리합니다.
-        </p>
-        {demo && (
-          <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            Supabase 프로젝트가 아직 연결되지 않아 로컬 데모 모드입니다. 실제 데이터는 서버에
-            저장되지 않습니다.
-          </p>
-        )}
-        <form onSubmit={handleAuth} className="mt-6 space-y-3">
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="이메일"
-            className="w-full rounded-lg border p-3"
-          />
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="비밀번호"
-            className="w-full rounded-lg border p-3"
-          />
-          <button
-            disabled={busy}
-            className="w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50"
-          >
-            {mode === 'login' ? '로그인' : '가입하기'}
-          </button>
-        </form>
-        <button
-          onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
-          className="mt-3 text-sm underline"
-        >
-          {mode === 'login' ? '계정이 없으면 가입하기' : '이미 계정이 있으면 로그인'}
-        </button>
-        {demo && (
-          <button
-            onClick={() => setUserId('demo-operator')}
-            className="mt-4 w-full rounded-lg border p-3 font-semibold"
-          >
-            데모로 둘러보기
-          </button>
-        )}
-        {message && <p className="mt-4 text-sm text-red-700">{message}</p>}
-      </main>
+      <AuthPanel
+        demo={demo}
+        recovery={recovery}
+        initialMessage={authMessage || message}
+        onDemoLogin={() => setUserId('demo-operator')}
+        onRecoveryDone={() => {
+          setRecovery(false)
+          void supabase?.auth.signOut()
+          setUserId(null)
+          setUserEmail('')
+          // 해시에 남은 토큰 흔적을 주소창에서 지운다.
+          window.history.replaceState(null, '', window.location.pathname)
+        }}
+      />
     )
   }
 
@@ -410,6 +364,8 @@ function OperatorApp() {
           onClick={() => {
             void supabase?.auth.signOut()
             setUserId(null)
+            setUserEmail('')
+            setMessage('')
             setRole(null)
             setAal(null)
             setProperties(demo ? properties : [])
@@ -576,6 +532,23 @@ function OperatorApp() {
       <OperatorCheckout properties={mine} demo={demo} />
 
       <OperatorSettings userId={userId} demo={demo} />
+
+      <DeleteAccount
+        email={userEmail}
+        demo={demo}
+        role={role}
+        onDeleted={() => {
+          void supabase?.auth.signOut()
+          setUserId(null)
+          setUserEmail('')
+          setRole(null)
+          setAal(null)
+          setProperties(demo ? [] : [])
+          setContents(demo ? [] : contents)
+          setSelectedId(null)
+          setMessage('탈퇴가 완료됐어요. 그동안 이용해 주셔서 감사합니다.')
+        }}
+      />
 
       <MasterPanel role={role} aal={aal} demo={demo} />
 
