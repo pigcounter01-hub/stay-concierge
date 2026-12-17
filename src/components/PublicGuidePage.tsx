@@ -42,6 +42,83 @@ function GuideImage({
   )
 }
 
+/** 대표사진 갤러리: 큰 사진 + 썸네일·이전/다음으로 넘겨보기 */
+function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
+  const [index, setIndex] = useState(0)
+  const [failed, setFailed] = useState<Set<string>>(new Set())
+  const visible = urls.filter((url) => !failed.has(url))
+  if (visible.length === 0) {
+    return urls.length > 0 ? (
+      <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-600 break-words">
+        사진을 불러오지 못했어요. 아래 안내를 확인해 주세요.
+      </p>
+    ) : null
+  }
+  const current = visible[Math.min(index, visible.length - 1)]
+  return (
+    <section aria-label={`${name} 대표 사진`} className="mt-4">
+      <img
+        key={current}
+        src={current}
+        alt={name}
+        onError={() =>
+          setFailed((prev) => new Set(prev).add(current))
+        }
+        className="aspect-[4/3] w-full rounded-xl border object-cover"
+      />
+      {visible.length > 1 && (
+        <>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-label="이전 사진"
+              onClick={() =>
+                setIndex((prev) => (prev - 1 + visible.length) % visible.length)
+              }
+              className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold"
+            >
+              ← 이전
+            </button>
+            <span className="text-sm text-neutral-600">
+              {Math.min(index, visible.length - 1) + 1} / {visible.length}
+            </span>
+            <button
+              type="button"
+              aria-label="다음 사진"
+              onClick={() => setIndex((prev) => (prev + 1) % visible.length)}
+              className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold"
+            >
+              다음 →
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {visible.map((url, i) => (
+              <button
+                key={url}
+                type="button"
+                aria-label={`대표 사진 ${i + 1} 보기`}
+                aria-pressed={url === current}
+                onClick={() => setIndex(i)}
+                className={`min-h-11 overflow-hidden rounded-lg border ${
+                  url === current ? 'border-neutral-900' : ''
+                }`}
+              >
+                <img
+                  src={url}
+                  alt=""
+                  loading="lazy"
+                  onError={() => setFailed((prev) => new Set(prev).add(url))}
+                  className="h-14 w-14 object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 export default function PublicGuidePage({
   slug,
   contentId,
@@ -262,14 +339,16 @@ export default function PublicGuidePage({
       <p className="mt-1 text-sm text-neutral-600 break-words">
         {property.type} {t('livingGuide')}
       </p>
-      {property.coverImageUrl && (
-        <GuideImage
-          key={property.coverImageUrl}
-          src={property.coverImageUrl}
-          alt={property.name}
-          className="mt-4 w-full rounded-xl border object-cover"
-        />
-      )}
+      <CoverGallery
+        name={property.name}
+        urls={
+          property.coverImageUrls?.length
+            ? property.coverImageUrls
+            : property.coverImageUrl
+              ? [property.coverImageUrl]
+              : []
+        }
+      />
 
       <WifiCard wifi={wifi} />
 

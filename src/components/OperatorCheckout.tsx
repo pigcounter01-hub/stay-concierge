@@ -30,6 +30,7 @@ import {
 import type { Property } from '../lib/properties'
 import { formatDateTime } from '../lib/format'
 import { checkAndMarkCooldown } from '../lib/rateLimit'
+import { boardSummary } from '../lib/boardFeatures'
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
@@ -161,7 +162,7 @@ export default function OperatorCheckout({
   return (
     <section className="mt-6 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">퇴실 신고 · 만족도</h2>
+        <h2 className="font-bold break-words">퇴실 신고 · 만족도 게시판</h2>
         <button
           onClick={() => void reload()}
           className="rounded-lg border px-3 py-1.5 text-sm"
@@ -179,34 +180,49 @@ export default function OperatorCheckout({
       {message && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
       {loading && <p className="mt-3 text-sm text-neutral-600">불러오는 중…</p>}
 
-      <h3 className="mt-5 font-bold">최근 퇴실 신고</h3>
+      <h3 className="mt-5 font-bold break-words">퇴실 신고 게시판</h3>
       <p className="mt-1 text-sm text-neutral-600">
         신고는 실제 퇴실의 증거가 아닙니다. 확인 전에는 숙소 상태를 바꾸지 마세요.
       </p>
-      <ul className="mt-3 space-y-2">
+      <div className="mt-3 overflow-hidden rounded-xl border">
+        <div
+          aria-hidden="true"
+          className="hidden grid-cols-[7rem_1fr_9rem] gap-2 border-b bg-neutral-50 px-3 py-2 text-xs font-semibold text-neutral-500 sm:grid"
+        >
+          <span>상태</span>
+          <span>제목 · 숙소</span>
+          <span>신고일</span>
+        </div>
         {reports.length === 0 && !loading && (
-          <li className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
+          <p className="p-6 text-center text-sm text-neutral-600 break-words">
             아직 퇴실 신고가 없어요.
-          </li>
+          </p>
         )}
+        <ul className="divide-y">
         {reports.map((report) => (
           <li
             key={report.id}
-            className={`rounded-xl border p-3 ${
-              report.status === 'reported' ? 'border-red-300 bg-red-50/40' : ''
-            }`}
+            className={report.status === 'reported' ? 'bg-red-50/40' : ''}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold">
-                {CHECKOUT_STATUS_LABELS[report.status]}
-              </span>
-              <span className="text-xs font-semibold text-neutral-500">
-                {propertyName(report.propertyId)}
-              </span>
-              <span className="text-xs text-neutral-500">
-                {formatDateTime(report.createdAt)}
-              </span>
-            </div>
+            <details>
+              <summary className="grid min-h-11 cursor-pointer grid-cols-1 gap-1 px-3 py-2 sm:grid-cols-[7rem_1fr_9rem] sm:items-center sm:gap-2">
+                <span className="w-fit rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold">
+                  {CHECKOUT_STATUS_LABELS[report.status]}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold break-words">
+                    {boardSummary(report.note) ||
+                      `퇴실 체크 ${report.checkedItems.length}개 확인`}
+                  </span>
+                  <span className="block text-xs text-neutral-500 break-words">
+                    {propertyName(report.propertyId)}
+                  </span>
+                </span>
+                <span className="text-xs text-neutral-500 break-words">
+                  {formatDateTime(report.createdAt)}
+                </span>
+              </summary>
+              <div className="border-t px-3 py-3">
             {report.checkedItems.length > 0 && (
               <ul className="mt-2 list-inside list-disc text-sm text-neutral-700">
                 {report.checkedItems.map((item) => (
@@ -286,11 +302,14 @@ export default function OperatorCheckout({
                 </div>
               </div>
             )}
+              </div>
+            </details>
           </li>
         ))}
-      </ul>
+        </ul>
+      </div>
 
-      <h3 className="mt-6 font-bold">만족도</h3>
+      <h3 className="mt-6 font-bold break-words">만족도 게시판</h3>
       <p className="mt-1 text-sm text-neutral-600">
         익명·미검증 응답입니다. 실제 투숙 여부와 무관하게 남길 수 있어 참고용으로만
         보세요.
@@ -313,33 +332,57 @@ export default function OperatorCheckout({
           아직 만족도 응답이 없어요.
         </p>
       )}
-      <ul className="mt-3 space-y-2">
-        {feedback.map((item) => (
-          <li key={item.id} className="rounded-xl border p-3">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-bold">전체 {item.overallScore}점</span>
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                익명·미검증
-              </span>
-              <span className="text-xs text-neutral-500">
-                {propertyName(item.propertyId)} ·{' '}
-                {formatDateTime(item.createdAt)}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-neutral-600">
-              {FEEDBACK_CATEGORIES.flatMap(({ key, label }) => {
-                const value = item[`${key}Score`]
-                return value == null ? [] : [`${label} ${value}점`]
-              }).join(' · ')}
-            </p>
-            {item.comment && (
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm">
-                {item.comment}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="mt-3 overflow-hidden rounded-xl border">
+        <div
+          aria-hidden="true"
+          className="hidden grid-cols-[7rem_1fr_9rem] gap-2 border-b bg-neutral-50 px-3 py-2 text-xs font-semibold text-neutral-500 sm:grid"
+        >
+          <span>점수</span>
+          <span>제목 · 숙소</span>
+          <span>작성일</span>
+        </div>
+        <ul className="divide-y">
+          {feedback.map((item) => (
+            <li key={item.id}>
+              <details>
+                <summary className="grid min-h-11 cursor-pointer grid-cols-1 gap-1 px-3 py-2 sm:grid-cols-[7rem_1fr_9rem] sm:items-center sm:gap-2">
+                  <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                    전체 {item.overallScore}점
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold break-words">
+                      {boardSummary(item.comment) || '만족도 응답'}
+                    </span>
+                    <span className="block text-xs text-neutral-500 break-words">
+                      {propertyName(item.propertyId)} · 익명·미검증
+                    </span>
+                  </span>
+                  <span className="text-xs text-neutral-500 break-words">
+                    {formatDateTime(item.createdAt)}
+                  </span>
+                </summary>
+                <div className="border-t px-3 py-3">
+                  <p className="text-sm text-neutral-600 break-words">
+                    {FEEDBACK_CATEGORIES.flatMap(({ key, label }) => {
+                      const value = item[`${key}Score`]
+                      return value == null ? [] : [`${label} ${value}점`]
+                    }).join(' · ') || '항목별 점수 없음'}
+                  </p>
+                  {item.comment ? (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+                      {item.comment}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-neutral-500 break-words">
+                      남긴 의견이 없어요.
+                    </p>
+                  )}
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }

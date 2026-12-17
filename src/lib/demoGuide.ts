@@ -7,6 +7,7 @@ import {
 import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
 import type { ContentItem, Property } from './properties'
 import { filterPublicContents } from './publicGuide'
+import { normalizeCoverPhotos } from './boardFeatures'
 
 export const DEMO_PROPERTIES_KEY = 'stay-concierge-demo-properties'
 export const DEMO_CONTENTS_KEY = 'stay-concierge-demo-contents'
@@ -57,6 +58,10 @@ export function loadDemoGuide(slug: string): PublicGuide | null {
         type: property.type,
         publicSlug: property.publicSlug,
         coverImageUrl: property.coverImageUrl,
+        coverImageUrls: normalizeCoverPhotos({
+          urls: property.coverImageUrls,
+          fallbackUrl: property.coverImageUrl,
+        }).map((photo) => photo.url),
         checkoutItems: property.checkoutItems?.length
           ? property.checkoutItems
           : [...DEFAULT_CHECKOUT_ITEMS],

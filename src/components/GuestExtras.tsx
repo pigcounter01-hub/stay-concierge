@@ -20,6 +20,7 @@ import {
   type WifiSecurity,
 } from '../lib/competitor'
 import { loadDemoGuide } from '../lib/demoGuide'
+import { SAMPLE_SERVICE_ITEMS } from '../lib/boardFeatures'
 import { formatDateTime } from '../lib/format'
 import { LanguageSwitcher, useI18n, type Locale } from '../lib/i18n'
 import type { ContentItem } from '../lib/properties'
@@ -267,6 +268,42 @@ export function GuideSearch({
   )
 }
 
+/** 등록된 서비스가 없을 때 보여주는 샘플 목록. 신청 대상이 아니다. */
+export function SampleServiceList() {
+  const { locale } = useI18n()
+  const sampleLabel =
+    locale === 'ko' ? '샘플' : locale === 'ja' ? 'サンプル' : locale === 'zh' ? '示例' : 'Sample'
+  const notAvailable =
+    locale === 'ko'
+      ? '예시라 신청할 수 없어요'
+      : locale === 'ja'
+        ? '例のため申込できません'
+        : locale === 'zh'
+          ? '仅为示例，无法申请'
+          : 'Example only — not available to request'
+  return (
+    <ul className="mt-3 divide-y rounded-xl border" aria-label={sampleLabel}>
+      {SAMPLE_SERVICE_ITEMS.map((sample) => (
+        <li key={sample.name} className="p-3 opacity-80">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+              {sampleLabel}
+            </span>
+            <span className="font-semibold break-words">{sample.name}</span>
+            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold break-words">
+              {servicePriceLabel(sample.priceKrw)}
+            </span>
+            <span className="text-xs text-neutral-500 break-words">{notAvailable}</span>
+          </div>
+          <p className="mt-1 text-sm break-words text-neutral-600">
+            {sample.description}
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** 부가서비스 목록(공개 안내 안 섹션용). 신청은 services 페이지에서 받는다. */
 export function ServiceSection({
   slug,
@@ -275,14 +312,26 @@ export function ServiceSection({
   slug: string
   items: ServiceItem[]
 }) {
-  const { t } = useI18n()
-  if (items.length === 0) return null
+  const { locale, t } = useI18n()
+  if (items.length === 0) {
+    return (
+      <section className="mt-8">
+        <h2 className="font-bold break-words">{t('services')}</h2>
+        <p className="mt-1 text-sm text-neutral-600 break-words">
+          {locale === 'ko'
+            ? '아직 등록된 부가서비스가 없어요. 아래는 어떤 서비스를 제공할 수 있는지 보여주는 샘플입니다.'
+            : 'No extra services are registered yet. The samples below show what could be offered.'}
+        </p>
+        <SampleServiceList />
+      </section>
+    )
+  }
   return (
     <section className="mt-8">
       <h2 className="font-bold break-words">{t('services')}</h2>
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-3 divide-y rounded-xl border">
         {items.map((item) => (
-          <li key={item.id} className="rounded-xl border p-3">
+          <li key={item.id} className="p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold break-words">{item.name}</span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold break-words">
@@ -514,20 +563,23 @@ export function ServicesPage({ slug }: { slug: string }) {
       ) : (
         guide &&
         (items.length === 0 ? (
-          <p className="mt-6 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600 break-words">
-            {labels.empty}
-          </p>
+          <div className="mt-6">
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600 break-words">
+              {labels.empty}
+            </p>
+            <SampleServiceList />
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-3">
-            <fieldset className="space-y-2">
+            <fieldset className="divide-y rounded-xl border">
               <legend className="text-sm font-semibold break-words">
                 {labels.pickService}
               </legend>
               {items.map((item) => (
                 <label
                   key={item.id}
-                  className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-xl border p-3 ${
-                    selectedId === item.id ? 'border-neutral-900' : ''
+                  className={`flex min-h-11 cursor-pointer items-start gap-2 p-3 ${
+                    selectedId === item.id ? 'bg-neutral-50 outline outline-1 outline-neutral-900' : ''
                   }`}
                 >
                   <input

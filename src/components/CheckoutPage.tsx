@@ -272,7 +272,35 @@ export function CheckoutPage({ slug }: { slug: string }) {
               <ReviewGuideBox score={null} reviewUrl={current.property.reviewUrl} />
             </>
           ) : (
-            <form onSubmit={(e) => void handleSubmit(e, current)} className="mt-5 space-y-4">
+            <form
+              onSubmit={(e) => void handleSubmit(e, current)}
+              className="mt-5 space-y-4 rounded-xl border p-4"
+              aria-label={locale === 'ko' ? '퇴실 신고 글쓰기' : 'Write a checkout report'}
+            >
+              <div className="border-b pb-3">
+                <p className="text-xs font-semibold text-neutral-500 break-words">
+                  {locale === 'ko' ? '글쓰기 · 퇴실 신고' : 'Write · Checkout report'}
+                </p>
+                <label className="mt-2 block">
+                  <span className="text-sm font-bold break-words">
+                    {locale === 'ko' ? '제목' : 'Title'}
+                  </span>
+                  <input
+                    readOnly
+                    value={
+                      locale === 'ko'
+                        ? `${current.property.name} 퇴실 신고합니다`
+                        : `Checkout report for ${current.property.name}`
+                    }
+                    aria-label={locale === 'ko' ? '제목' : 'Title'}
+                    className="mt-1 min-h-11 w-full rounded-lg border bg-neutral-50 p-3 font-semibold"
+                  />
+                </label>
+                <p className="mt-2 text-xs text-neutral-500 break-words">
+                  {current.property.name} ·{' '}
+                  {locale === 'ko' ? '작성자: 이용자' : 'Author: Guest'}
+                </p>
+              </div>
               <fieldset>
                 <legend className="font-bold break-words">
                   {locale === 'ko' ? '퇴실 전 확인해 주세요' : 'Please check before checkout'}
@@ -301,6 +329,10 @@ export function CheckoutPage({ slug }: { slug: string }) {
                   ))}
                 </div>
               </fieldset>
+              <label className="block">
+                <span className="text-sm font-bold break-words">
+                  {locale === 'ko' ? '내용' : 'Details'}
+                </span>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -310,10 +342,11 @@ export function CheckoutPage({ slug }: { slug: string }) {
                 aria-label={
                   locale === 'ko' ? '운영자에게 남길 메모 (선택)' : 'Note for the host (optional)'
                 }
-                rows={3}
+                rows={5}
                 maxLength={500}
-                className="w-full rounded-lg border p-3"
+                className="mt-1 w-full rounded-lg border p-3"
               />
+              </label>
               <p className="text-xs text-neutral-500 break-words">
                 {locale === 'ko'
                   ? '신고하면 운영자에게 알림이 갑니다. 운영자 확인 전에는 숙소 상태가 바뀌지 않습니다.'
@@ -327,7 +360,7 @@ export function CheckoutPage({ slug }: { slug: string }) {
                       ? '보내는 중…'
                       : 'Sending…'
                     : locale === 'ko'
-                      ? '퇴실 신고하기'
+                      ? '글 등록하기 (퇴실 신고)'
                       : 'Report checkout'
                 }
                 className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50 break-words"
@@ -337,7 +370,7 @@ export function CheckoutPage({ slug }: { slug: string }) {
                     ? '보내는 중…'
                     : 'Sending…'
                   : locale === 'ko'
-                    ? '퇴실 신고하기'
+                    ? '글 등록하기 (퇴실 신고)'
                     : 'Report checkout'}
               </button>
               {message && (
@@ -483,7 +516,35 @@ export function FeedbackPage({ slug }: { slug: string }) {
               <ReviewGuideBox score={overall} reviewUrl={current.property.reviewUrl} />
             </>
           ) : (
-            <form onSubmit={(e) => void handleSubmit(e, current)} className="mt-5 space-y-5">
+            <form
+              onSubmit={(e) => void handleSubmit(e, current)}
+              className="mt-5 space-y-5 rounded-xl border p-4"
+              aria-label={locale === 'ko' ? '만족도 글쓰기' : 'Write feedback'}
+            >
+              <div className="border-b pb-3">
+                <p className="text-xs font-semibold text-neutral-500 break-words">
+                  {locale === 'ko' ? '글쓰기 · 만족도' : 'Write · Feedback'}
+                </p>
+                <label className="mt-2 block">
+                  <span className="text-sm font-bold break-words">
+                    {locale === 'ko' ? '제목' : 'Title'}
+                  </span>
+                  <input
+                    readOnly
+                    value={
+                      locale === 'ko'
+                        ? `${current.property.name} 만족도 후기`
+                        : `Feedback for ${current.property.name}`
+                    }
+                    aria-label={locale === 'ko' ? '제목' : 'Title'}
+                    className="mt-1 min-h-11 w-full rounded-lg border bg-neutral-50 p-3 font-semibold"
+                  />
+                </label>
+                <p className="mt-2 text-xs text-neutral-500 break-words">
+                  {current.property.name} ·{' '}
+                  {locale === 'ko' ? '작성자: 익명' : 'Author: Anonymous'}
+                </p>
+              </div>
               <p className="text-sm text-neutral-600 break-words">
                 {locale === 'ko'
                   ? '익명 응답이에요. 이름이나 연락처는 수집하지 않습니다.'
@@ -505,6 +566,10 @@ export function FeedbackPage({ slug }: { slug: string }) {
                   }
                 />
               ))}
+              <label className="block">
+                <span className="text-sm font-bold break-words">
+                  {locale === 'ko' ? '내용' : 'Details'}
+                </span>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -518,10 +583,11 @@ export function FeedbackPage({ slug }: { slug: string }) {
                     ? '좋았던 점이나 아쉬웠던 점 (선택)'
                     : 'What was good or could be better (optional)'
                 }
-                rows={4}
+                rows={6}
                 maxLength={1000}
-                className="w-full rounded-lg border p-3"
+                className="mt-1 w-full rounded-lg border p-3"
               />
+              </label>
               <button
                 disabled={busy}
                 aria-label={
@@ -530,7 +596,7 @@ export function FeedbackPage({ slug }: { slug: string }) {
                       ? '보내는 중…'
                       : 'Sending…'
                     : locale === 'ko'
-                      ? '만족도 보내기'
+                      ? '글 등록하기 (만족도)'
                       : 'Send feedback'
                 }
                 className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50 break-words"
@@ -540,7 +606,7 @@ export function FeedbackPage({ slug }: { slug: string }) {
                     ? '보내는 중…'
                     : 'Sending…'
                   : locale === 'ko'
-                    ? '만족도 보내기'
+                    ? '글 등록하기 (만족도)'
                     : 'Send feedback'}
               </button>
               {message && (

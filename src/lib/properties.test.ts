@@ -62,6 +62,25 @@ describe('숙소 복제', () => {
     expect(property.reviewUrl).toBe(base.reviewUrl)
     // 대표사진 업로드 경로는 원본 숙소 전용이라 복제본에 넘기지 않는다
     expect(property.coverImageStoragePath).toBe('')
+    // 업로드 대표사진은 원본 파일을 공유하지 않도록 복제본에서 비운다
+    expect(property.coverImageUrl).toBe('')
+    expect(property.coverImageUrls).toEqual([])
+  })
+
+  it('복제 시 외부 URL 대표사진만 남긴다', () => {
+    const source: Property = {
+      ...base,
+      coverImageUrls: ['https://example.com/ext.jpg', base.coverImageUrl],
+      coverImageStoragePaths: ['', base.coverImageStoragePath ?? ''],
+      coverImageUrl: 'https://example.com/ext.jpg',
+      coverImageStoragePath: '',
+    }
+    let n = 0
+    const { property } = duplicateProperty(
+      source, [], [source.publicSlug], () => `new-${++n}`, '2026-12-17T01:00:00Z',
+    )
+    expect(property.coverImageUrls).toEqual(['https://example.com/ext.jpg'])
+    expect(property.coverImageUrl).toBe('https://example.com/ext.jpg')
   })
 })
 
