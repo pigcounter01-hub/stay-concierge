@@ -6,9 +6,12 @@ import PublicGuidePage, {
 import QrCode from './components/QrCode'
 import { MyRequestPage, RequestFormPage } from './components/GuestRequestPage'
 import OperatorRequests from './components/OperatorRequests'
+import OperatorSettings from './components/OperatorSettings'
+import MasterPanel from './components/MasterPanel'
 import {
   deleteContent,
   fetchContents,
+  fetchMyProfile,
   fetchMyProperties,
   insertContents,
   insertProperty,
@@ -25,6 +28,7 @@ import {
   type PropertyType,
 } from './lib/properties'
 import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
+import type { Role } from './lib/master'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { CATEGORIES, createTemplateContents } from './lib/templates'
 
@@ -75,12 +79,18 @@ function OperatorApp() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [publishConfirmed, setPublishConfirmed] = useState(false)
+  const [role, setRole] = useState<Role | null>(null)
+  const [aal, setAal] = useState<string | null>(null)
 
   const demo = !isSupabaseConfigured
 
   useEffect(() => {
     if (!supabase) return
     void supabase.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null))
+    void supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .then(({ data }) => setAal(data?.currentLevel ?? null))
+      .catch(() => setAal(null))
     const { data } = supabase.auth.onAuthStateChange((_e, session) =>
       setUserId(session?.user.id ?? null),
     )
@@ -112,6 +122,24 @@ function OperatorApp() {
   useEffect(() => {
     if (userId && isSupabaseConfigured) void reloadProperties(userId)
   }, [userId, reloadProperties])
+
+  useEffect(() => {
+    if (!userId || !isSupabaseConfigured) {
+      setRole(null)
+      return
+    }
+    let cancelled = false
+    fetchMyProfile(userId)
+      .then((profile) => {
+        if (!cancelled) setRole(profile?.role ?? 'operator')
+      })
+      .catch(() => {
+        if (!cancelled) setRole('operator')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
 
   const mine = useMemo(
     () => (userId ? visibleProperties(userId, properties) : []),
@@ -350,6 +378,8 @@ function OperatorApp() {
           onClick={() => {
             void supabase?.auth.signOut()
             setUserId(null)
+            setRole(null)
+            setAal(null)
             setProperties(demo ? properties : [])
             setSelectedId(null)
           }}
@@ -492,6 +522,10 @@ function OperatorApp() {
       </section>
 
       <OperatorRequests properties={mine} demo={demo} />
+
+      <OperatorSettings userId={userId} demo={demo} />
+
+      <MasterPanel role={role} aal={aal} demo={demo} />
 
       {selected && (
         <>

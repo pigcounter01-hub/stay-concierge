@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   fetchMyRequests,
+  fetchNotificationLogs,
   fetchRequestEvents,
   fetchRequestPhotos,
+  retryNotification,
   updateGuestRequest,
   type RequestPhoto,
 } from '../lib/api'
+import {
+  NOTIFICATION_STATUS_LABELS,
+  canRetryNotification,
+  dedupeNotifications,
+  notificationErrorLabel,
+  type NotificationLog,
+} from '../lib/notifications'
 import { loadDemoRequests, updateDemoRequest, type DemoRequest } from '../lib/demoRequests'
 import type { Property } from '../lib/properties'
 import {
@@ -36,6 +45,7 @@ export default function OperatorRequests({
   const [photos, setPhotos] = useState<RequestPhoto[]>([])
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
+  const [notifications, setNotifications] = useState<NotificationLog[]>([])
 
   const propertyIds = useMemo(() => properties.map((p) => p.id), [properties])
   const propertyName = useCallback(
@@ -58,7 +68,16 @@ export default function OperatorRequests({
     }
     setLoading(true)
     try {
-      setRequests(await fetchMyRequests(propertyIds))
+      const rows = await fetchMyRequests(propertyIds)
+      setRequests(rows)
+      try {
+        setNotifications(
+          dedupeNotifications(await fetchNotificationLogs(rows.map((r) => r.id))),
+        )
+      } catch {
+        // 4주차 마이그레이션 적용 전이면 알림 기록이 없을 수 있다.
+        setNotifications([])
+      }
     } catch (e) {
       setMessage(`요청을 불러오지 못했어요: ${errorMessage(e)}`)
     } finally {
@@ -119,6 +138,24 @@ export default function OperatorRequests({
     }
   }
 
+  async function handleRetry(notificationId: string) {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    try {
+      await retryNotification(notificationId)
+      setMessage('알림을 재발송 대기로 바꿨어요. 발송 작업이 돌면 다시 보냅니다.')
+      await reload()
+    } catch (e) {
+      setMessage(`재발송하지 못했어요: ${errorMessage(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const failedCount = notifications.filter((n) => n.status === 'failed').length
+  const unprocessedTotal = requests.filter((r) => r.status !== 'completed').length
+
   return (
     <section className="mt-6 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -142,6 +179,21 @@ export default function OperatorRequests({
         )}
       </div>
 
+      {(unprocessedTotal > 0 || failedCount > 0) && (
+        <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+          {unprocessedTotal > 0 && (
+            <span className="rounded-full bg-red-600 px-3 py-1 text-white">
+              미처리 요청 {unprocessedTotal}건
+            </span>
+          )}
+          {failedCount > 0 && (
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">
+              알림 발송 실패 {failedCount}건
+            </span>
+          )}
+        </div>
+      )}
+
       {message && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
       {loading && <p className="mt-3 text-sm text-neutral-600">요청을 불러오는 중…</p>}
 
@@ -156,7 +208,11 @@ export default function OperatorRequests({
             <button
               onClick={() => void openDetail(request)}
               className={`w-full rounded-xl border p-3 text-left ${
-                request.id === selectedId ? 'border-neutral-900' : ''
+                request.id === selectedId
+                  ? 'border-neutral-900'
+                  : request.status !== 'completed'
+                    ? 'border-red-300 bg-red-50/40'
+                    : ''
               }`}
             >
               <span className="flex flex-wrap items-center gap-2">
@@ -177,6 +233,20 @@ export default function OperatorRequests({
                 </span>
               </span>
               <span className="mt-1 line-clamp-2 block break-words">{request.body}</span>
+              {notifications
+                .filter((n) => n.requestId === request.id)
+                .map((n) => (
+                  <span
+                    key={n.id}
+                    className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      n.status === 'failed'
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-neutral-100 text-neutral-600'
+                    }`}
+                  >
+                    이메일 알림 {NOTIFICATION_STATUS_LABELS[n.status]}
+                  </span>
+                ))}
             </button>
           </li>
         ))}
@@ -203,6 +273,31 @@ export default function OperatorRequests({
               ))}
             </div>
           )}
+
+          {notifications
+            .filter((n) => n.requestId === selected.id)
+            .map((n) => (
+              <div key={n.id} className="mt-3 rounded-lg bg-neutral-50 p-3 text-sm">
+                <span className="font-semibold">
+                  이메일 알림 {NOTIFICATION_STATUS_LABELS[n.status]}
+                </span>
+                {n.attempts > 0 && <span> · 시도 {n.attempts}회</span>}
+                {n.status === 'failed' && (
+                  <span className="mt-1 block break-words text-amber-900">
+                    {notificationErrorLabel(n.errorMessage)}
+                  </span>
+                )}
+                {canRetryNotification(n) && !demo && (
+                  <button
+                    onClick={() => void handleRetry(n.id)}
+                    disabled={busy}
+                    className="mt-2 rounded-lg border px-3 py-1.5 font-semibold disabled:opacity-50"
+                  >
+                    알림 재발송
+                  </button>
+                )}
+              </div>
+            ))}
 
           <ul className="mt-4 space-y-2">
             {events.map((event, index) => (

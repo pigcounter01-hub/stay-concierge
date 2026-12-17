@@ -443,3 +443,315 @@ export async function updateGuestRequest(input: {
   })
   if (error) throw new Error(error.message)
 }
+
+import type {
+  AuditLog,
+  MasterProperty,
+  OperatorSummary,
+  Role,
+  SubscriptionStatus,
+} from './master'
+import type { NotificationLog } from './notifications'
+
+export interface MyProfile {
+  id: string
+  role: Role
+  displayName: string
+}
+
+export async function fetchMyProfile(userId: string): Promise<MyProfile | null> {
+  const { data, error } = await client()
+    .from('profiles')
+    .select('id,role,display_name')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const row = data as Record<string, unknown>
+  return {
+    id: row.id as string,
+    role: row.role as Role,
+    displayName: (row.display_name as string) ?? '',
+  }
+}
+
+export interface OperatorSettings {
+  notificationEmail: string
+  emailNotificationsEnabled: boolean
+}
+
+export async function fetchOperatorSettings(
+  userId: string,
+): Promise<OperatorSettings> {
+  const { data, error } = await client()
+    .from('operator_settings')
+    .select('notification_email,email_notifications_enabled')
+    .eq('owner_id', userId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return { notificationEmail: '', emailNotificationsEnabled: true }
+  const row = data as Record<string, unknown>
+  return {
+    notificationEmail: (row.notification_email as string) ?? '',
+    emailNotificationsEnabled: Boolean(row.email_notifications_enabled),
+  }
+}
+
+export async function saveOperatorSettings(
+  userId: string,
+  settings: OperatorSettings,
+): Promise<OperatorSettings> {
+  const { data, error } = await client()
+    .from('operator_settings')
+    .upsert({
+      owner_id: userId,
+      notification_email: settings.notificationEmail.trim(),
+      email_notifications_enabled: settings.emailNotificationsEnabled,
+    })
+    .select('notification_email,email_notifications_enabled')
+    .single()
+  if (error) throw new Error(error.message)
+  const row = data as Record<string, unknown>
+  return {
+    notificationEmail: (row.notification_email as string) ?? '',
+    emailNotificationsEnabled: Boolean(row.email_notifications_enabled),
+  }
+}
+
+/** 운영자 현황판용 알림 기록. 본인 숙소 요청 건만 RLS로 조회된다. */
+export async function fetchNotificationLogs(
+  requestIds: string[],
+): Promise<NotificationLog[]> {
+  if (requestIds.length === 0) return []
+  const { data, error } = await client()
+    .from('notification_logs')
+    .select('id,request_id,event_type,channel,status,attempts,error_message,created_at,updated_at')
+    .in('request_id', requestIds)
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    requestId: row.request_id as string,
+    eventType: row.event_type as string,
+    channel: row.channel as NotificationLog['channel'],
+    status: row.status as NotificationLog['status'],
+    attempts: Number(row.attempts ?? 0),
+    errorMessage: (row.error_message as string | null) ?? null,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  }))
+}
+
+export async function retryNotification(
+  notificationId: string,
+  reason = '',
+): Promise<void> {
+  const { error } = await client().rpc('retry_notification', {
+    p_notification_id: notificationId,
+    p_reason: reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+// --- 마스터 (role=master + MFA aal2, 서버 RPC가 강제하고 감사 로그를 남긴다) ---
+
+export async function masterListOperators(
+  search: string,
+  status: '' | SubscriptionStatus,
+): Promise<OperatorSummary[]> {
+  const { data, error } = await client().rpc('master_list_operators', {
+    p_search: search,
+    p_status: status,
+  })
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    email: (row.email as string) ?? '',
+    displayName: (row.display_name as string) ?? '',
+    role: row.role as Role,
+    createdAt: row.created_at as string,
+    subscriptionStatus: row.subscription_status as SubscriptionStatus,
+    subscriptionExpiresAt: (row.subscription_expires_at as string | null) ?? null,
+    propertyLimit: Number(row.property_limit ?? 1),
+    propertyCount: Number(row.property_count ?? 0),
+  }))
+}
+
+export interface MasterOperatorDetail {
+  operator: { id: string; email: string; displayName: string; role: Role; createdAt: string }
+  subscription: {
+    status: SubscriptionStatus
+    expiresAt: string | null
+    propertyLimit: number
+  } | null
+  settings: OperatorSettings | null
+  properties: MasterProperty[]
+}
+
+function toMasterProperty(row: Record<string, unknown>): MasterProperty {
+  return {
+    id: row.id as string,
+    ownerId: row.owner_id as string,
+    name: row.name as string,
+    type: row.type as PropertyType,
+    publicSlug: row.public_slug as string,
+    contactGuide: (row.contact_guide as string) ?? '',
+    coverImageUrl: (row.cover_image_url as string) ?? '',
+    published: Boolean(row.published),
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at as string,
+    unprocessedRequests: Number(row.unprocessed_requests ?? 0),
+  }
+}
+
+export async function masterGetOperator(
+  operatorId: string,
+  reason = '',
+): Promise<MasterOperatorDetail> {
+  const { data, error } = await client().rpc('master_get_operator', {
+    p_operator_id: operatorId,
+    p_reason: reason,
+  })
+  if (error) throw new Error(error.message)
+  const root = data as Record<string, unknown>
+  const operator = root.operator as Record<string, unknown>
+  const subscription = root.subscription as Record<string, unknown> | null
+  const settings = root.settings as Record<string, unknown> | null
+  return {
+    operator: {
+      id: operator.id as string,
+      email: (operator.email as string) ?? '',
+      displayName: (operator.display_name as string) ?? '',
+      role: operator.role as Role,
+      createdAt: operator.created_at as string,
+    },
+    subscription: subscription
+      ? {
+          status: subscription.status as SubscriptionStatus,
+          expiresAt: (subscription.expires_at as string | null) ?? null,
+          propertyLimit: Number(subscription.property_limit ?? 1),
+        }
+      : null,
+    settings: settings
+      ? {
+          notificationEmail: (settings.notification_email as string) ?? '',
+          emailNotificationsEnabled: Boolean(settings.email_notifications_enabled),
+        }
+      : null,
+    properties: ((root.properties as Array<Record<string, unknown>>) ?? []).map(
+      (row) =>
+        toMasterProperty({ ...row, owner_id: operator.id }),
+    ),
+  }
+}
+
+export interface MasterPropertyDetail {
+  property: MasterProperty
+  contents: ContentItem[]
+  requests: GuestRequest[]
+}
+
+export async function masterGetProperty(
+  propertyId: string,
+  reason = '',
+): Promise<MasterPropertyDetail> {
+  const { data, error } = await client().rpc('master_get_property', {
+    p_property_id: propertyId,
+    p_reason: reason,
+  })
+  if (error) throw new Error(error.message)
+  const root = data as Record<string, unknown>
+  const property = toMasterProperty(root.property as Record<string, unknown>)
+  return {
+    property,
+    contents: ((root.contents as Array<Record<string, unknown>>) ?? []).map((row) =>
+      toContent(row as unknown as ContentRow),
+    ),
+    requests: ((root.requests as Array<Record<string, unknown>>) ?? []).map((row) => ({
+      id: row.id as string,
+      propertyId: property.id,
+      type: row.type as RequestType,
+      body: row.body as string,
+      status: row.status as RequestStatus,
+      createdAt: row.created_at as string,
+      updatedAt: row.updated_at as string,
+    })),
+  }
+}
+
+export async function masterUpdateProperty(input: {
+  propertyId: string
+  name: string
+  type: PropertyType
+  contactGuide: string
+  coverImageUrl: string
+  published: boolean
+  isActive: boolean
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('master_update_property', {
+    p_property_id: input.propertyId,
+    p_name: input.name,
+    p_type: input.type,
+    p_contact_guide: input.contactGuide,
+    p_cover_image_url: input.coverImageUrl,
+    p_published: input.published,
+    p_is_active: input.isActive,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function masterUpdateContent(input: {
+  contentId: string
+  title: string
+  body: string
+  visibility: 'public' | 'private'
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('master_update_content', {
+    p_content_id: input.contentId,
+    p_title: input.title,
+    p_body: input.body,
+    p_visibility: input.visibility,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function masterUpdateSubscription(input: {
+  operatorId: string
+  status: SubscriptionStatus
+  propertyLimit: number
+  expiresAt: string | null
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('master_update_subscription', {
+    p_operator_id: input.operatorId,
+    p_status: input.status,
+    p_property_limit: input.propertyLimit,
+    p_expires_at: input.expiresAt,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function masterListAuditLogs(limit = 100): Promise<AuditLog[]> {
+  const { data, error } = await client().rpc('master_list_audit_logs', {
+    p_limit: limit,
+  })
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    actorId: row.actor_id as string,
+    action: row.action as string,
+    targetOperatorId: (row.target_operator_id as string | null) ?? null,
+    propertyId: (row.property_id as string | null) ?? null,
+    targetType: (row.target_type as string) ?? '',
+    targetId: (row.target_id as string) ?? '',
+    reason: (row.reason as string) ?? '',
+    beforeValue: row.before_value ?? null,
+    afterValue: row.after_value ?? null,
+    createdAt: row.created_at as string,
+  }))
+}
