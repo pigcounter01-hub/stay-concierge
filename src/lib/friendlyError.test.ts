@@ -13,6 +13,13 @@ describe('friendlyErrorMessage', () => {
   it('한국어 안내는 그대로 둔다', () => {
     expect(friendlyErrorMessage(new Error('이미 등록된 숙소예요.'))).toBe('이미 등록된 숙소예요.')
   })
+  it('언어별 오류 문구를 돌려준다', () => {
+    expect(friendlyErrorMessage(new Error('Failed to fetch'), 'en')).toContain('internet')
+    expect(friendlyErrorMessage(new Error('Failed to fetch'), 'ja')).toContain('接続')
+    expect(friendlyErrorMessage(new Error('Failed to fetch'), 'zh')).toContain('网络')
+    // 한국어 원문 안내는 다른 언어 화면에서 그대로 노출하지 않는다
+    expect(friendlyErrorMessage(new Error('이미 등록된 숙소예요.'), 'en')).not.toContain('숙소')
+  })
   it('알 수 없는 영어 오류는 원문을 숨긴다', () => {
     expect(friendlyErrorMessage(new Error('pg connection pool exhausted xyz'))).not.toContain('xyz')
   })
