@@ -200,12 +200,9 @@ https://pigcounter01-hub.github.io/stay-concierge/ 로 자동 배포한다.
 1. **마이그레이션 `20261217009000_guide_photo_upload.sql` 적용**
    (안내 사진 공개 버킷·경로 정책·탈퇴 사진 경로). 앱 배포보다 먼저.
    08000까지는 적용 완료 상태다.
-2. **마이그레이션 `20261217008000_ops_safety_global.sql` 적용**
-   (오류 로그, 운영자 정지, 동영상 URL, 스팸 규칙). 앱 배포보다 먼저.
-   07000은 이미 적용 완료 상태다.
-2. 미완성 항목 보완 PR 병합, delete-account Edge Function 배포,
+2. 안내 사진 PR 병합, delete-account Edge Function 배포,
    Supabase Auth 이메일 인증·redirect URL·SMTP 설정
-3. 검증 SQL 3종(requests_rpc, week4, week5) 실제 DB 실행,
+3. 검증 SQL 실제 DB 실행(안내 사진 포함),
    실제 계정 라이브 검증(가입→발행→QR→요청→퇴실→만족도 전 흐름)
 4. 이메일 제공자 키 발급·Edge Function 배포·스케줄 설정
 5. 마스터 계정 지정 + MFA 등록, 모바일 360px 확인, 백업 복구 검증
