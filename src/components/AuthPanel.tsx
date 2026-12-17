@@ -17,6 +17,7 @@ import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
 import { APP_ENV_LABELS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
+import PasswordInput from './PasswordInput'
 
 type Mode = 'login' | 'signup' | 'forgot'
 type LegalView = 'terms' | 'privacy' | null
@@ -229,11 +230,11 @@ export default function AuthPanel({
           className="w-full rounded-lg border p-3"
         />
         {mode !== 'forgot' && (
-          <input
-            type="password"
+          <PasswordInput
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             placeholder={mode === 'signup' ? '비밀번호 (8자 이상)' : '비밀번호'}
             className="w-full rounded-lg border p-3"
           />
@@ -401,19 +402,19 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
         재설정 링크로 확인됐어요. 앞으로 쓸 비밀번호를 정해 주세요.
       </p>
       <form onSubmit={handleSubmit} className="mt-6 space-y-3">
-        <input
-          type="password"
+        <PasswordInput
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
           placeholder="새 비밀번호 (8자 이상)"
           className="w-full rounded-lg border p-3"
         />
-        <input
-          type="password"
+        <PasswordInput
           required
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
+          autoComplete="new-password"
           placeholder="새 비밀번호 확인"
           className="w-full rounded-lg border p-3"
         />

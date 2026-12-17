@@ -3,6 +3,7 @@ import { DELETE_CONFIRMATION_TEXT, validateDeleteConfirmation } from '../lib/aut
 import { DEMO_CONTENTS_KEY, DEMO_PROPERTIES_KEY } from '../lib/demoGuide'
 import type { Role } from '../lib/master'
 import { supabase } from '../lib/supabase'
+import PasswordInput from './PasswordInput'
 
 /**
  * 회원 탈퇴: 비밀번호 재확인과 '탈퇴' 입력 후 서버 함수(delete-account)가
@@ -110,9 +111,9 @@ export default function DeleteAccount({
           ) : (
             <form onSubmit={handleDelete} className="mt-3 space-y-3">
               {!demo && (
-                <input
-                  type="password"
+                <PasswordInput
                   value={password}
+                  autoComplete="current-password"
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="현재 비밀번호 (본인 확인)"
                   className="w-full rounded-lg border p-3"

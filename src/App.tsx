@@ -16,6 +16,7 @@ import {
 } from './lib/demoGuide'
 import QrCode from './components/QrCode'
 import AuthPanel from './components/AuthPanel'
+import PasswordInput from './components/PasswordInput'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
   copyCoverPhoto,
@@ -832,7 +833,7 @@ function OperatorApp() {
               aria-label="와이파이 이름"
               className="min-h-11 w-full rounded-lg border p-3 disabled:opacity-50"
             />
-            <input
+            <PasswordInput
               value={access.password}
               disabled={!accessLoaded}
               onChange={(e) => setAccess({ ...access, password: e.target.value })}
@@ -851,7 +852,7 @@ function OperatorApp() {
               <option value="WEP">WEP</option>
               <option value="nopass">비밀번호 없음</option>
             </select>
-            <input
+            <PasswordInput
               value={access.doorCode}
               disabled={!accessLoaded}
               onChange={(e) => setAccess({ ...access, doorCode: e.target.value })}
