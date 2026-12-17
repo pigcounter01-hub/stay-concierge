@@ -1,5 +1,13 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { nextPasswordVisibility, passwordInputType } from '../lib/passwordInput'
+import { useI18n, type Locale } from '../lib/i18n'
+
+const TOGGLE_LABELS: Record<Locale, { show: string; hide: string }> = {
+  ko: { show: '비밀번호 보기', hide: '비밀번호 숨기기' },
+  en: { show: 'Show password', hide: 'Hide password' },
+  ja: { show: 'パスワードを表示', hide: 'パスワードを隠す' },
+  zh: { show: '显示密码', hide: '隐藏密码' },
+}
 
 /**
  * 비밀번호 입력칸 + 눈 아이콘 보기/숨기기 토글.
@@ -13,6 +21,8 @@ export default function PasswordInput({
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
   const [visible, setVisible] = useState(false)
+  const { locale } = useI18n()
+  const toggleLabel = visible ? TOGGLE_LABELS[locale].hide : TOGGLE_LABELS[locale].show
   return (
     <div className="relative">
       <input
@@ -24,9 +34,9 @@ export default function PasswordInput({
       <button
         type="button"
         disabled={disabled}
-        aria-label={visible ? '비밀번호 숨기기' : '비밀번호 보기'}
+        aria-label={toggleLabel}
         aria-pressed={visible}
-        title={visible ? '비밀번호 숨기기' : '비밀번호 보기'}
+        title={toggleLabel}
         onClick={() => setVisible((v) => nextPasswordVisibility(v))}
         className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
       >
