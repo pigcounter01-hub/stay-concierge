@@ -23,6 +23,7 @@ export interface OperatorSummary {
   subscriptionExpiresAt: string | null
   propertyLimit: number
   propertyCount: number
+  suspendedAt?: string | null
 }
 
 export interface AuditLog {
@@ -46,6 +47,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   update_content: '안내 수정',
   subscription_change: '구독 변경',
   notification_retry: '알림 재발송',
+  operator_suspend: '운영자 정지',
+  operator_unsuspend: '운영자 정지 해제',
 }
 
 /**

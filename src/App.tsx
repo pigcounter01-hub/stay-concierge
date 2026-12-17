@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import PublicGuidePage from './components/PublicGuidePage'
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react'
 import { DEMO_CONTENTS_KEY, DEMO_PROPERTIES_KEY } from './lib/demoGuide'
 import QrCode from './components/QrCode'
-import { MyRequestPage, RequestFormPage } from './components/GuestRequestPage'
-import OperatorRequests from './components/OperatorRequests'
-import OperatorSettings from './components/OperatorSettings'
 import AuthPanel from './components/AuthPanel'
-import DeleteAccount from './components/DeleteAccount'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
-import MasterPanel from './components/MasterPanel'
-import { CheckoutPage, FeedbackPage } from './components/CheckoutPage'
-import OperatorCheckout from './components/OperatorCheckout'
 import {
   deleteContent,
   fetchContents,
@@ -32,7 +32,54 @@ import {
 } from './lib/properties'
 import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
 import type { Role } from './lib/master'
-import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
+import { APP_ENV_LABELS } from './lib/env'
+import { LanguageSwitcher } from './lib/i18n'
+import { validateVideoUrl } from './lib/media'
+import { isFeatureEnabled } from './lib/features'
+
+const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
+const GuestRequestPages = lazy(() => import('./components/GuestRequestPage'))
+const CheckoutPages = lazy(() => import('./components/CheckoutPage'))
+const OperatorRequests = lazy(() => import('./components/OperatorRequests'))
+const OperatorCheckout = lazy(() => import('./components/OperatorCheckout'))
+const OperatorSettings = lazy(() => import('./components/OperatorSettings'))
+const DeleteAccount = lazy(() => import('./components/DeleteAccount'))
+const MasterPanel = lazy(() => import('./components/MasterPanel'))
+
+function PageFallback() {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-10" aria-busy="true">
+      <div className="h-6 w-40 animate-pulse rounded bg-neutral-200" />
+      <div className="mt-4 h-24 animate-pulse rounded-xl bg-neutral-100" />
+      <p className="mt-3 text-sm text-neutral-600">불러오는 중…</p>
+    </main>
+  )
+}
+
+function InstallButton() {
+  const [promptEvent, setPromptEvent] = useState<Event & {
+    prompt: () => Promise<void>
+  } | null>(null)
+  useEffect(() => {
+    if (!isFeatureEnabled('pwaInstall')) return
+    const handler = (event: Event) => {
+      event.preventDefault()
+      setPromptEvent(event as Event & { prompt: () => Promise<void> })
+    }
+    window.addEventListener('beforeinstallprompt', handler)
+    return () => window.removeEventListener('beforeinstallprompt', handler)
+  }, [])
+  if (!promptEvent) return null
+  return (
+    <button
+      onClick={() => void promptEvent.prompt()}
+      className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold"
+    >
+      앱 설치
+    </button>
+  )
+}
 import { CATEGORIES, createTemplateContents } from './lib/templates'
 import {
   DEFAULT_CHECKOUT_ITEMS,
@@ -67,15 +114,21 @@ function errorMessage(e: unknown): string {
 
 export default function App() {
   const route = parseRoute(window.location.pathname)
-  if (route.kind === 'guide') return <PublicGuidePage slug={route.slug} />
-  if (route.kind === 'guideContent') {
-    return <PublicGuidePage slug={route.slug} contentId={route.contentId} />
-  }
-  if (route.kind === 'requestForm') return <RequestFormPage slug={route.slug} />
-  if (route.kind === 'myRequest') return <MyRequestPage slug={route.slug} />
-  if (route.kind === 'checkout') return <CheckoutPage slug={route.slug} />
-  if (route.kind === 'feedback') return <FeedbackPage slug={route.slug} />
-  return <OperatorApp />
+  let page: import('react').ReactNode
+  if (route.kind === 'guide') page = <PublicGuidePage slug={route.slug} />
+  else if (route.kind === 'guideContent') {
+    page = <PublicGuidePage slug={route.slug} contentId={route.contentId} />
+  } else if (route.kind === 'requestForm' || route.kind === 'myRequest') {
+    page = (
+      <GuestRequestPages
+        kind={route.kind}
+        slug={route.slug}
+      />
+    )
+  } else if (route.kind === 'checkout' || route.kind === 'feedback') {
+    page = <CheckoutPages kind={route.kind} slug={route.slug} />
+  } else page = <OperatorApp />
+  return <Suspense fallback={<PageFallback />}>{page}</Suspense>
 }
 
 function OperatorApp() {
@@ -105,6 +158,7 @@ function OperatorApp() {
   const [loading, setLoading] = useState(false)
   const [publishConfirmed, setPublishConfirmed] = useState(false)
   const [role, setRole] = useState<Role | null>(null)
+  const [suspendedReason, setSuspendedReason] = useState<string | null>(null)
   const [aal, setAal] = useState<string | null>(null)
 
   const demo = !isSupabaseConfigured
@@ -162,7 +216,11 @@ function OperatorApp() {
     let cancelled = false
     fetchMyProfile(userId)
       .then((profile) => {
-        if (!cancelled) setRole(profile?.role ?? 'operator')
+        if (cancelled) return
+        setRole(profile?.role ?? 'operator')
+        setSuspendedReason(
+          profile?.suspendedAt ? profile.suspensionReason || '운영 정책 위반' : null,
+        )
       })
       .catch(() => {
         if (!cancelled) setRole('operator')
@@ -331,6 +389,33 @@ function OperatorApp() {
     }
   }
 
+  if (userId && suspendedReason !== null && !recovery) {
+    return (
+      <main className="mx-auto max-w-xl px-4 py-10">
+        <h1 className="text-2xl font-bold">이용이 정지된 계정이에요</h1>
+        <p className="mt-3 text-sm leading-relaxed text-neutral-700">
+          운영 정책에 따라 숙소 안내 발행과 요청 접수가 중단됐습니다.
+        </p>
+        <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">
+          사유: {suspendedReason}
+        </p>
+        <p className="mt-3 text-sm text-neutral-600">
+          이의가 있으면 서비스 운영자에게 문의해 주세요. 정지 해제는 관리자만 할 수 있습니다.
+        </p>
+        <button
+          onClick={() => {
+            void supabase?.auth.signOut()
+            setUserId(null)
+            setSuspendedReason(null)
+          }}
+          className="mt-5 min-h-11 rounded-lg border px-4 py-2 font-semibold"
+        >
+          로그아웃
+        </button>
+      </main>
+    )
+  }
+
   if (!userId || recovery) {
     return (
       <AuthPanel
@@ -354,12 +439,17 @@ function OperatorApp() {
   const origin = window.location.origin
 
   return (
-    <main className="mx-auto max-w-3xl px-5 py-8">
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
       <header className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-neutral-500">Stay Concierge LITE</p>
+          <p className="text-sm font-semibold text-neutral-500">
+            Stay Concierge LITE · {APP_ENV_LABELS[appEnv]}
+          </p>
           <h1 className="text-2xl font-bold">내 숙소</h1>
         </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <LanguageSwitcher />
+          <InstallButton />
         <button
           onClick={() => {
             void supabase?.auth.signOut()
@@ -375,6 +465,7 @@ function OperatorApp() {
         >
           로그아웃
         </button>
+        </div>
       </header>
 
       {demo && (
@@ -383,7 +474,12 @@ function OperatorApp() {
         </p>
       )}
       {message && <p className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
-      {loading && <p className="mt-4 text-sm text-neutral-600">불러오는 중…</p>}
+      {loading && (
+        <div className="mt-4" aria-busy="true">
+          <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
+          <p className="mt-2 text-sm text-neutral-600">불러오는 중…</p>
+        </div>
+      )}
 
       <form onSubmit={saveProperty} className="mt-6 space-y-3 rounded-xl border p-4">
         <h2 className="font-bold">{editing ? '숙소 수정' : '숙소 등록'}</h2>
@@ -674,6 +770,7 @@ function ContentEditor({
   const [productName, setProductName] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
   const [imageUrl, setImageUrl] = useState('')
+  const [videoUrl, setVideoUrl] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'private'>('private')
   const [sortOrder, setSortOrder] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -686,6 +783,7 @@ function ContentEditor({
     setProductName('')
     setLinkUrl('')
     setImageUrl('')
+    setVideoUrl('')
     setVisibility('private')
     setSortOrder((contents.length + 1) * 10)
   }
@@ -698,6 +796,7 @@ function ContentEditor({
     setProductName(item.productName)
     setLinkUrl(item.linkUrl)
     setImageUrl(item.imageUrl)
+    setVideoUrl(item.videoUrl ?? '')
     setVisibility(item.visibility)
     setSortOrder(item.sortOrder)
   }
@@ -719,6 +818,11 @@ function ContentEditor({
       onMessage('안내 제목을 입력해 주세요.')
       return
     }
+    const videoError = validateVideoUrl(videoUrl)
+    if (videoError) {
+      onMessage(videoError)
+      return
+    }
     const existing = contents.find((c) => c.id === editingId)
     const item: ContentItem = {
       id: editingId ?? crypto.randomUUID(),
@@ -729,6 +833,7 @@ function ContentEditor({
       productName: productName.trim(),
       linkUrl: linkUrl.trim(),
       imageUrl: imageUrl.trim(),
+      videoUrl: videoUrl.trim(),
       visibility,
       sortOrder,
       // 내용을 고치면 다시 검수해야 공개된다.
@@ -829,6 +934,13 @@ function ContentEditor({
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
             placeholder="사진 URL (선택)"
+            className="w-full rounded-lg border p-3"
+          />
+          <input
+            value={videoUrl}
+            onChange={(e) => setVideoUrl(e.target.value)}
+            placeholder="동영상 URL (선택, https MP4/WebM/MOV)"
+            aria-label="동영상 URL"
             className="w-full rounded-lg border p-3"
           />
           <input

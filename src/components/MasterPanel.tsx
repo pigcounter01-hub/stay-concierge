@@ -3,7 +3,10 @@ import {
   masterGetOperator,
   masterGetProperty,
   masterListAuditLogs,
+  masterListErrorLogs,
   masterListOperators,
+  masterSetOperatorSuspension,
+  type ErrorLog,
   masterUpdateContent,
   masterUpdateProperty,
   masterUpdateSubscription,
@@ -22,6 +25,8 @@ import {
   type SubscriptionStatus,
 } from '../lib/master'
 import type { PropertyType } from '../lib/properties'
+import { formatDate, formatDateTime } from '../lib/format'
+import { useI18n } from '../lib/i18n'
 import { STATUS_LABELS } from '../lib/requests'
 
 function errorMessage(e: unknown): string {
@@ -51,6 +56,8 @@ export default function MasterPanel({
   const [detail, setDetail] = useState<MasterOperatorDetail | null>(null)
   const [propertyDetail, setPropertyDetail] = useState<MasterPropertyDetail | null>(null)
   const [auditLogs, setAuditLogs] = useState<AuditLog[] | null>(null)
+  const [errorLogs, setErrorLogs] = useState<ErrorLog[] | null>(null)
+  const { locale } = useI18n()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
@@ -113,6 +120,45 @@ export default function MasterPanel({
     }
   }
 
+  async function loadErrorLogs() {
+    setBusy(true)
+    setMessage('')
+    try {
+      setErrorLogs(await masterListErrorLogs(50))
+    } catch (e) {
+      setMessage(`오류 로그를 불러오지 못했어요: ${errorMessage(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleSuspension(operator: OperatorSummary) {
+    const reasonError = validateReason(reason)
+    if (reasonError) {
+      setMessage(`정지·해제에는 사유가 필요해요. ${reasonError} 아래 상세의 사유 칸에 입력해 주세요.`)
+      return
+    }
+    setBusy(true)
+    setMessage('')
+    try {
+      await masterSetOperatorSuspension({
+        operatorId: operator.id,
+        suspended: !operator.suspendedAt,
+        reason: reason.trim(),
+      })
+      setMessage(
+        operator.suspendedAt
+          ? '운영자 정지를 해제했어요. 감사 로그에 기록됐습니다.'
+          : '운영자를 정지했어요. 공개 안내와 접수가 중단되고 감사 로그에 기록됐습니다.',
+      )
+      await reloadOperators()
+    } catch (e) {
+      setMessage(`정지 상태를 바꾸지 못했어요: ${errorMessage(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function loadAuditLogs() {
     setBusy(true)
     setMessage('')
@@ -165,7 +211,23 @@ export default function MasterPanel({
         >
           감사 로그
         </button>
+        <button
+          onClick={() => void loadErrorLogs()}
+          disabled={busy}
+          className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+        >
+          오류 로그
+        </button>
       </div>
+      <label className="mt-3 block text-sm">
+        <span className="font-semibold">정지·해제 사유</span>
+        <input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="운영자 정지·해제 사유 (필수, 감사 로그에 기록)"
+          className="mt-1 w-full rounded-lg border p-2.5 text-sm"
+        />
+      </label>
 
       <ul className="mt-4 space-y-2">
         {operators.length === 0 && !busy && (
@@ -191,10 +253,24 @@ export default function MasterPanel({
                   {operator.propertyCount}/{operator.propertyLimit}
                 </span>
                 <span className="text-xs text-neutral-500">
-                  가입 {new Date(operator.createdAt).toLocaleDateString('ko-KR')}
+                  가입 {formatDate(operator.createdAt, locale)}
                 </span>
+                {operator.suspendedAt && (
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
+                    정지됨
+                  </span>
+                )}
               </span>
             </button>
+            {operator.role !== 'master' && (
+              <button
+                onClick={() => void toggleSuspension(operator)}
+                disabled={busy}
+                className="mt-1 min-h-11 rounded-lg border px-3 py-1.5 text-sm font-semibold text-red-700 disabled:opacity-50"
+              >
+                {operator.suspendedAt ? '정지 해제' : '운영자 정지'}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -224,6 +300,25 @@ export default function MasterPanel({
         />
       )}
 
+      {errorLogs && (
+        <div className="mt-6">
+          <h3 className="font-bold">오류 로그 (최근 {errorLogs.length}건)</h3>
+          <ul className="mt-2 space-y-2">
+            {errorLogs.length === 0 && (
+              <li className="text-sm text-neutral-600">아직 기록이 없어요.</li>
+            )}
+            {errorLogs.map((log) => (
+              <li key={log.id} className="rounded-lg bg-red-50 p-3 text-sm">
+                <span className="font-semibold">{log.eventType}</span>{' '}
+                <span className="text-neutral-500">{formatDateTime(log.createdAt, locale)}</span>
+                <span className="mt-1 block break-words">{log.message}</span>
+                <span className="mt-1 block break-all text-xs text-neutral-500">{log.path}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {auditLogs && (
         <div className="mt-6">
           <h3 className="font-bold">감사 로그 (최근 {auditLogs.length}건)</h3>
@@ -237,7 +332,7 @@ export default function MasterPanel({
                   {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                 </span>{' '}
                 <span className="text-neutral-500">
-                  {new Date(log.createdAt).toLocaleString('ko-KR')}
+                  {formatDateTime(log.createdAt, locale)}
                 </span>
                 {log.reason && (
                   <span className="mt-1 block break-words">사유: {log.reason}</span>
@@ -319,7 +414,7 @@ function OperatorDetail({
       </h3>
       <p className="mt-1 text-sm text-neutral-600">
         {detail.operator.role === 'master' ? '마스터' : '운영자'} · 가입{' '}
-        {new Date(detail.operator.createdAt).toLocaleDateString('ko-KR')}
+        {formatDate(detail.operator.createdAt)}
         {detail.settings &&
           ` · 알림 ${detail.settings.emailNotificationsEnabled ? detail.settings.notificationEmail || '이메일 미설정' : '꺼짐'}`}
       </p>
@@ -643,7 +738,7 @@ function PropertyDetail({
               {STATUS_LABELS[request.status]} · {request.type}
             </span>{' '}
             <span className="text-neutral-500">
-              {new Date(request.createdAt).toLocaleString('ko-KR')}
+              {formatDateTime(request.createdAt)}
             </span>
             <span className="mt-1 block break-words">{request.body}</span>
           </li>

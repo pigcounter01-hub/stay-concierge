@@ -20,21 +20,25 @@ import {
 import { isSupabaseConfigured } from '../lib/supabase'
 import { DEMO_PROPERTIES_KEY } from '../lib/demoGuide'
 import type { Property } from '../lib/properties'
+import { formatDateTime } from '../lib/format'
+import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import { compressImage } from '../lib/image'
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
 }
 
 function EmergencyNotice() {
+  const { t } = useI18n()
   return (
     <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-900">
-      화재·가스 냄새·누수·감전 위험 등 긴급 상황에서는 이 요청을 기다리지 말고 안전한 곳으로
-      이동한 뒤 119와 운영자에게 바로 연락하세요.
+{t('emergency')}
     </p>
   )
 }
 
 export function RequestFormPage({ slug }: { slug: string }) {
+  const { t, locale } = useI18n()
   const params = new URLSearchParams(window.location.search)
   const initialType = params.get('type')
   const [type, setType] = useState<RequestType>(
@@ -94,7 +98,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
       const warnings: string[] = []
       for (const file of files) {
         try {
-          await uploadRequestPhoto(submitted.token, file)
+          await uploadRequestPhoto(submitted.token, await compressImage(file))
         } catch (err) {
           warnings.push(`${file.name}: ${errorMessage(err)}`)
         }
@@ -113,7 +117,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
   if (doneUrl) {
     return (
       <main className="mx-auto max-w-xl px-5 py-10">
-        <h1 className="text-2xl font-bold">요청이 접수됐어요</h1>
+        <h1 className="text-2xl font-bold">{t('requestDone')}</h1>
         <p className="mt-2 text-sm leading-relaxed text-neutral-700">
           아래 비공개 확인 링크에서 처리 상태와 운영자 답변을 볼 수 있어요. 이 링크를 잃어버리면
           다시 발급할 수 없으니 저장해 두세요. 다른 사람에게 공유하지 마세요.
@@ -134,13 +138,16 @@ export function RequestFormPage({ slug }: { slug: string }) {
   }
 
   return (
-    <main className="mx-auto max-w-xl px-5 py-8">
-      <a href={guideUrl(window.location.origin, slug)} className="text-sm underline">
-        ← 안내로 돌아가기
-      </a>
-      <h1 className="mt-3 text-2xl font-bold">도움 요청</h1>
+    <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
+      <div className="flex items-center justify-between gap-2">
+        <a href={guideUrl(window.location.origin, slug)} className="inline-flex min-h-11 items-center text-sm underline">
+          ← {t('backToGuide')}
+        </a>
+        <LanguageSwitcher />
+      </div>
+      <h1 className="mt-3 text-2xl font-bold">{t('requestTitle')}</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        회원가입 없이 접수할 수 있어요. 접수 후 비공개 확인 링크를 드립니다.
+        {t('requestIntro')}
       </p>
       <form onSubmit={handleSubmit} className="mt-5 space-y-3">
         <select
@@ -155,13 +162,14 @@ export function RequestFormPage({ slug }: { slug: string }) {
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder="무엇이 불편한지 적어 주세요 (최대 1000자)"
+          placeholder={t('requestPlaceholder')}
+          aria-label={t('requestTitle')}
           rows={5}
           maxLength={1000}
           className="w-full rounded-lg border p-3"
         />
         <label className="block text-sm">
-          사진 첨부 (선택, 최대 {MAX_PHOTOS}장, 장당 5MB, JPEG/PNG/WebP)
+          {locale === 'ko' ? `사진 첨부 (선택, 최대 ${MAX_PHOTOS}장, 장당 5MB, JPEG/PNG/WebP, 위치정보는 자동 제거)` : `Attach photos (optional, up to ${MAX_PHOTOS}, 5MB each, JPEG/PNG/WebP; location data is removed)`}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -178,7 +186,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
           disabled={busy}
           className="w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50"
         >
-          {busy ? '접수 중…' : '요청 접수하기'}
+          {busy ? t('submitting') : t('submitRequest')}
         </button>
       </form>
       <EmergencyNotice />
@@ -278,7 +286,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
       </div>
       <p className="mt-3 rounded-xl border p-4 whitespace-pre-wrap break-words">{status.body}</p>
       <p className="mt-2 text-sm text-neutral-600">
-        접수 {new Date(status.createdAt).toLocaleString('ko-KR')}
+        접수 {formatDateTime(status.createdAt)}
         {status.attachmentCount > 0 && ` · 사진 ${status.attachmentCount}장`}
       </p>
 
@@ -295,7 +303,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
                 <p className="mt-1 text-sm whitespace-pre-wrap break-words">{event.message}</p>
               )}
               <p className="mt-1 text-xs text-neutral-500">
-                {new Date(event.createdAt).toLocaleString('ko-KR')}
+                {formatDateTime(event.createdAt)}
               </p>
             </li>
           ))}
@@ -312,3 +320,17 @@ export function MyRequestPage({ slug }: { slug: string }) {
   )
 }
 
+
+export default function GuestRequestPages({
+  kind,
+  slug,
+}: {
+  kind: 'requestForm' | 'myRequest'
+  slug: string
+}) {
+  return kind === 'requestForm' ? (
+    <RequestFormPage slug={slug} />
+  ) : (
+    <MyRequestPage slug={slug} />
+  )
+}

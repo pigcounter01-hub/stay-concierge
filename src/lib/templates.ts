@@ -144,6 +144,7 @@ export function createTemplateContents(
     productName: '',
     linkUrl: '',
     imageUrl: '',
+    videoUrl: '',
     visibility: 'private',
     sortOrder: (index + 1) * 10,
     reviewedAt: null,

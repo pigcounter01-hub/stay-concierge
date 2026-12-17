@@ -28,6 +28,8 @@ import {
   type NotificationLog,
 } from '../lib/notifications'
 import type { Property } from '../lib/properties'
+import { formatDateTime } from '../lib/format'
+import { checkAndMarkCooldown } from '../lib/rateLimit'
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
@@ -141,6 +143,11 @@ export default function OperatorCheckout({
     if (busy) return
     setBusy(true)
     try {
+      const cooldown = checkAndMarkCooldown(`retry:${notificationId}`, 30_000)
+      if (cooldown > 0) {
+        setMessage(`재발송은 30초에 한 번만 할 수 있어요. ${Math.ceil(cooldown / 1000)}초 뒤 다시 시도해 주세요.`)
+        return
+      }
       await retryNotification(notificationId)
       setMessage('알림을 재발송 대기로 바꿨어요.')
       await reload()
@@ -197,7 +204,7 @@ export default function OperatorCheckout({
                 {propertyName(report.propertyId)}
               </span>
               <span className="text-xs text-neutral-500">
-                {new Date(report.createdAt).toLocaleString('ko-KR')}
+                {formatDateTime(report.createdAt)}
               </span>
             </div>
             {report.checkedItems.length > 0 && (
@@ -316,7 +323,7 @@ export default function OperatorCheckout({
               </span>
               <span className="text-xs text-neutral-500">
                 {propertyName(item.propertyId)} ·{' '}
-                {new Date(item.createdAt).toLocaleString('ko-KR')}
+                {formatDateTime(item.createdAt)}
               </span>
             </div>
             <p className="mt-1 text-sm text-neutral-600">

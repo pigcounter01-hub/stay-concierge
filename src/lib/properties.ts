@@ -28,6 +28,8 @@ export interface ContentItem {
   productName: string
   linkUrl: string
   imageUrl: string
+  /** 안내 동영상 URL(선택). 새 미디어 타입은 lib/media.ts에 추가한다. */
+  videoUrl?: string
   visibility: 'public' | 'private'
   sortOrder: number
   reviewedAt: string | null

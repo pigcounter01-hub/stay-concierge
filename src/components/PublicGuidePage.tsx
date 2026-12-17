@@ -5,6 +5,7 @@ import { guideContentUrl, guideUrl, priorityContents } from '../lib/publicGuide'
 import { loadDemoGuide } from '../lib/demoGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
+import { LanguageSwitcher, useI18n } from '../lib/i18n'
 
 export default function PublicGuidePage({
   slug,
@@ -13,6 +14,7 @@ export default function PublicGuidePage({
   slug: string
   contentId?: string
 }) {
+  const { locale, t } = useI18n()
   const [guide, setGuide] = useState<PublicGuide | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -42,25 +44,29 @@ export default function PublicGuidePage({
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-10">
-        <p className="text-sm text-neutral-600">안내를 불러오는 중…</p>
+      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <p className="mt-4 text-sm text-neutral-600">{t('loadingGuide')}</p>
       </main>
     )
   }
 
   if (error) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-10">
-        <h1 className="text-xl font-bold">안내를 불러오지 못했어요</h1>
-        <p className="mt-2 text-sm text-neutral-600">
-          네트워크를 확인하고 다시 시도해 주세요. 급한 일은 예약 플랫폼 메시지로 운영자에게
-          연락해 주세요.
-        </p>
+      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <h1 className="mt-4 text-xl font-bold break-words">{t('guideLoadFailed')}</h1>
+        <p className="mt-2 text-sm text-neutral-600 break-words">{t('networkRetry')}</p>
         <button
           onClick={() => window.location.reload()}
-          className="mt-4 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+          aria-label={t('retry')}
+          className="mt-4 min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
         >
-          다시 시도
+          {t('retry')}
         </button>
       </main>
     )
@@ -68,11 +74,12 @@ export default function PublicGuidePage({
 
   if (!guide) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-10">
-        <h1 className="text-xl font-bold">안내가 종료됐거나 아직 발행되지 않았어요</h1>
-        <p className="mt-2 text-sm text-neutral-600">
-          숙소 운영자에게 예약 플랫폼 메시지로 문의해 주세요.
-        </p>
+      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <h1 className="mt-4 text-xl font-bold break-words">{t('guideUnavailable')}</h1>
+        <p className="mt-2 text-sm text-neutral-600 break-words">{t('contactOperator')}</p>
       </main>
     )
   }
@@ -83,16 +90,29 @@ export default function PublicGuidePage({
 
   if (contentId) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-8">
-        <a href={guideUrl(origin, slug)} className="text-sm underline">
-          ← {property.name} 안내로 돌아가기
-        </a>
+      <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
+        <div className="flex items-center justify-between gap-3">
+          <a
+            href={guideUrl(origin, slug)}
+            aria-label={t('backToGuide')}
+            className="inline-flex min-h-11 items-center text-sm underline break-words"
+          >
+            {locale === 'ko'
+              ? `← ${property.name} ${t('backToGuide')}`
+              : `← ${t('backToGuide')} · ${property.name}`}
+          </a>
+          <LanguageSwitcher />
+        </div>
         {selected ? (
           <article className="mt-4">
-            <p className="text-sm font-semibold text-neutral-500">{selected.category}</p>
+            <p className="text-sm font-semibold text-neutral-500 break-words">
+              {selected.category}
+            </p>
             <h1 className="mt-1 text-2xl font-bold break-words">{selected.title}</h1>
             {selected.productName && (
-              <p className="mt-1 text-sm text-neutral-600">제품: {selected.productName}</p>
+              <p className="mt-1 text-sm text-neutral-600 break-words">
+                {t('product')}: {selected.productName}
+              </p>
             )}
             {selected.imageUrl && (
               <img
@@ -101,22 +121,36 @@ export default function PublicGuidePage({
                 className="mt-4 w-full rounded-xl border object-cover"
               />
             )}
+            {selected.videoUrl && (
+              <section className="mt-4">
+                <h2 className="text-sm font-semibold break-words">{t('watchVideo')}</h2>
+                <video
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={selected.videoUrl}
+                  aria-label={t('watchVideo')}
+                  className="mt-2 w-full rounded-xl border bg-black"
+                />
+              </section>
+            )}
             <p className="mt-4 leading-relaxed whitespace-pre-wrap break-words">{selected.body}</p>
             {selected.linkUrl && (
               <a
                 href={selected.linkUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-4 inline-block text-sm underline"
+                aria-label={t('referenceLink')}
+                className="mt-4 inline-flex min-h-11 items-center text-sm underline break-words"
               >
-                참고 링크 열기
+                {t('referenceLink')}
               </a>
             )}
             <section className="mt-8 rounded-xl border p-4">
-              <h2 className="font-bold">이 안내로 해결됐나요?</h2>
+              <h2 className="font-bold break-words">{t('resolvedQuestion')}</h2>
               {selfHelp === 'resolved' ? (
-                <p className="mt-2 text-sm text-neutral-700">
-                  다행이에요. 응답해 주셔서 감사합니다.
+                <p className="mt-2 text-sm text-neutral-700 break-words">
+                  {t('resolvedThanks')}
                 </p>
               ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -131,9 +165,10 @@ export default function PublicGuidePage({
                         }).catch(() => undefined)
                       }
                     }}
-                    className="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+                    aria-label={t('resolved')}
+                    className="min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white break-words"
                   >
-                    해결됐어요
+                    {t('resolved')}
                   </button>
                   <a
                     href={requestFormUrl(
@@ -151,21 +186,19 @@ export default function PublicGuidePage({
                         }).catch(() => undefined)
                       }
                     }}
-                    className="rounded-lg border px-4 py-2 font-semibold"
+                    aria-label={t('unresolvedRequest')}
+                    className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 font-semibold break-words"
                   >
-                    해결 안 됐어요 · 도움 요청
+                    {t('unresolvedRequest')}
                   </a>
                 </div>
               )}
-              <p className="mt-3 text-xs text-neutral-500">
-                화재·가스 냄새·누수 등 긴급 상황에서는 안전한 곳으로 이동한 뒤 119와
-                운영자에게 연락하세요.
-              </p>
+              <p className="mt-3 text-xs text-neutral-500 break-words">{t('emergency')}</p>
             </section>
           </article>
         ) : (
-          <p className="mt-6 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
-            이 안내는 공개되지 않았거나 삭제됐어요.
+          <p className="mt-6 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600 break-words">
+            {t('contentUnavailable')}
           </p>
         )}
       </main>
@@ -175,10 +208,17 @@ export default function PublicGuidePage({
   const priority = priorityContents(contents)
 
   return (
-    <main className="mx-auto max-w-xl px-5 py-8">
-      <p className="text-sm font-semibold tracking-wide text-neutral-500">Stay Concierge LITE</p>
+    <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-semibold tracking-wide text-neutral-500 break-words">
+          Stay Concierge LITE
+        </p>
+        <LanguageSwitcher />
+      </div>
       <h1 className="mt-1 text-3xl font-bold break-words">{property.name}</h1>
-      <p className="mt-1 text-sm text-neutral-600">{property.type} 생활 안내</p>
+      <p className="mt-1 text-sm text-neutral-600 break-words">
+        {property.type} {t('livingGuide')}
+      </p>
       {property.coverImageUrl && (
         <img
           src={property.coverImageUrl}
@@ -189,23 +229,32 @@ export default function PublicGuidePage({
 
       {priority.length > 0 && (
         <section className="mt-6">
-          <h2 className="font-bold">자주 찾는 안내</h2>
+          <h2 className="font-bold break-words">{t('frequentGuides')}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2">
             {priority.map((item) => (
               <a
                 key={item.id}
                 href={guideContentUrl(origin, slug, item.id)}
-                className="rounded-xl border p-3"
+                aria-label={item.title}
+                className="min-h-11 rounded-xl border p-3 break-words"
               >
-                <span className="text-xs font-semibold text-neutral-500">{item.category}</span>
+                <span className="text-xs font-semibold text-neutral-500 break-words">
+                  {item.category}
+                </span>
                 <span className="mt-1 block font-semibold break-words">{item.title}</span>
               </a>
             ))}
-            <a href={requestFormUrl(origin, slug)} className="rounded-xl border p-3">
-              <span className="text-xs font-semibold text-neutral-500">도움 요청</span>
-              <span className="mt-1 block font-semibold">운영자에게 요청하기</span>
-              <span className="mt-1 block text-xs text-neutral-600">
-                사진 첨부 가능, 접수 후 확인 링크를 드려요.
+            <a
+              href={requestFormUrl(origin, slug)}
+              aria-label={t('requestOperator')}
+              className="min-h-11 rounded-xl border p-3 break-words"
+            >
+              <span className="text-xs font-semibold text-neutral-500 break-words">
+                {t('helpRequest')}
+              </span>
+              <span className="mt-1 block font-semibold break-words">{t('requestOperator')}</span>
+              <span className="mt-1 block text-xs text-neutral-600 break-words">
+                {t('requestHint')}
               </span>
             </a>
           </div>
@@ -213,10 +262,10 @@ export default function PublicGuidePage({
       )}
 
       <section className="mt-8">
-        <h2 className="font-bold">전체 안내</h2>
+        <h2 className="font-bold break-words">{t('allGuides')}</h2>
         {contents.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
-            아직 공개된 안내가 없어요.
+          <p className="mt-3 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600 break-words">
+            {t('noGuides')}
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
@@ -224,9 +273,12 @@ export default function PublicGuidePage({
               <li key={item.id}>
                 <a
                   href={guideContentUrl(origin, slug, item.id)}
-                  className="block rounded-xl border p-3"
+                  aria-label={item.title}
+                  className="block min-h-11 rounded-xl border p-3 break-words"
                 >
-                  <span className="text-xs font-semibold text-neutral-500">{item.category}</span>
+                  <span className="text-xs font-semibold text-neutral-500 break-words">
+                    {item.category}
+                  </span>
                   <span className="mt-0.5 block font-semibold break-words">{item.title}</span>
                 </a>
               </li>
@@ -236,25 +288,36 @@ export default function PublicGuidePage({
       </section>
 
       <section className="mt-8 grid grid-cols-2 gap-2">
-        <a href={checkoutUrl(origin, slug)} className="rounded-xl border p-3">
-          <span className="text-xs font-semibold text-neutral-500">퇴실</span>
-          <span className="mt-1 block font-semibold">퇴실 체크·신고하기</span>
-          <span className="mt-1 block text-xs text-neutral-600">
-            체크리스트를 확인하고 퇴실을 알려 주세요.
+        <a
+          href={checkoutUrl(origin, slug)}
+          aria-label={t('checkoutAction')}
+          className="min-h-11 rounded-xl border p-3 break-words"
+        >
+          <span className="text-xs font-semibold text-neutral-500 break-words">
+            {t('checkout')}
+          </span>
+          <span className="mt-1 block font-semibold break-words">{t('checkoutAction')}</span>
+          <span className="mt-1 block text-xs text-neutral-600 break-words">
+            {t('checkoutHint')}
           </span>
         </a>
-        <a href={feedbackUrl(origin, slug)} className="rounded-xl border p-3">
-          <span className="text-xs font-semibold text-neutral-500">만족도</span>
-          <span className="mt-1 block font-semibold">만족도 남기기</span>
-          <span className="mt-1 block text-xs text-neutral-600">
-            익명으로 남길 수 있어요.
+        <a
+          href={feedbackUrl(origin, slug)}
+          aria-label={t('feedbackAction')}
+          className="min-h-11 rounded-xl border p-3 break-words"
+        >
+          <span className="text-xs font-semibold text-neutral-500 break-words">
+            {t('feedback')}
+          </span>
+          <span className="mt-1 block font-semibold break-words">{t('feedbackAction')}</span>
+          <span className="mt-1 block text-xs text-neutral-600 break-words">
+            {t('feedbackHint')}
           </span>
         </a>
       </section>
 
-      <p className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900">
-        화재·가스 냄새·누수 등 긴급 상황에서는 안전한 곳으로 이동한 뒤 119와 운영자에게
-        연락하세요.
+      <p className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900 break-words">
+        {t('emergency')}
       </p>
     </main>
   )

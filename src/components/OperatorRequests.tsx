@@ -25,6 +25,8 @@ import {
   type RequestEvent,
   type RequestStatus,
 } from '../lib/requests'
+import { formatDateTime } from '../lib/format'
+import { checkAndMarkCooldown } from '../lib/rateLimit'
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
@@ -143,6 +145,11 @@ export default function OperatorRequests({
     setBusy(true)
     setMessage('')
     try {
+      const cooldown = checkAndMarkCooldown(`retry:${notificationId}`, 30_000)
+      if (cooldown > 0) {
+        setMessage(`재발송은 30초에 한 번만 할 수 있어요. ${Math.ceil(cooldown / 1000)}초 뒤 다시 시도해 주세요.`)
+        return
+      }
       await retryNotification(notificationId)
       setMessage('알림을 재발송 대기로 바꿨어요. 발송 작업이 돌면 다시 보냅니다.')
       await reload()
@@ -229,7 +236,7 @@ export default function OperatorRequests({
                   {propertyName(request.propertyId)} · {request.type}
                 </span>
                 <span className="text-xs text-neutral-500">
-                  {new Date(request.createdAt).toLocaleString('ko-KR')}
+                  {formatDateTime(request.createdAt)}
                 </span>
               </span>
               <span className="mt-1 line-clamp-2 block break-words">{request.body}</span>
@@ -312,7 +319,7 @@ export default function OperatorRequests({
                   </span>
                 )}
                 <span className="mt-1 block text-xs text-neutral-500">
-                  {new Date(event.createdAt).toLocaleString('ko-KR')}
+                  {formatDateTime(event.createdAt)}
                 </span>
               </li>
             ))}

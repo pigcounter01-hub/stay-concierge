@@ -1,0 +1,53 @@
+-- RLS/RPC 통합 검증 스크립트 (psql 전용)
+--
+-- 실행 방법: 이 디렉터리(supabase/tests)에서 개발 DB에 연결해 실행한다.
+--   cd supabase/tests
+--   psql "<개발 DB 연결 문자열>" -v ON_ERROR_STOP=1 -f run_all.sql
+-- 연결 문자열은 비밀번호를 포함하는 비밀이므로 파일·문서·채팅에
+-- 기록하지 않는다. 자세한 절차는 docs/rls-verification.md 참고.
+--
+-- 절대 운영 DB에서 실행하지 않는다. 각 파일이 자체 트랜잭션으로
+-- 롤백해 데이터가 남지 않지만, 테스트 데이터 생성과 역할 전환이
+-- 일어나므로 개발 DB 전용이다.
+--
+-- 전제 조건
+-- - 마이그레이션 20261217000000~20261217008000이 모두 적용된 개발 DB.
+--   (auth_consent_deletion_test.sql은 07000 적용 후에만 통과한다)
+-- - rls_isolation_test.sql은 auth.users에 테스트 사용자 2명이 미리
+--   있어야 한다. 파일 안의 UUID(…000a/…000b)를 실제 테스트 사용자
+--   UUID로 바꾸거나, 그 UUID로 사용자를 만들어 둔다. 다른 파일들은
+--   테스트 사용자를 스스로 만들지만 롤백으로 지워지므로 이 파일의
+--   전제를 대신하지 못한다.
+-- - week4/week5 테스트는 "대기 중 알림이 정확히 1건"을 전제하므로,
+--   개발 DB에 처리되지 않은 pending 알림이 남아 있으면 실패할 수 있다.
+--
+-- 롤백 확인 (2026-12-17 각 파일 직접 확인)
+-- - rls_isolation_test.sql: begin; … rollback; 후 결과 select.
+-- - requests_rpc_test.sql: begin; … rollback; 후 결과 select.
+-- - week4_master_notifications_test.sql: begin; … rollback; 후 결과 select.
+-- - week5_checkout_feedback_test.sql: begin; … rollback; 후 결과 select.
+-- - auth_consent_deletion_test.sql: begin; … rollback; (결과 select 없음,
+--   오류 없이 끝나면 통과).
+-- 실패 시: ON_ERROR_STOP=1이면 첫 실패에서 psql이 멈추고, 열려 있던
+-- 트랜잭션은 연결 종료와 함께 롤백된다. 실패한 파일과 FAIL 메시지를
+-- 기록하고 docs/rls-verification.md의 조치 절차를 따른다.
+
+\echo '== 1/6 rls_isolation_test.sql (운영자 A/B 격리, 역할 상승 차단) =='
+\i rls_isolation_test.sql
+
+\echo '== 2/6 requests_rpc_test.sql (공개 접수, 멱등, 토큰, 타 운영자 차단) =='
+\i requests_rpc_test.sql
+
+\echo '== 3/6 week4_master_notifications_test.sql (알림 claim/재발송, 마스터 MFA, 감사 로그) =='
+\i week4_master_notifications_test.sql
+
+\echo '== 4/6 week5_checkout_feedback_test.sql (퇴실 신고, 만족도, 퇴실 알림) =='
+\i week5_checkout_feedback_test.sql
+
+\echo '== 5/6 auth_consent_deletion_test.sql (동의 기록, 탈퇴 준비/익명화, 권한) =='
+\i auth_consent_deletion_test.sql
+
+\echo '== 6/6 ops_safety_global_test.sql (오류 로그, 정지, 동영상, 스팸 규칙) =='
+\i ops_safety_global_test.sql
+
+\echo '== 통합 검증 완료: 위 6개 파일이 모두 오류 없이 끝났으면 통과 ==')
