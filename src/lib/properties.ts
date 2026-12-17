@@ -1,3 +1,5 @@
+import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
+
 export type PropertyType = '원룸' | '오피스텔' | '투룸' | '레지던스'
 
 export interface Property {
@@ -11,6 +13,10 @@ export interface Property {
   published: boolean
   isActive: boolean
   createdAt: string
+  /** 숙소별 퇴실 체크 항목 (운영자 편집 가능) */
+  checkoutItems: string[]
+  /** 외부 플랫폼 후기 링크 (선택). 점수와 무관하게 동일하게 안내한다. */
+  reviewUrl: string
 }
 
 export interface ContentItem {
@@ -81,6 +87,10 @@ export function duplicateProperty(
     published: false,
     isActive: true,
     createdAt: now,
+    // 퇴실 체크 항목과 후기 링크는 안내 콘텐츠처럼 복제한다.
+    // 퇴실 신고·만족도 응답 자체는 복제하지 않는다.
+    checkoutItems: [...(source.checkoutItems ?? DEFAULT_CHECKOUT_ITEMS)],
+    reviewUrl: source.reviewUrl ?? '',
   }
   const copied = contents
     .filter((c) => c.propertyId === source.id)

@@ -2,7 +2,8 @@ export type NotificationStatus = 'pending' | 'sending' | 'sent' | 'failed'
 
 export interface NotificationLog {
   id: string
-  requestId: string
+  requestId: string | null
+  checkoutReportId?: string | null
   eventType: string
   channel: 'email' | 'sms'
   status: NotificationStatus
@@ -19,9 +20,10 @@ export const NOTIFICATION_STATUS_LABELS: Record<NotificationStatus, string> = {
   failed: '발송 실패',
 }
 
-/** 중복 발송 방지 키: 서버 unique(request_id, event_type, channel)와 같은 규칙 */
+/** 중복 발송 방지 키: 서버 부분 unique(요청/퇴실 신고, event_type, channel)와 같은 규칙 */
 export function notificationDedupeKey(input: {
-  requestId: string
+  requestId: string | null
+  checkoutReportId?: string | null
   eventType: string
   channel: string
 }): string {

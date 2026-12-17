@@ -20,6 +20,8 @@ const base: Property = {
   published: true,
   isActive: true,
   createdAt: '2026-12-17T00:00:00Z',
+  checkoutItems: ['개인 물품을 모두 챙겼어요'],
+  reviewUrl: 'https://example.com/review',
 }
 
 describe('운영자 A/B 격리', () => {
@@ -54,6 +56,9 @@ describe('숙소 복제', () => {
     // 복제본은 다시 검수해야 공개된다
     expect(copied[0].visibility).toBe('private')
     expect(copied[0].reviewedAt).toBeNull()
+    // 퇴실 체크 항목·후기 링크는 복제하되 신고·응답은 복제하지 않는다
+    expect(property.checkoutItems).toEqual(base.checkoutItems)
+    expect(property.reviewUrl).toBe(base.reviewUrl)
   })
 })
 
