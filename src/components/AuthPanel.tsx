@@ -16,6 +16,7 @@ import { checkAndMarkCooldown } from '../lib/rateLimit'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
 import { APP_ENV_LABELS } from '../lib/env'
+import { appRootUrl } from '../lib/basePath'
 
 type Mode = 'login' | 'signup' | 'forgot'
 type LegalView = 'terms' | 'privacy' | null
@@ -51,7 +52,8 @@ export default function AuthPanel({
   const [showResend, setShowResend] = useState(false)
   const { locale } = useI18n()
 
-  const origin = window.location.origin
+  // GitHub Pages처럼 하위 경로 배포에서도 앱 루트로 돌아오게 base를 포함한다.
+  const origin = appRootUrl(window.location.origin)
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()

@@ -1,3 +1,4 @@
+import { appUrl, BASE_PATH, stripBasePath } from './basePath'
 import type { ContentItem } from './properties'
 
 /** 공개 안내에 나갈 수 있는 항목: 공개 설정 + 검수 완료만 */
@@ -31,8 +32,8 @@ export type Route =
   | { kind: 'checkout'; slug: string }
   | { kind: 'feedback'; slug: string }
 
-export function parseRoute(pathname: string): Route {
-  const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent)
+export function parseRoute(pathname: string, basePath: string = BASE_PATH): Route {
+  const parts = stripBasePath(pathname, basePath).split('/').filter(Boolean).map(decodeURIComponent)
   if (parts[0] === 'g' && parts[1] && parts.length === 2) {
     return { kind: 'guide', slug: parts[1] }
   }
@@ -54,10 +55,15 @@ export function parseRoute(pathname: string): Route {
   return { kind: 'operator' }
 }
 
-export function guideUrl(origin: string, slug: string): string {
-  return `${origin}/g/${encodeURIComponent(slug)}`
+export function guideUrl(origin: string, slug: string, basePath: string = BASE_PATH): string {
+  return appUrl(origin, `/g/${encodeURIComponent(slug)}`, basePath)
 }
 
-export function guideContentUrl(origin: string, slug: string, contentId: string): string {
-  return `${origin}/g/${encodeURIComponent(slug)}/c/${encodeURIComponent(contentId)}`
+export function guideContentUrl(
+  origin: string,
+  slug: string,
+  contentId: string,
+  basePath: string = BASE_PATH,
+): string {
+  return appUrl(origin, `/g/${encodeURIComponent(slug)}/c/${encodeURIComponent(contentId)}`, basePath)
 }
