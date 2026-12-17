@@ -51,7 +51,7 @@ export function validateGuidePhotoFile(
   stage: 'original' | 'upload' = 'original',
 ): string | null {
   if (!guidePhotoMimeType(file)) {
-    return '안내 사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.'
+    return '사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.'
   }
   if (file.size <= 0) return '빈 파일은 올릴 수 없어요.'
   const limit =
@@ -86,7 +86,7 @@ export function buildGuidePhotoPath(parts: GuidePhotoPathParts): string {
     !UUID_PATTERN.test(parts.fileId) ||
     !Object.values(EXTENSION_BY_MIME).includes(extension)
   ) {
-    throw new Error('안내 사진 저장 경로를 만들 수 없어요.')
+    throw new Error('사진 저장 경로를 만들 수 없어요.')
   }
   return `${parts.ownerId}/${parts.propertyId}/${parts.contentId}/${parts.fileId}.${extension}`
 }
@@ -138,6 +138,70 @@ export function extractGuidePhotoPath(imageUrl: string): string | null {
   }
 }
 
+export interface CoverPhotoPathParts {
+  ownerId: string
+  propertyId: string
+  fileId: string
+  extension: string
+}
+
+/** 숙소 대표사진 경로 규칙: owner_id/property_id/cover/file_id.ext */
+export function buildCoverPhotoPath(parts: CoverPhotoPathParts): string {
+  const extension = parts.extension.toLowerCase().replace(/^\./, '')
+  if (
+    !UUID_PATTERN.test(parts.ownerId) ||
+    !UUID_PATTERN.test(parts.propertyId) ||
+    !UUID_PATTERN.test(parts.fileId) ||
+    !Object.values(EXTENSION_BY_MIME).includes(extension)
+  ) {
+    throw new Error('대표사진 저장 경로를 만들 수 없어요.')
+  }
+  return `${parts.ownerId}/${parts.propertyId}/cover/${parts.fileId}.${extension}`
+}
+
+export function parseCoverPhotoPath(path: string): CoverPhotoPathParts | null {
+  const segments = path.split('/')
+  if (segments.length !== 4 || segments[2] !== 'cover') return null
+  const [ownerId, propertyId, , fileName] = segments
+  const match = /^([0-9a-f-]{36})\.(jpg|png|webp)$/i.exec(fileName)
+  if (!match) return null
+  const parts = {
+    ownerId,
+    propertyId,
+    fileId: match[1],
+    extension: match[2].toLowerCase(),
+  }
+  try {
+    return buildCoverPhotoPath(parts) === path ? parts : null
+  } catch {
+    return null
+  }
+}
+
+export function isCoverPhotoPathFor(
+  path: string,
+  expected: { ownerId: string; propertyId: string },
+): boolean {
+  const parsed = parseCoverPhotoPath(path)
+  return Boolean(
+    parsed && parsed.ownerId === expected.ownerId && parsed.propertyId === expected.propertyId,
+  )
+}
+
+/** cover_image_url에 저장된 공개 주소에서 대표사진 업로드 경로만 꺼낸다. */
+export function extractCoverPhotoPath(imageUrl: string): string | null {
+  const marker = `/storage/v1/object/public/${GUIDE_PHOTOS_BUCKET}/`
+  const index = imageUrl.indexOf(marker)
+  if (index < 0) return null
+  const rawPath = imageUrl.slice(index + marker.length).split(/[?#]/)[0]
+  try {
+    const path = decodeURIComponent(rawPath)
+    return parseCoverPhotoPath(path) ? path : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * 안내 사진은 공개 버킷에 올라가므로 원본을 그대로 올리지 않는다.
  * 캔버스 재인코딩으로 EXIF(위치정보 포함)를 제거하고 긴 변을 1600px로 줄인다.
@@ -147,7 +211,7 @@ export async function prepareGuidePhoto(file: File): Promise<File> {
   const originalError = validateGuidePhotoFile(file, 'original')
   if (originalError) throw new Error(originalError)
   const mimeType = guidePhotoMimeType(file)
-  if (!mimeType) throw new Error('안내 사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
+  if (!mimeType) throw new Error('사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
 
   let prepared: File
   try {
@@ -190,3 +254,6 @@ export async function prepareGuidePhoto(file: File): Promise<File> {
   if (uploadError) throw new Error(uploadError)
   return prepared
 }
+
+/** 대표사진도 안내 사진과 같은 압축·EXIF 제거 규칙을 쓴다. */
+export const prepareCoverPhoto = prepareGuidePhoto

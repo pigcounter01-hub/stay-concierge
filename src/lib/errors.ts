@@ -8,6 +8,7 @@ export type ErrorEventType =
   | 'api_error'
   | 'render_error'
   | 'guide_photo_cleanup_failed'
+  | 'cover_photo_cleanup_failed'
 
 export function sanitizeErrorText(text: string): string {
   return text

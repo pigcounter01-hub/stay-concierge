@@ -9,6 +9,7 @@ import {
 import { supabase } from './supabase'
 import {
   GUIDE_PHOTOS_BUCKET,
+  buildCoverPhotoPath,
   buildGuidePhotoPath,
   guidePhotoExtension,
   guidePhotoMimeType,
@@ -28,6 +29,7 @@ interface PropertyRow {
   public_slug: string
   contact_guide: string
   cover_image_url: string
+  cover_image_storage_path?: string | null
   published: boolean
   is_active: boolean
   created_at: string
@@ -52,7 +54,7 @@ interface ContentRow {
 }
 
 const PROPERTY_COLUMNS =
-  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,published,is_active,created_at,checkout_items,review_url'
+  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,published,is_active,created_at,checkout_items,review_url'
 const CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at'
 
@@ -74,6 +76,7 @@ function toProperty(row: PropertyRow): Property {
     publicSlug: row.public_slug,
     contactGuide: row.contact_guide,
     coverImageUrl: row.cover_image_url,
+    coverImageStoragePath: row.cover_image_storage_path ?? '',
     published: row.published,
     isActive: row.is_active,
     createdAt: row.created_at,
@@ -141,6 +144,7 @@ export async function insertProperty(property: Property): Promise<Property> {
       public_slug: property.publicSlug,
       contact_guide: property.contactGuide,
       cover_image_url: property.coverImageUrl,
+      cover_image_storage_path: property.coverImageStoragePath ?? '',
       published: property.published,
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
@@ -160,6 +164,7 @@ export async function updateProperty(property: Property): Promise<Property> {
       type: property.type,
       contact_guide: property.contactGuide,
       cover_image_url: property.coverImageUrl,
+      cover_image_storage_path: property.coverImageStoragePath ?? '',
       published: property.published,
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
@@ -227,7 +232,7 @@ export async function uploadGuidePhoto(input: {
   const validationError = validateGuidePhotoFile(input.file, 'upload')
   if (validationError) throw new Error(validationError)
   const mimeType = guidePhotoMimeType(input.file)
-  if (!mimeType) throw new Error('안내 사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
+  if (!mimeType) throw new Error('사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
   const imageStoragePath = buildGuidePhotoPath({
     ownerId: input.ownerId,
     propertyId: input.propertyId,
@@ -286,6 +291,69 @@ export async function copyGuidePhoto(input: {
   if (error) throw new Error(error.message)
   const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(imageStoragePath)
   return { imageUrl: data.publicUrl, imageStoragePath }
+}
+
+export interface UploadedCoverPhoto {
+  coverImageUrl: string
+  coverImageStoragePath: string
+}
+
+/**
+ * 숙소 대표사진 업로드. 경로는 owner/property/cover 규칙을 따르고,
+ * Storage RLS가 본인 숙소인지 다시 검증한다.
+ * 숙소 행이 먼저 저장돼 있어야 정책이 열린다.
+ */
+export async function uploadCoverPhoto(input: {
+  ownerId: string
+  propertyId: string
+  file: File
+}): Promise<UploadedCoverPhoto> {
+  const validationError = validateGuidePhotoFile(input.file, 'upload')
+  if (validationError) throw new Error(validationError)
+  const mimeType = guidePhotoMimeType(input.file)
+  if (!mimeType) throw new Error('사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
+  const coverImageStoragePath = buildCoverPhotoPath({
+    ownerId: input.ownerId,
+    propertyId: input.propertyId,
+    fileId: crypto.randomUUID(),
+    extension: guidePhotoExtension(mimeType),
+  })
+  const db = client()
+  const { error } = await db.storage
+    .from(GUIDE_PHOTOS_BUCKET)
+    .upload(coverImageStoragePath, input.file, {
+      contentType: mimeType,
+      cacheControl: '31536000',
+      upsert: false,
+    })
+  if (error) throw new Error(error.message)
+  const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(coverImageStoragePath)
+  return { coverImageUrl: data.publicUrl, coverImageStoragePath }
+}
+
+/** 대표사진 파일 정리. 안내 사진과 같은 버킷·기준을 쓴다. */
+export const deleteCoverPhoto = deleteGuidePhoto
+
+/** 숙소 복제 시 대표사진을 새 숙소 전용 cover 경로로 복사한다. */
+export async function copyCoverPhoto(input: {
+  sourcePath: string
+  ownerId: string
+  propertyId: string
+}): Promise<UploadedCoverPhoto> {
+  const extension = input.sourcePath.split('.').pop()?.toLowerCase() ?? ''
+  const coverImageStoragePath = buildCoverPhotoPath({
+    ownerId: input.ownerId,
+    propertyId: input.propertyId,
+    fileId: crypto.randomUUID(),
+    extension,
+  })
+  const db = client()
+  const { error } = await db.storage
+    .from(GUIDE_PHOTOS_BUCKET)
+    .copy(input.sourcePath, coverImageStoragePath)
+  if (error) throw new Error(error.message)
+  const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(coverImageStoragePath)
+  return { coverImageUrl: data.publicUrl, coverImageStoragePath }
 }
 
 export interface PublicGuide {
@@ -726,6 +794,7 @@ function toMasterProperty(row: Record<string, unknown>): MasterProperty {
     publicSlug: row.public_slug as string,
     contactGuide: (row.contact_guide as string) ?? '',
     coverImageUrl: (row.cover_image_url as string) ?? '',
+    coverImageStoragePath: (row.cover_image_storage_path as string) ?? '',
     published: Boolean(row.published),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at as string,

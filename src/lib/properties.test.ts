@@ -16,7 +16,8 @@ const base: Property = {
   type: '원룸',
   publicSlug: '신촌-원룸',
   contactGuide: '플랫폼 메시지로 연락',
-  coverImageUrl: '',
+  coverImageUrl: 'https://example.supabase.co/storage/v1/object/public/guide-photos/a/b/cover/c.jpg',
+  coverImageStoragePath: 'a/b/cover/c.jpg',
   published: true,
   isActive: true,
   createdAt: '2026-12-17T00:00:00Z',
@@ -59,6 +60,8 @@ describe('숙소 복제', () => {
     // 퇴실 체크 항목·후기 링크는 복제하되 신고·응답은 복제하지 않는다
     expect(property.checkoutItems).toEqual(base.checkoutItems)
     expect(property.reviewUrl).toBe(base.reviewUrl)
+    // 대표사진 업로드 경로는 원본 숙소 전용이라 복제본에 넘기지 않는다
+    expect(property.coverImageStoragePath).toBe('')
   })
 })
 
