@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import type { Locale } from './i18nCore'
 import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
 import { normalizeCoverPhotos } from './boardFeatures'
 

@@ -26,14 +26,14 @@ import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { compressImage } from '../lib/image'
 
 
-const REQUEST_TYPE_LABEL_KEYS: Record<RequestType, import('../lib/i18n').MessageKey> = {
+const REQUEST_TYPE_LABEL_KEYS: Record<RequestType, import('../lib/i18nCore').MessageKey> = {
   생활용품: 'requestTypeSupplies',
   청결: 'requestTypeCleanliness',
   시설: 'requestTypeFacility',
   기타: 'requestTypeOther',
 }
 
-const STATUS_LABEL_KEYS: Record<keyof typeof STATUS_LABELS, import('../lib/i18n').MessageKey> = {
+const STATUS_LABEL_KEYS: Record<keyof typeof STATUS_LABELS, import('../lib/i18nCore').MessageKey> = {
   received: 'statusReceived',
   in_progress: 'statusInProgress',
   completed: 'statusCompleted',

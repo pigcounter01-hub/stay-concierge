@@ -1,6 +1,6 @@
 import { appUrl, BASE_PATH } from './basePath'
 import { validateSpamRules } from './spam'
-import type { Locale } from './i18n'
+import type { Locale } from './i18nCore'
 
 export const REQUEST_TYPES = ['생활용품', '청결', '시설', '기타'] as const
 export type RequestType = (typeof REQUEST_TYPES)[number]

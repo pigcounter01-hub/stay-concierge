@@ -1,4 +1,4 @@
-import { MESSAGES, type Locale } from './i18n'
+import { getMessages, type Locale } from './i18nCore'
 // MFA(TOTP 인증 앱) 등록·검증·해제와 aal2 승급 판정.
 // 순수 로직(코드 형식, 승급 판정, 오류 변환)은 단위 테스트 대상이고,
 // Supabase 호출 래퍼는 실패 시 locale 메시지를 담은 Error를 던진다.
@@ -47,8 +47,8 @@ export function normalizeTotpCode(input: string): string {
 /** TOTP 코드는 6자리 숫자다. 통과하면 null, 아니면 locale 안내를 돌려준다. */
 export function validateTotpCode(input: string, locale: Locale = 'ko'): string | null {
   const code = normalizeTotpCode(input)
-  if (!code) return MESSAGES[locale].mfaCodeRequired
-  if (!/^\d{6}$/.test(code)) return MESSAGES[locale].mfaCodeFormat
+  if (!code) return getMessages(locale).mfaCodeRequired
+  if (!/^\d{6}$/.test(code)) return getMessages(locale).mfaCodeFormat
   return null
 }
 
@@ -95,7 +95,7 @@ export function mfaErrorMessage(
   error: { code?: string; message?: string } | null | undefined,
   locale: Locale = 'ko',
 ): string {
-  const m = MESSAGES[locale]
+  const m = getMessages(locale)
   if (!error) return m.mfaErrFailed
   const code = error.code ?? ''
   const message = (error.message ?? '').toLowerCase()
@@ -152,7 +152,7 @@ export function mfaErrorMessage(
 
 function requireSupabase(locale: Locale = 'ko') {
   if (!supabase) {
-    throw new Error(MESSAGES[locale].mfaErrDemoEnroll)
+    throw new Error(getMessages(locale).mfaErrDemoEnroll)
   }
   return supabase
 }
@@ -250,7 +250,7 @@ export async function reauthenticateWithPassword(
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
   if (!url || !anonKey) {
-    throw new Error(MESSAGES[locale].mfaErrDemoPassword)
+    throw new Error(getMessages(locale).mfaErrDemoPassword)
   }
   const tempClient = createClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },

@@ -16,7 +16,6 @@ import {
   loadDemoAccess,
   saveDemoAccess,
 } from './lib/demoGuide'
-import QrCode from './components/QrCode'
 import AuthPanel from './components/AuthPanel'
 import PasswordInput from './components/PasswordInput'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
@@ -74,6 +73,7 @@ import {
 } from './lib/boardFeatures'
 import { needsMfaStepUp } from './lib/mfa'
 
+const QrCode = lazy(() => import('./components/QrCode'))
 const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
 const GuestRequestPages = lazy(() => import('./components/GuestRequestPage'))
 const CheckoutPages = lazy(() => import('./components/CheckoutPage'))
@@ -138,14 +138,14 @@ import {
 const TYPES: PropertyType[] = ['원룸', '오피스텔', '투룸', '레지던스']
 
 // 저장값(한국어)은 그대로 두고 표시 라벨만 번역한다.
-const TYPE_LABEL_KEYS: Record<PropertyType, import('./lib/i18n').MessageKey> = {
+const TYPE_LABEL_KEYS: Record<PropertyType, import('./lib/i18nCore').MessageKey> = {
   원룸: 'typeStudio',
   오피스텔: 'typeOfficetel',
   투룸: 'typeTwoRoom',
   레지던스: 'typeResidence',
 }
 
-const CATEGORY_LABEL_KEYS: Record<string, import('./lib/i18n').MessageKey> = {
+const CATEGORY_LABEL_KEYS: Record<string, import('./lib/i18nCore').MessageKey> = {
   와이파이: 'catWifi',
   냉난방: 'catClimate',
   온수: 'catHotWater',
@@ -1417,6 +1417,7 @@ function OperatorApp() {
             <p className="mt-1 text-sm text-neutral-600">
               {t('qrPrintHint')}
             </p>
+            <Suspense fallback={<p className="mt-3 text-sm text-neutral-600">{t('loading')}</p>}>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <QrCode
                 url={guideUrl(origin, selected.publicSlug)}
@@ -1432,6 +1433,7 @@ function OperatorApp() {
                 />
               ))}
             </div>
+            </Suspense>
           </section>
         </>
       )}

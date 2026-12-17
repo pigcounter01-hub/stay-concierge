@@ -25,7 +25,8 @@ import {
 } from '../lib/master'
 import type { PropertyType } from '../lib/properties'
 import { formatDate, formatDateTime } from '../lib/format'
-import { useI18n, type Locale } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
+import type { Locale } from '../lib/i18nCore'
 import { messageText } from '../lib/messageText'
 
 const errorMessage = friendlyErrorMessage

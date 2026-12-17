@@ -1,4 +1,4 @@
-import { MESSAGES, type Locale } from './i18n'
+import { getMessages, type Locale } from './i18nCore'
 /** 알림 채널. SMS 등 새 채널은 여기에 추가하고 Edge Function 발송기를 붙인다. */
 export type NotificationChannel = 'email' | 'sms'
 
@@ -56,9 +56,9 @@ export function failedNotifications(logs: NotificationLog[]): NotificationLog[] 
 
 export function validateNotificationEmail(email: string, locale: Locale = 'ko'): string | null {
   const trimmed = email.trim()
-  if (!trimmed) return MESSAGES[locale].notifyEmailRequired
+  if (!trimmed) return getMessages(locale).notifyEmailRequired
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
-    return MESSAGES[locale].notifyEmailInvalid
+    return getMessages(locale).notifyEmailInvalid
   }
   return null
 }
@@ -70,10 +70,10 @@ export function notificationErrorLabel(
 ): string {
   if (!errorMessage) return ''
   if (errorMessage.startsWith('email_not_configured')) {
-    return MESSAGES[locale].notifyErrNotConfigured
+    return getMessages(locale).notifyErrNotConfigured
   }
   if (errorMessage.startsWith('no_recipient')) {
-    return MESSAGES[locale].notifyErrNoRecipient
+    return getMessages(locale).notifyErrNoRecipient
   }
   return errorMessage
 }

@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import type { Locale } from './i18nCore'
 
 /**
  * 운영자가 입력한 외부 URL을 공개 화면에 그대로 넣으면
