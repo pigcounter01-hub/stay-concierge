@@ -7,6 +7,7 @@ export type ErrorEventType =
   | 'unhandled_rejection'
   | 'api_error'
   | 'render_error'
+  | 'guide_photo_cleanup_failed'
 
 export function sanitizeErrorText(text: string): string {
   return text

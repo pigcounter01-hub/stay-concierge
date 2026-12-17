@@ -11,7 +11,7 @@
 -- 일어나므로 개발 DB 전용이다.
 --
 -- 전제 조건
--- - 마이그레이션 20261217000000~20261217008000이 모두 적용된 개발 DB.
+-- - 마이그레이션 20261217000000~20261217009000이 모두 적용된 개발 DB.
 --   (auth_consent_deletion_test.sql은 07000 적용 후에만 통과한다)
 -- - rls_isolation_test.sql은 auth.users에 테스트 사용자 2명이 미리
 --   있어야 한다. 파일 안의 UUID(…000a/…000b)를 실제 테스트 사용자
@@ -32,22 +32,25 @@
 -- 트랜잭션은 연결 종료와 함께 롤백된다. 실패한 파일과 FAIL 메시지를
 -- 기록하고 docs/rls-verification.md의 조치 절차를 따른다.
 
-\echo '== 1/6 rls_isolation_test.sql (운영자 A/B 격리, 역할 상승 차단) =='
+\echo '== 1/7 rls_isolation_test.sql (운영자 A/B 격리, 역할 상승 차단) =='
 \i rls_isolation_test.sql
 
-\echo '== 2/6 requests_rpc_test.sql (공개 접수, 멱등, 토큰, 타 운영자 차단) =='
+\echo '== 2/7 requests_rpc_test.sql (공개 접수, 멱등, 토큰, 타 운영자 차단) =='
 \i requests_rpc_test.sql
 
-\echo '== 3/6 week4_master_notifications_test.sql (알림 claim/재발송, 마스터 MFA, 감사 로그) =='
+\echo '== 3/7 week4_master_notifications_test.sql (알림 claim/재발송, 마스터 MFA, 감사 로그) =='
 \i week4_master_notifications_test.sql
 
-\echo '== 4/6 week5_checkout_feedback_test.sql (퇴실 신고, 만족도, 퇴실 알림) =='
+\echo '== 4/7 week5_checkout_feedback_test.sql (퇴실 신고, 만족도, 퇴실 알림) =='
 \i week5_checkout_feedback_test.sql
 
-\echo '== 5/6 auth_consent_deletion_test.sql (동의 기록, 탈퇴 준비/익명화, 권한) =='
+\echo '== 5/7 auth_consent_deletion_test.sql (동의 기록, 탈퇴 준비/익명화, 권한) =='
 \i auth_consent_deletion_test.sql
 
-\echo '== 6/6 ops_safety_global_test.sql (오류 로그, 정지, 동영상, 스팸 규칙) =='
+\echo '== 6/7 ops_safety_global_test.sql (오류 로그, 정지, 동영상, 스팸 규칙) =='
 \i ops_safety_global_test.sql
 
-\echo '== 통합 검증 완료: 위 6개 파일이 모두 오류 없이 끝났으면 통과 ==')
+\echo '== 7/7 guide_photo_upload_test.sql (안내 사진 버킷·경로·정지·탈퇴 경로) =='
+\i guide_photo_upload_test.sql
+
+\echo '== 통합 검증 완료: 위 7개 파일이 모두 오류 없이 끝났으면 통과 ==')

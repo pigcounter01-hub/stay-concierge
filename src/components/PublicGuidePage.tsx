@@ -7,6 +7,34 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 
+function GuideImage({
+  src,
+  alt,
+  className,
+}: {
+  src: string
+  alt: string
+  className: string
+}) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-600 break-words">
+        사진을 불러오지 못했어요. 아래 안내를 확인해 주세요.
+      </p>
+    )
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  )
+}
+
 export default function PublicGuidePage({
   slug,
   contentId,
@@ -115,7 +143,8 @@ export default function PublicGuidePage({
               </p>
             )}
             {selected.imageUrl && (
-              <img
+              <GuideImage
+                key={selected.imageUrl}
                 src={selected.imageUrl}
                 alt={selected.title}
                 className="mt-4 w-full rounded-xl border object-cover"
@@ -220,7 +249,8 @@ export default function PublicGuidePage({
         {property.type} {t('livingGuide')}
       </p>
       {property.coverImageUrl && (
-        <img
+        <GuideImage
+          key={property.coverImageUrl}
           src={property.coverImageUrl}
           alt={property.name}
           className="mt-4 w-full rounded-xl border object-cover"

@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ChangeEvent,
   type FormEvent,
 } from 'react'
 import { DEMO_CONTENTS_KEY, DEMO_PROPERTIES_KEY } from './lib/demoGuide'
@@ -12,7 +13,9 @@ import QrCode from './components/QrCode'
 import AuthPanel from './components/AuthPanel'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
+  copyGuidePhoto,
   deleteContent,
+  deleteGuidePhoto,
   fetchContents,
   fetchMyProfile,
   fetchMyProperties,
@@ -20,6 +23,7 @@ import {
   insertProperty,
   saveContent,
   updateProperty,
+  uploadGuidePhoto,
 } from './lib/api'
 import {
   duplicateProperty,
@@ -37,6 +41,8 @@ import { APP_ENV_LABELS } from './lib/env'
 import { LanguageSwitcher } from './lib/i18n'
 import { validateVideoUrl } from './lib/media'
 import { isFeatureEnabled } from './lib/features'
+import { prepareGuidePhoto, validateGuidePhotoFile } from './lib/guidePhoto'
+import { reportError } from './lib/errors'
 
 const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
 const GuestRequestPages = lazy(() => import('./components/GuestRequestPage'))
@@ -361,11 +367,48 @@ function OperatorApp() {
         new Date().toISOString(),
       )
       const saved = demo ? property : await insertProperty(property)
-      const inserted = demo ? copied : await insertContents(copied)
+      let inserted = demo ? copied : await insertContents(copied)
+      let photoCopyFailures = 0
+      if (!demo) {
+        const sourceByIndex = sourceContents.filter((c) => c.propertyId === p.id)
+        const next: ContentItem[] = []
+        for (const [index, item] of inserted.entries()) {
+          const sourcePath = sourceByIndex[index]?.imageStoragePath ?? ''
+          if (!sourcePath) {
+            next.push(item)
+            continue
+          }
+          try {
+            const copiedPhoto = await copyGuidePhoto({
+              sourcePath,
+              ownerId: saved.ownerId,
+              propertyId: saved.id,
+              contentId: item.id,
+            })
+            next.push(
+              await saveContent({
+                ...item,
+                imageUrl: copiedPhoto.imageUrl,
+                imageStoragePath: copiedPhoto.imageStoragePath,
+              }),
+            )
+          } catch (err) {
+            // 원본 파일을 공유하면 원본 삭제 시 복제본 사진이 깨지므로 비운다.
+            photoCopyFailures += 1
+            void reportError('guide_photo_cleanup_failed', err)
+            next.push(await saveContent({ ...item, imageUrl: '', imageStoragePath: '' }))
+          }
+        }
+        inserted = next
+      }
       setProperties((prev) => [...prev, saved])
       setContents((prev) => [...prev, ...inserted])
       setSelectedId(saved.id)
-      setMessage('숙소를 복제했어요. 새 숙소와 안내는 미발행·미검수 상태입니다.')
+      setMessage(
+        photoCopyFailures
+          ? `숙소를 복제했어요. 안내 사진 ${photoCopyFailures}장은 복사하지 못해 비워 뒀습니다.`
+          : '숙소를 복제했어요. 새 숙소와 안내는 미발행·미검수 상태입니다.',
+      )
     } catch (err) {
       setMessage(`복제하지 못했어요: ${errorMessage(err)}`)
     } finally {
@@ -774,6 +817,20 @@ function ContentEditor({
   const [visibility, setVisibility] = useState<'public' | 'private'>('private')
   const [sortOrder, setSortOrder] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null)
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('')
+  const [photoPreviewFailed, setPhotoPreviewFailed] = useState(false)
+  const [removePhoto, setRemovePhoto] = useState(false)
+  const [photoStatus, setPhotoStatus] = useState('')
+
+  function clearSelectedPhoto() {
+    setSelectedPhoto(null)
+    setPhotoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return ''
+    })
+    setPhotoStatus('')
+  }
 
   function resetForm() {
     setEditingId(null)
@@ -786,6 +843,9 @@ function ContentEditor({
     setVideoUrl('')
     setVisibility('private')
     setSortOrder((contents.length + 1) * 10)
+    setRemovePhoto(false)
+    setPhotoPreviewFailed(false)
+    clearSelectedPhoto()
   }
 
   function startEdit(item: ContentItem) {
@@ -799,16 +859,57 @@ function ContentEditor({
     setVideoUrl(item.videoUrl ?? '')
     setVisibility(item.visibility)
     setSortOrder(item.sortOrder)
+    setRemovePhoto(false)
+    setPhotoPreviewFailed(false)
+    clearSelectedPhoto()
   }
 
-  async function persist(item: ContentItem, doneMessage: string) {
+  function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null
+    event.target.value = ''
+    if (!file) return
+    if (demo) {
+      onMessage('데모 모드에서는 사진을 업로드할 수 없어요. 사진 URL을 입력해 주세요.')
+      return
+    }
+    const error = validateGuidePhotoFile(file, 'original')
+    if (error) {
+      onMessage(error)
+      return
+    }
+    clearSelectedPhoto()
+    setSelectedPhoto(file)
+    setPhotoPreviewUrl(URL.createObjectURL(file))
+    setRemovePhoto(false)
+    setPhotoPreviewFailed(false)
+    setPhotoStatus('선택한 사진은 저장할 때 압축해 업로드합니다.')
+  }
+
+  async function persist(
+    item: ContentItem,
+    doneMessage?: string,
+    currentContents: ContentItem[] = contents,
+  ): Promise<{ saved: ContentItem; next: ContentItem[] }> {
     const saved = demo ? item : await saveContent(item)
-    const exists = contents.some((c) => c.id === saved.id)
-    onChange(
-      exists ? contents.map((c) => (c.id === saved.id ? saved : c)) : [...contents, saved],
-    )
-    onMessage(doneMessage)
-    return saved
+    const exists = currentContents.some((c) => c.id === saved.id)
+    const next = exists
+      ? currentContents.map((c) => (c.id === saved.id ? saved : c))
+      : [...currentContents, saved]
+    onChange(next)
+    if (doneMessage) onMessage(doneMessage)
+    return { saved, next }
+  }
+
+  async function cleanupGuidePhoto(path: string): Promise<boolean> {
+    if (!path || demo) return true
+    const ok = await deleteGuidePhoto(path)
+    if (!ok) {
+      void reportError(
+        'guide_photo_cleanup_failed',
+        new Error('이전 안내 사진 파일을 정리하지 못했습니다.'),
+      )
+    }
+    return ok
   }
 
   async function handleSave(e: FormEvent) {
@@ -823,31 +924,116 @@ function ContentEditor({
       onMessage(videoError)
       return
     }
+    if (selectedPhoto && demo) {
+      onMessage('데모 모드에서는 사진을 업로드할 수 없어요. 사진 URL을 입력해 주세요.')
+      return
+    }
+
     const existing = contents.find((c) => c.id === editingId)
-    const item: ContentItem = {
-      id: editingId ?? crypto.randomUUID(),
+    const contentId = editingId ?? crypto.randomUUID()
+    const oldImageUrl = existing?.imageUrl ?? ''
+    const oldStoragePath = existing?.imageStoragePath ?? ''
+    const manualImageUrl = removePhoto ? '' : imageUrl.trim()
+    const photoChanged =
+      Boolean(selectedPhoto) || removePhoto || manualImageUrl !== oldImageUrl
+    const contentChanged =
+      !existing ||
+      existing.body !== body ||
+      existing.title !== title.trim() ||
+      photoChanged
+
+    // 업로드 정책은 안내 행이 있어야 열리므로 먼저 안내를 저장한다.
+    // 새 사진을 올리는 동안에는 기존 사진을 그대로 둬서 실패해도 안내가 깨지지 않는다.
+    const baseItem: ContentItem = {
+      id: contentId,
       propertyId: property.id,
       category,
       title: title.trim(),
       body,
       productName: productName.trim(),
       linkUrl: linkUrl.trim(),
-      imageUrl: imageUrl.trim(),
+      imageUrl: selectedPhoto ? oldImageUrl : manualImageUrl,
+      imageStoragePath: selectedPhoto
+        ? oldStoragePath
+        : manualImageUrl === oldImageUrl
+          ? oldStoragePath
+          : '',
       videoUrl: videoUrl.trim(),
       visibility,
       sortOrder,
-      // 내용을 고치면 다시 검수해야 공개된다.
-      reviewedAt:
-        existing && existing.body === body && existing.title === title.trim()
-          ? existing.reviewedAt
-          : null,
+      // 제목·본문·사진을 고치면 다시 검수해야 공개된다.
+      reviewedAt: contentChanged ? null : (existing?.reviewedAt ?? null),
     }
+
     setBusy(true)
+    setPhotoStatus(selectedPhoto ? '안내를 저장하는 중…' : '')
+    let baseSaved: ContentItem
+    let currentContents: ContentItem[]
     try {
-      await persist(item, '안내를 저장했어요.')
-      resetForm()
+      const result = await persist(baseItem)
+      baseSaved = result.saved
+      currentContents = result.next
+      setEditingId(baseSaved.id)
     } catch (err) {
+      setPhotoStatus('')
       onMessage(`안내를 저장하지 못했어요: ${errorMessage(err)}`)
+      setBusy(false)
+      return
+    }
+
+    try {
+      if (selectedPhoto) {
+        setPhotoStatus('사진을 압축하는 중… (위치정보 제거, 긴 변 1600px)')
+        const prepared = await prepareGuidePhoto(selectedPhoto)
+        setPhotoStatus('사진을 업로드하는 중…')
+        const uploaded = await uploadGuidePhoto({
+          ownerId: property.ownerId,
+          propertyId: property.id,
+          contentId: baseSaved.id,
+          file: prepared,
+        })
+        try {
+          await persist(
+            {
+              ...baseSaved,
+              imageUrl: uploaded.imageUrl,
+              imageStoragePath: uploaded.imageStoragePath,
+            },
+            undefined,
+            currentContents,
+          )
+        } catch (err) {
+          // 안내에 연결되지 않은 새 파일은 남기지 않는다.
+          await cleanupGuidePhoto(uploaded.imageStoragePath)
+          throw err
+        }
+        const cleanupOk =
+          oldStoragePath && oldStoragePath !== uploaded.imageStoragePath
+            ? await cleanupGuidePhoto(oldStoragePath)
+            : true
+        resetForm()
+        onMessage(
+          cleanupOk
+            ? '안내와 사진을 저장했어요.'
+            : '안내와 사진은 저장했어요. 이전 사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+        )
+        return
+      }
+
+      const cleanupOk =
+        oldStoragePath && baseSaved.imageStoragePath !== oldStoragePath
+          ? await cleanupGuidePhoto(oldStoragePath)
+          : true
+      resetForm()
+      onMessage(
+        cleanupOk
+          ? '안내를 저장했어요.'
+          : '안내는 저장했어요. 이전 사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+      )
+    } catch (err) {
+      // 안내 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
+      setPhotoStatus('사진 저장에 실패했어요. 다시 저장하면 재시도합니다.')
+      onMessage(`안내는 저장했지만 사진은 저장하지 못했어요: ${errorMessage(err)}`)
     } finally {
       setBusy(false)
     }
@@ -860,7 +1046,12 @@ function ContentEditor({
       if (!demo) await deleteContent(item.id)
       onChange(contents.filter((c) => c.id !== item.id))
       if (editingId === item.id) resetForm()
-      onMessage('안내를 삭제했어요.')
+      const cleanupOk = await cleanupGuidePhoto(item.imageStoragePath ?? '')
+      onMessage(
+        cleanupOk
+          ? '안내를 삭제했어요.'
+          : '안내는 삭제했어요. 사진 파일 정리에 실패해 오류 로그에 기록했습니다.',
+      )
     } catch (err) {
       onMessage(`삭제하지 못했어요: ${errorMessage(err)}`)
     } finally {
@@ -931,12 +1122,6 @@ function ContentEditor({
             className="w-full rounded-lg border p-3"
           />
           <input
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-            placeholder="사진 URL (선택)"
-            className="w-full rounded-lg border p-3"
-          />
-          <input
             value={videoUrl}
             onChange={(e) => setVideoUrl(e.target.value)}
             placeholder="동영상 URL (선택, https MP4/WebM/MOV)"
@@ -950,6 +1135,111 @@ function ContentEditor({
             className="w-full rounded-lg border p-3"
           />
         </div>
+        <fieldset className="rounded-lg border p-3">
+          <legend className="px-1 text-sm font-semibold">안내 사진 (선택)</legend>
+          <p className="text-sm text-neutral-600">
+            사진을 직접 올리거나 외부 사진 URL을 입력할 수 있어요. 직접 올린 사진은
+            공개 안내에서 볼 수 있게 공개 주소로 저장되니, 신분증·도어락 번호처럼
+            민감한 내용은 올리지 마세요.
+          </p>
+          {demo && (
+            <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+              데모 모드에서는 사진 업로드가 비활성화돼 있어요. 사진 URL만 입력할 수 있습니다.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label
+              className={`inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-semibold ${
+                demo || busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+              }`}
+            >
+              {selectedPhoto || imageUrl ? '사진 교체' : '사진 선택'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={demo || busy}
+                onChange={handlePhotoSelect}
+                className="sr-only"
+                aria-label="안내 사진 파일 선택"
+              />
+            </label>
+            {(selectedPhoto || imageUrl) && !removePhoto && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  clearSelectedPhoto()
+                  setRemovePhoto(true)
+                  setImageUrl('')
+                  setPhotoPreviewFailed(false)
+                  setPhotoStatus('저장하면 사진이 삭제됩니다.')
+                }}
+                className="min-h-11 rounded-lg border px-3 py-2 text-sm text-red-700 disabled:opacity-50"
+              >
+                사진 삭제
+              </button>
+            )}
+            {removePhoto && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const existing = contents.find((c) => c.id === editingId)
+                  setRemovePhoto(false)
+                  setImageUrl(existing?.imageUrl ?? '')
+                  setPhotoStatus('')
+                }}
+                className="min-h-11 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                삭제 취소
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-neutral-600">
+            JPEG·PNG·WebP, 원본 15MB 이하. 저장할 때 긴 변 1600px로 줄이고
+            위치정보(EXIF)를 제거하며, 압축 후 5MB 이하만 업로드합니다.
+          </p>
+          {selectedPhoto && (
+            <p className="mt-1 text-xs break-all text-neutral-600">
+              선택한 파일: {selectedPhoto.name}
+            </p>
+          )}
+          {(photoPreviewUrl || (!removePhoto && imageUrl)) &&
+            (photoPreviewFailed ? (
+              <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
+                사진 미리보기를 불러오지 못했어요. 주소나 파일을 확인해 주세요.
+              </p>
+            ) : (
+              <img
+                src={photoPreviewUrl || imageUrl}
+                alt="안내 사진 미리보기"
+                onError={() => setPhotoPreviewFailed(true)}
+                className="mt-3 max-h-64 w-full rounded-lg border object-contain"
+              />
+            ))}
+          {photoStatus && (
+            <p className="mt-2 text-sm text-neutral-700" aria-live="polite">
+              {photoStatus}
+            </p>
+          )}
+          <input
+            value={imageUrl}
+            disabled={busy || Boolean(selectedPhoto)}
+            onChange={(e) => {
+              setImageUrl(e.target.value)
+              setRemovePhoto(false)
+              setPhotoPreviewFailed(false)
+            }}
+            placeholder="외부 사진 URL (선택)"
+            aria-label="외부 사진 URL"
+            className="mt-3 w-full rounded-lg border p-3 disabled:opacity-50"
+          />
+          {selectedPhoto && (
+            <p className="mt-1 text-xs text-neutral-600">
+              직접 선택한 사진을 저장합니다. 외부 URL을 쓰려면 선택한 사진을 삭제해 주세요.
+            </p>
+          )}
+        </fieldset>
         <select
           value={visibility}
           onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}
@@ -968,8 +1258,9 @@ function ContentEditor({
           {editingId && (
             <button
               type="button"
+              disabled={busy}
               onClick={resetForm}
-              className="rounded-lg border px-4 py-2"
+              className="rounded-lg border px-4 py-2 disabled:opacity-50"
             >
               취소
             </button>
