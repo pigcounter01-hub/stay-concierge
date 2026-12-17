@@ -166,6 +166,11 @@ https://pigcounter01-hub.github.io/stay-concierge/ 로 자동 배포한다.
 
 최초 1회 설정이 필요하다.
 
+0. 워크플로 파일 `.github/workflows/deploy-pages.yml`이 저장소에 있어야
+   한다. Muse GitHub 앱에는 워크플로 파일 쓰기 권한이 없어, 원본을
+   `docs/deploy-pages.workflow.yml`에 넣어 두었다. GitHub 웹에서
+   Add file → Create new file로 경로를
+   `.github/workflows/deploy-pages.yml`로 만들고 원본 내용을 붙여넣는다.
 1. 저장소 Settings → Pages → Build and deployment → Source를
    **GitHub Actions**로 바꾼다. (브랜치에서 직접 서빙하면 원본 파일이
    그대로 나가 빈 화면이 된다.)
