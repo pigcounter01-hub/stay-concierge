@@ -2,7 +2,7 @@
 //
 // 동작: notification_logs의 pending 건을 claim RPC로 원자적으로 가져와
 // 운영자 설정 이메일로 발송하고 성공/실패를 기록한다.
-// 중복 발송 방지는 unique(request_id, event_type, channel) + claim 상태 전이와
+// 중복 발송 방지는 unique(요청/퇴실 신고, event_type, channel) + claim 상태 전이와
 // Resend Idempotency-Key(알림 id)로 이중 방어한다.
 //
 // 필요한 환경변수 (Supabase Edge Function secrets):
@@ -19,7 +19,8 @@
 
 interface ClaimedNotification {
   notification_id: string
-  request_id: string
+  request_id: string | null
+  checkout_report_id: string | null
   event_type: string
   recipient: string | null
   property_name: string
@@ -70,10 +71,15 @@ async function sendEmail(
   item: ClaimedNotification,
   appUrl: string,
 ): Promise<string> {
-  const subject = `[Stay Concierge] ${item.property_name} 새 도움 요청 (${item.request_type})`
+  const isCheckout = item.event_type === 'checkout_report'
+  const subject = isCheckout
+    ? `[Stay Concierge] ${item.property_name} 퇴실 신고가 접수됐어요`
+    : `[Stay Concierge] ${item.property_name} 새 도움 요청 (${item.request_type})`
   const link = appUrl ? `${appUrl.replace(/\/$/, '')}/` : ''
   const text = [
-    `${item.property_name}에 새 도움 요청이 접수됐어요.`,
+    isCheckout
+      ? `${item.property_name}에 퇴실 신고가 접수됐어요. 운영자 확인이 필요합니다.`
+      : `${item.property_name}에 새 도움 요청이 접수됐어요.`,
     '',
     `유형: ${item.request_type}`,
     `내용: ${item.request_body}`,
@@ -82,7 +88,7 @@ async function sendEmail(
     link ? `현황판에서 확인하세요: ${link}` : '운영자 현황판에서 확인하세요.',
     '긴급 상황은 이 메일이 아니라 전화로 대응해 주세요.',
   ].join('\n')
-  const html = `<p><strong>${escapeHtml(item.property_name)}</strong>에 새 도움 요청이 접수됐어요.</p>
+  const html = `<p><strong>${escapeHtml(item.property_name)}</strong>에 ${isCheckout ? '퇴실 신고가 접수됐어요. 운영자 확인이 필요합니다.' : '새 도움 요청이 접수됐어요.'}</p>
 <p>유형: ${escapeHtml(item.request_type)}<br>내용: ${escapeHtml(item.request_body)}<br>접수 시각: ${escapeHtml(item.request_created_at)}</p>
 ${link ? `<p><a href="${escapeHtml(link)}">현황판에서 확인하기</a></p>` : '<p>운영자 현황판에서 확인하세요.</p>'}
 <p>긴급 상황은 이 메일이 아니라 전화로 대응해 주세요.</p>`

@@ -1,4 +1,11 @@
 import type { ContentItem, Property, PropertyType } from './properties'
+import {
+  DEFAULT_CHECKOUT_ITEMS,
+  normalizeCheckoutItems,
+  type CheckoutReport,
+  type CheckoutStatus,
+  type Feedback,
+} from './checkout'
 import { supabase } from './supabase'
 
 function client() {
@@ -17,6 +24,8 @@ interface PropertyRow {
   published: boolean
   is_active: boolean
   created_at: string
+  checkout_items?: string[] | null
+  review_url?: string | null
 }
 
 interface ContentRow {
@@ -34,7 +43,7 @@ interface ContentRow {
 }
 
 const PROPERTY_COLUMNS =
-  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,published,is_active,created_at'
+  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,published,is_active,created_at,checkout_items,review_url'
 const CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,visibility,sort_order,reviewed_at'
 
@@ -43,7 +52,7 @@ const CONTENT_COLUMNS =
  * owner_id, contact_guide를 공개 쿼리에 넣으면 권한 오류가 난다.
  */
 export const PUBLIC_PROPERTY_COLUMNS =
-  'id,name,type,public_slug,cover_image_url,published,is_active,created_at,updated_at'
+  'id,name,type,public_slug,cover_image_url,published,is_active,created_at,updated_at,checkout_items,review_url'
 export const PUBLIC_CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,visibility,sort_order,reviewed_at,created_at,updated_at'
 
@@ -59,6 +68,10 @@ function toProperty(row: PropertyRow): Property {
     published: row.published,
     isActive: row.is_active,
     createdAt: row.created_at,
+    checkoutItems: normalizeCheckoutItems(
+      row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
+    ),
+    reviewUrl: row.review_url ?? '',
   }
 }
 
@@ -117,6 +130,8 @@ export async function insertProperty(property: Property): Promise<Property> {
       cover_image_url: property.coverImageUrl,
       published: property.published,
       is_active: property.isActive,
+      checkout_items: normalizeCheckoutItems(property.checkoutItems),
+      review_url: property.reviewUrl.trim(),
     })
     .select(PROPERTY_COLUMNS)
     .single()
@@ -134,6 +149,8 @@ export async function updateProperty(property: Property): Promise<Property> {
       cover_image_url: property.coverImageUrl,
       published: property.published,
       is_active: property.isActive,
+      checkout_items: normalizeCheckoutItems(property.checkoutItems),
+      review_url: property.reviewUrl.trim(),
     })
     .eq('id', property.id)
     .eq('owner_id', property.ownerId)
@@ -185,6 +202,8 @@ export interface PublicGuide {
     type: PropertyType
     publicSlug: string
     coverImageUrl: string
+    checkoutItems: string[]
+    reviewUrl: string
   }
   contents: ContentItem[]
 }
@@ -208,6 +227,8 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
     type: PropertyType
     public_slug: string
     cover_image_url: string
+    checkout_items?: string[] | null
+    review_url?: string | null
   }
   const { data: contents, error: contentError } = await db
     .from('content_items')
@@ -225,6 +246,10 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
       type: row.type,
       publicSlug: row.public_slug,
       coverImageUrl: row.cover_image_url,
+      checkoutItems: normalizeCheckoutItems(
+        row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
+      ),
+      reviewUrl: row.review_url ?? '',
     },
     contents: (contents as unknown as ContentRow[]).map(toContent),
   }
@@ -521,17 +546,23 @@ export async function saveOperatorSettings(
 /** 운영자 현황판용 알림 기록. 본인 숙소 요청 건만 RLS로 조회된다. */
 export async function fetchNotificationLogs(
   requestIds: string[],
+  checkoutReportIds: string[] = [],
 ): Promise<NotificationLog[]> {
-  if (requestIds.length === 0) return []
+  if (requestIds.length === 0 && checkoutReportIds.length === 0) return []
+  const filters: string[] = []
+  if (requestIds.length) filters.push(`request_id.in.(${requestIds.join(',')})`)
+  if (checkoutReportIds.length)
+    filters.push(`checkout_report_id.in.(${checkoutReportIds.join(',')})`)
   const { data, error } = await client()
     .from('notification_logs')
-    .select('id,request_id,event_type,channel,status,attempts,error_message,created_at,updated_at')
-    .in('request_id', requestIds)
+    .select('id,request_id,checkout_report_id,event_type,channel,status,attempts,error_message,created_at,updated_at')
+    .or(filters.join(','))
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
   return (data as Array<Record<string, unknown>>).map((row) => ({
     id: row.id as string,
-    requestId: row.request_id as string,
+    requestId: (row.request_id as string | null) ?? null,
+    checkoutReportId: (row.checkout_report_id as string | null) ?? null,
     eventType: row.event_type as string,
     channel: row.channel as NotificationLog['channel'],
     status: row.status as NotificationLog['status'],
@@ -600,6 +631,12 @@ function toMasterProperty(row: Record<string, unknown>): MasterProperty {
     published: Boolean(row.published),
     isActive: Boolean(row.is_active),
     createdAt: row.created_at as string,
+    checkoutItems: normalizeCheckoutItems(
+      Array.isArray(row.checkout_items) && row.checkout_items.length
+        ? (row.checkout_items as string[])
+        : [...DEFAULT_CHECKOUT_ITEMS],
+    ),
+    reviewUrl: (row.review_url as string) ?? '',
     unprocessedRequests: Number(row.unprocessed_requests ?? 0),
   }
 }
@@ -753,5 +790,162 @@ export async function masterListAuditLogs(limit = 100): Promise<AuditLog[]> {
     beforeValue: row.before_value ?? null,
     afterValue: row.after_value ?? null,
     createdAt: row.created_at as string,
+  }))
+}
+
+// --- 퇴실 신고·만족도 (5주차) ---
+
+export interface SubmittedCheckout {
+  reportId: string
+  alreadyExists: boolean
+}
+
+/** 공개 퇴실 신고: 서버 RPC가 발행 숙소·속도 제한·중복을 검증한다. */
+export async function submitCheckoutReport(input: {
+  slug: string
+  checkedItems: string[]
+  note: string
+  idempotencyKey: string
+}): Promise<SubmittedCheckout> {
+  const { data, error } = await client().rpc('submit_checkout_report', {
+    p_slug: input.slug,
+    p_checked_items: input.checkedItems,
+    p_note: input.note,
+    p_idempotency_key: input.idempotencyKey,
+  })
+  if (error) throw new Error(error.message)
+  const row = (data as Array<Record<string, unknown>>)[0]
+  if (!row) throw new Error('퇴실 신고 결과를 받지 못했어요.')
+  return {
+    reportId: row.report_id as string,
+    alreadyExists: Boolean(row.already_exists),
+  }
+}
+
+interface CheckoutReportRow {
+  id: string
+  property_id: string
+  status: CheckoutStatus
+  checked_items: string[] | null
+  note: string
+  created_at: string
+  updated_at: string
+  confirmed_at: string | null
+  cancelled_at: string | null
+  cancel_reason: string
+}
+
+function toCheckoutReport(row: CheckoutReportRow): CheckoutReport {
+  return {
+    id: row.id,
+    propertyId: row.property_id,
+    status: row.status,
+    checkedItems: row.checked_items ?? [],
+    note: row.note ?? '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    confirmedAt: row.confirmed_at,
+    cancelledAt: row.cancelled_at,
+    cancelReason: row.cancel_reason ?? '',
+  }
+}
+
+const CHECKOUT_COLUMNS =
+  'id,property_id,status,checked_items,note,created_at,updated_at,confirmed_at,cancelled_at,cancel_reason'
+
+/** 운영자: 본인 숙소 퇴실 신고만 RLS로 조회된다. */
+export async function fetchMyCheckoutReports(
+  propertyIds: string[],
+): Promise<CheckoutReport[]> {
+  if (propertyIds.length === 0) return []
+  const { data, error } = await client()
+    .from('checkout_reports')
+    .select(CHECKOUT_COLUMNS)
+    .in('property_id', propertyIds)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) throw new Error(error.message)
+  return (data as CheckoutReportRow[]).map(toCheckoutReport)
+}
+
+/** 운영자 확인·취소: 서버 RPC가 소유권·상태 전이·취소 사유를 검증한다. */
+export async function updateCheckoutReport(input: {
+  reportId: string
+  status: 'confirmed' | 'cancelled'
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('update_checkout_report', {
+    p_report_id: input.reportId,
+    p_status: input.status,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export interface SubmittedFeedback {
+  feedbackId: string
+  alreadyExists: boolean
+}
+
+/** 익명 만족도 제출: 서버 RPC가 점수·속도 제한·중복을 검증한다. */
+export async function submitFeedback(input: {
+  slug: string
+  overallScore: number
+  cleanlinessScore: number | null
+  guideScore: number | null
+  convenienceScore: number | null
+  comment: string
+  idempotencyKey: string
+}): Promise<SubmittedFeedback> {
+  const { data, error } = await client().rpc('submit_feedback', {
+    p_slug: input.slug,
+    p_overall_score: input.overallScore,
+    p_cleanliness_score: input.cleanlinessScore,
+    p_guide_score: input.guideScore,
+    p_convenience_score: input.convenienceScore,
+    p_comment: input.comment,
+    p_idempotency_key: input.idempotencyKey,
+  })
+  if (error) throw new Error(error.message)
+  const row = (data as Array<Record<string, unknown>>)[0]
+  if (!row) throw new Error('만족도 제출 결과를 받지 못했어요.')
+  return {
+    feedbackId: row.feedback_id as string,
+    alreadyExists: Boolean(row.already_exists),
+  }
+}
+
+interface FeedbackRow {
+  id: string
+  property_id: string
+  overall_score: number
+  cleanliness_score: number | null
+  guide_score: number | null
+  convenience_score: number | null
+  comment: string
+  created_at: string
+}
+
+/** 운영자: 본인 숙소 만족도만 RLS로 조회된다. 익명·미검증 응답이다. */
+export async function fetchMyFeedback(propertyIds: string[]): Promise<Feedback[]> {
+  if (propertyIds.length === 0) return []
+  const { data, error } = await client()
+    .from('feedback')
+    .select(
+      'id,property_id,overall_score,cleanliness_score,guide_score,convenience_score,comment,created_at',
+    )
+    .in('property_id', propertyIds)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) throw new Error(error.message)
+  return (data as FeedbackRow[]).map((row) => ({
+    id: row.id,
+    propertyId: row.property_id,
+    overallScore: row.overall_score,
+    cleanlinessScore: row.cleanliness_score,
+    guideScore: row.guide_score,
+    convenienceScore: row.convenience_score,
+    comment: row.comment ?? '',
+    createdAt: row.created_at,
   }))
 }

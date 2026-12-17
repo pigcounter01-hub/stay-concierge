@@ -8,6 +8,8 @@ import { MyRequestPage, RequestFormPage } from './components/GuestRequestPage'
 import OperatorRequests from './components/OperatorRequests'
 import OperatorSettings from './components/OperatorSettings'
 import MasterPanel from './components/MasterPanel'
+import { CheckoutPage, FeedbackPage } from './components/CheckoutPage'
+import OperatorCheckout from './components/OperatorCheckout'
 import {
   deleteContent,
   fetchContents,
@@ -31,6 +33,11 @@ import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/pu
 import type { Role } from './lib/master'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { CATEGORIES, createTemplateContents } from './lib/templates'
+import {
+  DEFAULT_CHECKOUT_ITEMS,
+  parseCheckoutItemsText,
+  validateReviewUrl,
+} from './lib/checkout'
 
 const TYPES: PropertyType[] = ['원룸', '오피스텔', '투룸', '레지던스']
 
@@ -40,6 +47,17 @@ function loadDemo<T>(key: string): T[] {
   } catch {
     return []
   }
+}
+
+/** 데모 저장값에 5주차 필드가 없으면 기본값으로 채운다. */
+function loadDemoProperties(): Property[] {
+  return loadDemo<Property>(DEMO_PROPERTIES_KEY).map((p) => ({
+    ...p,
+    checkoutItems: p.checkoutItems?.length
+      ? p.checkoutItems
+      : [...DEFAULT_CHECKOUT_ITEMS],
+    reviewUrl: p.reviewUrl ?? '',
+  }))
 }
 
 function errorMessage(e: unknown): string {
@@ -54,6 +72,8 @@ export default function App() {
   }
   if (route.kind === 'requestForm') return <RequestFormPage slug={route.slug} />
   if (route.kind === 'myRequest') return <MyRequestPage slug={route.slug} />
+  if (route.kind === 'checkout') return <CheckoutPage slug={route.slug} />
+  if (route.kind === 'feedback') return <FeedbackPage slug={route.slug} />
   return <OperatorApp />
 }
 
@@ -63,7 +83,7 @@ function OperatorApp() {
   const [password, setPassword] = useState('')
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [properties, setProperties] = useState<Property[]>(() =>
-    isSupabaseConfigured ? [] : loadDemo<Property>(DEMO_PROPERTIES_KEY),
+    isSupabaseConfigured ? [] : loadDemoProperties(),
   )
   const [contents, setContents] = useState<ContentItem[]>(() =>
     isSupabaseConfigured ? [] : loadDemo<ContentItem>(DEMO_CONTENTS_KEY),
@@ -74,6 +94,10 @@ function OperatorApp() {
   const [type, setType] = useState<PropertyType>('원룸')
   const [contactGuide, setContactGuide] = useState('')
   const [coverImageUrl, setCoverImageUrl] = useState('')
+  const [reviewUrl, setReviewUrl] = useState('')
+  const [checkoutItemsText, setCheckoutItemsText] = useState(
+    DEFAULT_CHECKOUT_ITEMS.join('\n'),
+  )
   const [useTemplate, setUseTemplate] = useState(true)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -197,7 +221,7 @@ function OperatorApp() {
   async function saveProperty(e: FormEvent) {
     e.preventDefault()
     if (!userId || busy) return
-    const error = validateProperty({ name })
+    const error = validateProperty({ name }) ?? validateReviewUrl(reviewUrl)
     if (error) {
       setMessage(error)
       return
@@ -212,6 +236,8 @@ function OperatorApp() {
           type,
           contactGuide,
           coverImageUrl,
+          reviewUrl: reviewUrl.trim(),
+          checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
         const saved = demo ? updated : await updateProperty(updated)
         setProperties((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
@@ -228,6 +254,8 @@ function OperatorApp() {
           published: false,
           isActive: true,
           createdAt: new Date().toISOString(),
+          reviewUrl: reviewUrl.trim(),
+          checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
         const saved = demo ? property : await insertProperty(property)
         setProperties((prev) => [...prev, saved])
@@ -247,6 +275,8 @@ function OperatorApp() {
       setName('')
       setContactGuide('')
       setCoverImageUrl('')
+      setReviewUrl('')
+      setCheckoutItemsText(DEFAULT_CHECKOUT_ITEMS.join('\n'))
     } catch (err) {
       // 입력값은 그대로 두고 오류만 알린다.
       setMessage(`저장하지 못했어요: ${errorMessage(err)}`)
@@ -261,6 +291,10 @@ function OperatorApp() {
     setType(p.type)
     setContactGuide(p.contactGuide)
     setCoverImageUrl(p.coverImageUrl)
+    setReviewUrl(p.reviewUrl ?? '')
+    setCheckoutItemsText(
+      (p.checkoutItems?.length ? p.checkoutItems : DEFAULT_CHECKOUT_ITEMS).join('\n'),
+    )
   }
 
   async function duplicate(p: Property) {
@@ -426,6 +460,24 @@ function OperatorApp() {
           placeholder="대표 사진 URL (선택)"
           className="w-full rounded-lg border p-3"
         />
+        <input
+          value={reviewUrl}
+          onChange={(e) => setReviewUrl(e.target.value)}
+          placeholder="외부 후기 링크 URL (선택, 예: 예약 플랫폼 후기 페이지)"
+          className="w-full rounded-lg border p-3"
+        />
+        <label className="block text-sm">
+          <span className="font-semibold">퇴실 체크 항목</span>
+          <span className="mt-0.5 block text-neutral-600">
+            한 줄에 하나씩 적어 주세요. 이용자 퇴실 화면에 그대로 나옵니다.
+          </span>
+          <textarea
+            value={checkoutItemsText}
+            onChange={(e) => setCheckoutItemsText(e.target.value)}
+            rows={6}
+            className="mt-2 w-full rounded-lg border p-3"
+          />
+        </label>
         {!editing && (
           <label className="flex items-start gap-2 text-sm">
             <input
@@ -522,6 +574,8 @@ function OperatorApp() {
       </section>
 
       <OperatorRequests properties={mine} demo={demo} />
+
+      <OperatorCheckout properties={mine} demo={demo} />
 
       <OperatorSettings userId={userId} demo={demo} />
 

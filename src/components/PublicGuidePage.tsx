@@ -4,11 +4,12 @@ import { requestFormUrl, requestTypeForCategory } from '../lib/requests'
 import type { ContentItem, Property } from '../lib/properties'
 import { filterPublicContents, guideContentUrl, guideUrl, priorityContents } from '../lib/publicGuide'
 import { isSupabaseConfigured } from '../lib/supabase'
+import { checkoutUrl, feedbackUrl, DEFAULT_CHECKOUT_ITEMS } from '../lib/checkout'
 
 export const DEMO_PROPERTIES_KEY = 'stay-concierge-demo-properties'
 export const DEMO_CONTENTS_KEY = 'stay-concierge-demo-contents'
 
-function loadDemoGuide(slug: string): PublicGuide | null {
+export function loadDemoGuide(slug: string): PublicGuide | null {
   try {
     const properties = JSON.parse(
       localStorage.getItem(DEMO_PROPERTIES_KEY) ?? '[]',
@@ -25,6 +26,10 @@ function loadDemoGuide(slug: string): PublicGuide | null {
         type: property.type,
         publicSlug: property.publicSlug,
         coverImageUrl: property.coverImageUrl,
+        checkoutItems: property.checkoutItems?.length
+          ? property.checkoutItems
+          : [...DEFAULT_CHECKOUT_ITEMS],
+        reviewUrl: property.reviewUrl ?? '',
       },
       contents: filterPublicContents(contents.filter((c) => c.propertyId === property.id)),
     }
@@ -260,6 +265,23 @@ export default function PublicGuidePage({
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="mt-8 grid grid-cols-2 gap-2">
+        <a href={checkoutUrl(origin, slug)} className="rounded-xl border p-3">
+          <span className="text-xs font-semibold text-neutral-500">퇴실</span>
+          <span className="mt-1 block font-semibold">퇴실 체크·신고하기</span>
+          <span className="mt-1 block text-xs text-neutral-600">
+            체크리스트를 확인하고 퇴실을 알려 주세요.
+          </span>
+        </a>
+        <a href={feedbackUrl(origin, slug)} className="rounded-xl border p-3">
+          <span className="text-xs font-semibold text-neutral-500">만족도</span>
+          <span className="mt-1 block font-semibold">만족도 남기기</span>
+          <span className="mt-1 block text-xs text-neutral-600">
+            익명으로 남길 수 있어요.
+          </span>
+        </a>
       </section>
 
       <p className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900">

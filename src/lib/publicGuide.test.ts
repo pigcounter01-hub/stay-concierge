@@ -59,6 +59,8 @@ describe('라우트와 URL', () => {
       slug: 'room',
       contentId: 'abc',
     })
+    expect(parseRoute('/g/room/checkout')).toEqual({ kind: 'checkout', slug: 'room' })
+    expect(parseRoute('/g/room/feedback')).toEqual({ kind: 'feedback', slug: 'room' })
     expect(parseRoute('/')).toEqual({ kind: 'operator' })
     expect(parseRoute('/g/')).toEqual({ kind: 'operator' })
   })
