@@ -1,3 +1,4 @@
+import { MESSAGES, type Locale } from './i18n'
 /** 알림 채널. SMS 등 새 채널은 여기에 추가하고 Edge Function 발송기를 붙인다. */
 export type NotificationChannel = 'email' | 'sms'
 
@@ -53,23 +54,26 @@ export function failedNotifications(logs: NotificationLog[]): NotificationLog[] 
   return dedupeNotifications(logs).filter((log) => log.status === 'failed')
 }
 
-export function validateNotificationEmail(email: string): string | null {
+export function validateNotificationEmail(email: string, locale: Locale = 'ko'): string | null {
   const trimmed = email.trim()
-  if (!trimmed) return '알림 받을 이메일을 입력해 주세요.'
+  if (!trimmed) return MESSAGES[locale].notifyEmailRequired
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
-    return '이메일 형식이 올바르지 않습니다.'
+    return MESSAGES[locale].notifyEmailInvalid
   }
   return null
 }
 
 /** 실패 사유를 운영자가 이해할 문구로 바꾼다. */
-export function notificationErrorLabel(errorMessage: string | null): string {
+export function notificationErrorLabel(
+  errorMessage: string | null,
+  locale: Locale = 'ko',
+): string {
   if (!errorMessage) return ''
   if (errorMessage.startsWith('email_not_configured')) {
-    return '이메일 발송 설정이 아직 안 됐어요. 설정 후 재발송해 주세요.'
+    return MESSAGES[locale].notifyErrNotConfigured
   }
   if (errorMessage.startsWith('no_recipient')) {
-    return '알림 이메일이 설정되지 않았거나 꺼져 있어요.'
+    return MESSAGES[locale].notifyErrNoRecipient
   }
   return errorMessage
 }

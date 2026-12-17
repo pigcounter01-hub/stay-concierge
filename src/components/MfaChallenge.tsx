@@ -15,7 +15,7 @@ import { formatDate } from '../lib/format'
 
 /**
  * 로그인 후 aal2 승급 화면.
- * needsMfaStepUp()이 true일 때 띄우고, 코드 검증에 성공하면
+ * needsMfaStepUp(locale)이 true일 때 띄우고, 코드 검증에 성공하면
  * 세션이 aal2로 승급된 뒤 onVerified를 호출한다.
  * 등록된 인증 앱이 여러 개면 고를 수 있고, 기본값은 첫 verified factor다.
  */
@@ -36,7 +36,7 @@ export default function MfaChallenge({
   useEffect(() => {
     if (!supabase) return
     let cancelled = false
-    listFactors()
+    listFactors(locale)
       .then((all) => {
         if (cancelled) return
         setFactors(verifiedTotpFactors(all))
@@ -64,7 +64,7 @@ export default function MfaChallenge({
     setBusy(true)
     setMessage('')
     try {
-      await verifyTotp(factorId, code)
+      await verifyTotp(factorId, code, locale)
       setCode('')
       onVerified()
     } catch (err) {

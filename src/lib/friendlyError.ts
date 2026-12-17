@@ -1,4 +1,4 @@
-import type { Locale } from './i18n'
+import { MESSAGES as CENTRAL_MESSAGES, type Locale } from './i18n'
 
 type ErrorKind =
   | 'unknown'
@@ -94,6 +94,8 @@ export function friendlyErrorMessage(error: unknown, locale: Locale = 'ko'): str
         : ''
   const text = raw.trim()
   if (!text) return messages.unknown
+  // 이미 locale로 번역된 중앙 사전 문구(mfa.ts 등)는 그대로 보여준다.
+  if (Object.values(CENTRAL_MESSAGES[locale]).includes(text)) return text
   const lower = text.toLowerCase()
   if (
     lower.includes('failed to fetch') ||
@@ -141,6 +143,10 @@ export function friendlyErrorMessage(error: unknown, locale: Locale = 'ko'): str
   if (lower.includes('bucket not found') || lower.includes('object not found')) {
     return messages.storageNotFound
   }
+  // api.ts 등 내부 한국어 오류를 종류별로 바꾼다.
+  if (text.includes('JPEG, PNG, WebP')) return messages.invalidFileType
+  if (text.includes('Supabase가 연결되지')) return messages.generic
+  if (text.includes('데모 모드에서는')) return messages.generic
   // 이미 한국어 안내면 한국어 화면에서만 그대로, 그 외에는 일반 안내로 바꾼다.
   if (locale === 'ko' && /[가-힣]/.test(text)) return text
   return messages.generic
