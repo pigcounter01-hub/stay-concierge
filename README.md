@@ -159,6 +159,37 @@ where id = (select id from auth.users where email = '마스터이메일');
 키가 없으면 함수는 발송하지 않고 실패 사유(`email_not_configured`)를
 기록한다. 키를 넣은 뒤 현황판에서 재발송하면 된다.
 
+## GitHub Pages 배포
+
+`main`에 병합하면 `.github/workflows/deploy-pages.yml`이 빌드해
+https://pigcounter01-hub.github.io/stay-concierge/ 로 자동 배포한다.
+
+최초 1회 설정이 필요하다.
+
+0. 워크플로 파일 `.github/workflows/deploy-pages.yml`이 저장소에 있어야
+   한다. Muse GitHub 앱에는 워크플로 파일 쓰기 권한이 없어, 원본을
+   `docs/deploy-pages.workflow.yml`에 넣어 두었다. GitHub 웹에서
+   Add file → Create new file로 경로를
+   `.github/workflows/deploy-pages.yml`로 만들고 원본 내용을 붙여넣는다.
+1. 저장소 Settings → Pages → Build and deployment → Source를
+   **GitHub Actions**로 바꾼다. (브랜치에서 직접 서빙하면 원본 파일이
+   그대로 나가 빈 화면이 된다.)
+2. 이 PR을 `main`에 병합한다. Actions 탭에서 배포 성공을 확인한다.
+3. Supabase Authentication → URL Configuration에
+   Site URL `https://pigcounter01-hub.github.io/stay-concierge/`와
+   Redirect URL 같은 주소를 등록한다. 하위 경로까지 포함해야
+   인증·재설정 메일 링크가 앱으로 돌아온다.
+
+동작 방식:
+
+- 빌드 시 `VITE_BASE_PATH=/stay-concierge/`로 자산·라우터·QR URL·
+  manifest·서비스 워커 경로를 하위 경로에 맞춘다. 루트 배포는
+  이 값을 비우면 기존과 같다.
+- SPA 깊은 링크(`/stay-concierge/g/:slug` 등) 새로고침은 빌드가 만든
+  `dist/404.html`(index.html 복사본)이 받아 앱을 띄운다.
+- 워크플로의 Supabase 키는 publishable 키라 공개돼도 되는 값이다.
+  데이터 보호는 RLS가 담당하며, service_role 키는 넣지 않는다.
+
 ## 다음 단계 (사용자 승인 필요)
 
 1. **마이그레이션 `20261217008000_ops_safety_global.sql` 적용**

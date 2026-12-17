@@ -1,0 +1,66 @@
+name: Deploy to GitHub Pages
+
+# main에 병합될 때마다 빌드해서 GitHub Pages로 배포한다.
+# 사전 설정(1회): 저장소 Settings → Pages → Build and deployment →
+# Source를 "GitHub Actions"로 바꿔야 이 워크플로가 실제 사이트를 갱신한다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포가 겹치면 진행 중인 배포를 취소하지 않고 순서대로 처리한다.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # GitHub Pages 프로젝트 사이트 하위 경로
+          VITE_BASE_PATH: /stay-concierge/
+          VITE_APP_ENV: prod
+          VITE_SUPABASE_URL: https://qcxbpnouxgmffrzhsydo.supabase.co
+          # publishable 키는 브라우저에 공개되도록 설계된 키라 번들에 그대로 들어간다.
+          # 실제 데이터 보호는 RLS가 담당한다. service_role 키는 절대 넣지 않는다.
+          # 키를 교체하면 이 값도 함께 바꾼다.
+          VITE_SUPABASE_ANON_KEY: sb_publishable_LXoRpguzT5wMMXl_HU0baQ_WzpTVsZ4
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

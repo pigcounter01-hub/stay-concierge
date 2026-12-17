@@ -1,3 +1,4 @@
+import { appUrl, BASE_PATH } from './basePath'
 import { validateSpamRules } from './spam'
 
 export const REQUEST_TYPES = ['생활용품', '청결', '시설', '기타'] as const
@@ -86,12 +87,22 @@ export function isTokenFormat(token: string): boolean {
 }
 
 /** 확인 링크: 토큰은 서버 로그에 남지 않게 URL 해시에 둔다. */
-export function requestStatusUrl(origin: string, slug: string, token: string): string {
-  return `${origin}/g/${encodeURIComponent(slug)}/my-request#${token}`
+export function requestStatusUrl(
+  origin: string,
+  slug: string,
+  token: string,
+  basePath: string = BASE_PATH,
+): string {
+  return `${appUrl(origin, `/g/${encodeURIComponent(slug)}/my-request`, basePath)}#${token}`
 }
 
-export function requestFormUrl(origin: string, slug: string, type?: RequestType): string {
-  const base = `${origin}/g/${encodeURIComponent(slug)}/request`
+export function requestFormUrl(
+  origin: string,
+  slug: string,
+  type?: RequestType,
+  basePath: string = BASE_PATH,
+): string {
+  const base = appUrl(origin, `/g/${encodeURIComponent(slug)}/request`, basePath)
   return type ? `${base}?type=${encodeURIComponent(type)}` : base
 }
 

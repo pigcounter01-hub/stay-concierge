@@ -1,4 +1,5 @@
 /** 퇴실·만족도·후기 안내 (5주차, L06). 청소는 수요 확인 후 조건부라 제외한다. */
+import { appUrl, BASE_PATH } from './basePath'
 
 export const DEFAULT_CHECKOUT_ITEMS = [
   '개인 물품을 모두 챙겼어요',
@@ -197,10 +198,10 @@ export function validateReviewUrl(url: string): string | null {
   return null
 }
 
-export function checkoutUrl(origin: string, slug: string): string {
-  return `${origin}/g/${encodeURIComponent(slug)}/checkout`
+export function checkoutUrl(origin: string, slug: string, basePath: string = BASE_PATH): string {
+  return appUrl(origin, `/g/${encodeURIComponent(slug)}/checkout`, basePath)
 }
 
-export function feedbackUrl(origin: string, slug: string): string {
-  return `${origin}/g/${encodeURIComponent(slug)}/feedback`
+export function feedbackUrl(origin: string, slug: string, basePath: string = BASE_PATH): string {
+  return appUrl(origin, `/g/${encodeURIComponent(slug)}/feedback`, basePath)
 }
