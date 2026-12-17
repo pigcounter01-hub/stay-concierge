@@ -13,6 +13,7 @@ import {
   type TotpEnrollment,
 } from '../lib/mfa'
 import { supabase } from '../lib/supabase'
+import PasswordInput from './PasswordInput'
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : '알 수 없는 오류가 발생했어요.'
@@ -444,8 +445,7 @@ export default function MfaSettings({ email }: { email?: string }) {
               className="min-h-11 w-full rounded-lg border p-3"
             />
           )}
-          <input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="현재 비밀번호"
