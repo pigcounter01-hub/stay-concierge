@@ -42,6 +42,7 @@ export default function OperatorRequests({
   const { locale, t } = useI18n()
   const [requests, setRequests] = useState<GuestRequest[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [message, setMessage] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [events, setEvents] = useState<RequestEvent[]>([])
@@ -82,6 +83,7 @@ export default function OperatorRequests({
       return
     }
     setLoading(true)
+    setLoadFailed(false)
     try {
       const rows = await fetchMyRequests(propertyIds)
       setRequests(rows)
@@ -94,6 +96,7 @@ export default function OperatorRequests({
         setNotifications([])
       }
     } catch (e) {
+      setLoadFailed(true)
       setMessage(t('oprLoadFailed', { message: errorMessage(e, locale) }))
     } finally {
       setLoading(false)
@@ -138,6 +141,7 @@ export default function OperatorRequests({
     if (!target || busy) return
     setBusy(true)
     setMessage('')
+    setLoadFailed(false)
     try {
       if (demo) {
         updateDemoRequest(target.id, status, replyText)
@@ -167,6 +171,7 @@ export default function OperatorRequests({
     if (busy) return
     setBusy(true)
     setMessage('')
+    setLoadFailed(false)
     try {
       const cooldown = checkAndMarkCooldown(`retry:${notificationId}`, 30_000)
       if (cooldown > 0) {
@@ -224,7 +229,20 @@ export default function OperatorRequests({
         </div>
       )}
 
-      {message && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
+      {message && (
+        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
+          <p>{message}</p>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
+            >
+              {t('retry')}
+            </button>
+          )}
+        </div>
+      )}
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('oprLoading')}</p>}
 
       <div className="mt-4 overflow-hidden rounded-xl border">
@@ -238,7 +256,7 @@ export default function OperatorRequests({
         </div>
         {requests.length === 0 && !loading && (
           <p className="p-6 text-center text-sm text-neutral-600 break-words">
-            {t('oprEmpty')}
+            {properties.length === 0 ? t('oprNoProperties') : t('oprEmpty')}
           </p>
         )}
         <ul className="divide-y">

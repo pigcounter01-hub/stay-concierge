@@ -18,6 +18,19 @@ import {
 } from './lib/demoGuide'
 import AuthPanel from './components/AuthPanel'
 import OperatorShell, { OPERATOR_MENU_LABEL_KEYS, type OperatorMenu } from './components/OperatorShell'
+import {
+  BackToSummaryButton,
+  MenuErrorBoundary,
+  MenuLoadError,
+  MenuLoading,
+  NoPropertyNotice,
+} from './components/OperatorMenuState'
+import {
+  OPERATOR_MENU_STORAGE_KEY,
+  operatorMenuView,
+  parseOperatorMenu,
+  showsBackToSummary,
+} from './lib/operatorMenu'
 import { Badge, SectionCard, StatCard } from './components/dashboardUi'
 import { formatDateTime } from './lib/format'
 import { requestTone } from './lib/dashboardTone'
@@ -355,10 +368,27 @@ function OperatorApp() {
   const [role, setRole] = useState<Role | null>(null)
   const [suspendedReason, setSuspendedReason] = useState<string | null>(null)
   const [mfaRequired, setMfaRequired] = useState<boolean | null>(null)
-  const [opMenu, setOpMenu] = useState<OperatorMenu>('summary')
+  // 새로고침 후에도 보던 메뉴를 유지한다.
+  const [opMenu, setOpMenu] = useState<OperatorMenu>(() => {
+    try {
+      return parseOperatorMenu(sessionStorage.getItem(OPERATOR_MENU_STORAGE_KEY))
+    } catch {
+      return 'summary'
+    }
+  })
   const [summaryRequests, setSummaryRequests] = useState<GuestRequest[]>([])
   const [checkoutPending, setCheckoutPending] = useState(0)
   const [feedbackAverage, setFeedbackAverage] = useState<number | null>(null)
+  const [propertiesError, setPropertiesError] = useState('')
+  const [summaryError, setSummaryError] = useState('')
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(OPERATOR_MENU_STORAGE_KEY, opMenu)
+    } catch {
+      // 저장 못 해도 메뉴 이동 자체는 동작한다.
+    }
+  }, [opMenu])
 
   const demo = !isSupabaseConfigured
 
@@ -408,11 +438,14 @@ function OperatorApp() {
   const reloadProperties = useCallback(async (uid: string) => {
     if (!isSupabaseConfigured) return
     setLoading(true)
+    setPropertiesError('')
     try {
       const rows = await fetchMyProperties(uid)
       setProperties(rows)
       setSelectedId((prev) => prev ?? rows[0]?.id ?? null)
     } catch (e) {
+      // 숙소 0개로 오인하지 않게 실패를 따로 남겨 오류+재시도를 보여준다.
+      setPropertiesError(errorMessage(e))
       setMessage(t('loadPropertiesFailed', { error: errorMessage(e) }))
     } finally {
       setLoading(false)
@@ -450,32 +483,31 @@ function OperatorApp() {
     [userId, properties],
   )
   const mineIdsKey = mine.map((p) => p.id).join(',')
-  useEffect(() => {
+  const reloadSummary = useCallback(async () => {
     if (demo || !userId || !mineIdsKey) return
-    let cancelled = false
     const ids = mineIdsKey.split(',')
-    Promise.all([
-      fetchMyRequests(ids),
-      fetchMyCheckoutReports(ids),
-      fetchMyFeedback(ids),
-    ])
-      .then(([requests, checkouts, feedback]) => {
-        if (cancelled) return
-        setSummaryRequests(requests)
-        setCheckoutPending(checkouts.filter((c) => c.status === 'reported').length)
-        setFeedbackAverage(
-          feedback.length
-            ? feedback.reduce((sum, f) => sum + f.overallScore, 0) / feedback.length
-            : null,
-        )
-      })
-      .catch(() => {
-        // 요약 조회 실패가 운영 화면 전체를 막지 않게 둔다.
-      })
-    return () => {
-      cancelled = true
+    try {
+      const [requests, checkouts, feedback] = await Promise.all([
+        fetchMyRequests(ids),
+        fetchMyCheckoutReports(ids),
+        fetchMyFeedback(ids),
+      ])
+      setSummaryRequests(requests)
+      setCheckoutPending(checkouts.filter((c) => c.status === 'reported').length)
+      setFeedbackAverage(
+        feedback.length
+          ? feedback.reduce((sum, f) => sum + f.overallScore, 0) / feedback.length
+          : null,
+      )
+      setSummaryError('')
+    } catch (e) {
+      // 요약 조회 실패가 운영 화면 전체를 막지 않게, 요약 안에 오류+재시도만 보여준다.
+      setSummaryError(errorMessage(e))
     }
-  }, [demo, userId, mineIdsKey])
+  }, [demo, userId, mineIdsKey, errorMessage])
+  useEffect(() => {
+    void reloadSummary()
+  }, [reloadSummary])
 
   const selected = mine.find((p) => p.id === selectedId) ?? null
   const selectedContents = useMemo(
@@ -1006,6 +1038,27 @@ function OperatorApp() {
 
   const publicCount = selectedContents.filter(isPublicContent).length
   const origin = window.location.origin
+  // 숙소 필요 메뉴는 상태(없음/로딩/실패)에 따라 안내 화면을 대신 보여준다.
+  const menuView = operatorMenuView({
+    menu: opMenu,
+    propertyCount: mine.length,
+    loading,
+    loadError: Boolean(propertiesError),
+  })
+  const retryProperties = () => {
+    if (userId) void reloadProperties(userId)
+  }
+  const menuStateNotice =
+    menuView === 'no-property' ? (
+      <NoPropertyNotice
+        menuLabel={t(OPERATOR_MENU_LABEL_KEYS[opMenu])}
+        onRegister={() => setOpMenu('properties')}
+      />
+    ) : menuView === 'load-error' ? (
+      <MenuLoadError detail={propertiesError} onRetry={retryProperties} />
+    ) : menuView === 'loading' ? (
+      <MenuLoading />
+    ) : null
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
@@ -1026,6 +1079,8 @@ function OperatorApp() {
             setUserEmail('')
             setMessage('')
             setRole(null)
+            setPropertiesError('')
+            setSummaryError('')
             setProperties(demo ? properties : [])
             setSelectedId(null)
           }}
@@ -1063,6 +1118,22 @@ function OperatorApp() {
           checkout: checkoutPending,
         }}
       >
+      {showsBackToSummary(opMenu) && (
+        <BackToSummaryButton onClick={() => setOpMenu('summary')} />
+      )}
+      {propertiesError && menuView === 'content' && (
+        <div className="mb-4">
+          <MenuLoadError detail={propertiesError} onRetry={retryProperties} />
+        </div>
+      )}
+      {/* lazy 청크 로딩·실패가 사이드바까지 지우지 않게 메뉴 영역만 감싼다 */}
+      <MenuErrorBoundary
+        resetKey={opMenu}
+        title={t('opChunkErrorTitle')}
+        body={t('opChunkErrorBody')}
+        reloadLabel={t('opReloadPage')}
+      >
+      <Suspense fallback={<MenuLoading />}>
       {opMenu === 'summary' && (
         <div className="space-y-6">
           <OnboardingChecklist
@@ -1085,7 +1156,9 @@ function OperatorApp() {
             title={t('opRecentRequests')}
             action={<button type="button" onClick={() => setOpMenu('requests')} className="min-h-11 text-sm font-extrabold text-blue-900 underline underline-offset-4">{t('dashViewAll')}</button>}
           >
-            {summaryRequests.length === 0 ? (
+            {summaryError ? (
+              <MenuLoadError detail={summaryError} onRetry={() => void reloadSummary()} />
+            ) : summaryRequests.length === 0 ? (
               <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">{t('opNoRecentRequests')}</p>
             ) : (
               <ul className="divide-y divide-neutral-200">
@@ -1433,13 +1506,21 @@ function OperatorApp() {
       </>
       )}
 
-      {opMenu === 'requests' && <OperatorRequests properties={mine} demo={demo} />}
+      {opMenu === 'requests' &&
+        (menuStateNotice ?? <OperatorRequests properties={mine} demo={demo} />)}
 
-      {opMenu === 'checkout' && <OperatorCheckout properties={mine} demo={demo} />}
+      {opMenu === 'checkout' &&
+        (menuStateNotice ?? <OperatorCheckout properties={mine} demo={demo} />)}
 
-      {opMenu === 'extras' && (
-        <OperatorExtras properties={mine} demo={demo} selectedId={selectedId} />
-      )}
+      {opMenu === 'extras' &&
+        (menuStateNotice ?? (
+          <OperatorExtras
+            properties={mine}
+            demo={demo}
+            selectedId={selectedId}
+            onRegisterProperty={() => setOpMenu('properties')}
+          />
+        ))}
 
       {opMenu === 'settings' && (
       <>
@@ -1567,6 +1648,8 @@ function OperatorApp() {
           </section>
         </>
       )}
+      </Suspense>
+      </MenuErrorBoundary>
       </OperatorShell>
       </div>
     </main>
