@@ -826,6 +826,7 @@ const en: Record<MessageKey, string> = {
   opsDeliveryCounts: "Waiting {pending} · Failed {failed} · Sent {sent}",
   opsDeliveryScheduled: "Automatic messages: {due} due and waiting · {failed} failed",
   opsDeliveryLoadFailed: "Could not load the sending status.",
+  clnEmailNotification: "Completion email notification",
   mstTitle: "Admin dashboard",
   mstMfaRequired: "This is a admin account, but MFA (two-step verification) is not complete, so the admin panel cannot open. Register TOTP in the authenticator app settings below and sign in again. The server also blocks admin lookups from sessions without MFA.",
   mstGoMfa: "Go to authenticator app registration",

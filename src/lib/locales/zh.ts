@@ -825,6 +825,7 @@ const zh: Record<MessageKey, string> = {
   opsDeliveryCounts: "等待 {pending} 条 · 失败 {failed} 条 · 已发送 {sent} 条",
   opsDeliveryScheduled: "自动消息: 已到发送时间的等待 {due} 条 · 失败 {failed} 条",
   opsDeliveryLoadFailed: "无法加载发送状态。",
+  clnEmailNotification: "完成提交邮件通知",
   mstTitle: "管理员仪表盘",
   mstMfaRequired: "这是管理员账号，但 MFA（两步验证）尚未完成，无法打开管理员页面。请在下方验证器应用注册中注册 TOTP 后重新登录。服务器也会阻止未满足 MFA 的会话进行管理员查询。",
   mstGoMfa: "前往验证器应用注册",

@@ -38,6 +38,13 @@ import {
   saveCleaningTemplate,
   updateCleaningJob,
 } from '../lib/cleaningApi'
+import { fetchNotificationLogs, retryNotification } from '../lib/api'
+import {
+  canRetryNotification,
+  dedupeNotifications,
+  notificationErrorLabel,
+  type NotificationLog,
+} from '../lib/notifications'
 import { Badge, FieldRow, SectionCard } from './dashboardUi'
 import Toast from './Toast'
 
@@ -92,6 +99,7 @@ export default function OperatorCleaning({
   const [filter, setFilter] = useState<CleaningStatus | 'all'>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [photos, setPhotos] = useState<CleaningPhoto[]>([])
+  const [notifications, setNotifications] = useState<NotificationLog[]>([])
   const [events, setEvents] = useState<CleaningEvent[]>([])
   const [issuedUrl, setIssuedUrl] = useState('')
   const [expiryChoice, setExpiryChoice] = useState<LinkExpiryChoice>('default')
@@ -134,6 +142,31 @@ export default function OperatorCleaning({
     [jobs, filter],
   )
   const selected = jobs.find((job) => job.id === selectedId) ?? null
+  const selectedNotification = selected
+    ? notifications.find((n) => n.cleaningJobId === selected.id)
+    : undefined
+
+  async function handleRetryNotification(notificationId: string) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await retryNotification(notificationId)
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n.id === notificationId
+            ? { ...n, status: 'pending' as const, errorMessage: null }
+            : n,
+        ),
+      )
+      setMessage(t('oprRetryQueued'))
+    } catch (e) {
+      setMessage(
+        t('oprRetryFailed', { message: friendlyErrorMessage(e, locale) }),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const reload = useCallback(async () => {
     if (demo || propertyIds.length === 0) {
@@ -143,7 +176,18 @@ export default function OperatorCleaning({
     setLoading(true)
     setLoadError('')
     try {
-      setJobs(await fetchCleaningJobs(propertyIds))
+      const rows = await fetchCleaningJobs(propertyIds)
+      setJobs(rows)
+      try {
+        setNotifications(
+          dedupeNotifications(
+            await fetchNotificationLogs([], [], rows.map((job) => job.id)),
+          ),
+        )
+      } catch {
+        // 청소 알림 마이그레이션(20261219000000) 적용 전이면 표시만 빠진다.
+        setNotifications([])
+      }
     } catch (e) {
       setLoadError(t('clnLoadFailed', { message: friendlyErrorMessage(e, locale) }))
     } finally {
@@ -717,6 +761,37 @@ export default function OperatorCleaning({
             )}
             {selected.reviewReason && (
               <FieldRow label={t('clnRejectReason')}>{selected.reviewReason}</FieldRow>
+            )}
+            {selectedNotification && (
+              <FieldRow label={t('clnEmailNotification')}>
+                <span>
+                  {t(
+                    selectedNotification.status === 'sent'
+                      ? 'oprNotificationStatusSent'
+                      : selectedNotification.status === 'failed'
+                        ? 'oprNotificationStatusFailed'
+                        : selectedNotification.status === 'sending'
+                          ? 'oprNotificationStatusSending'
+                          : 'oprNotificationStatusPending',
+                  )}
+                  {selectedNotification.status === 'failed' &&
+                  selectedNotification.errorMessage
+                    ? ` · ${notificationErrorLabel(selectedNotification.errorMessage, locale)}`
+                    : ''}
+                </span>
+                {canRetryNotification(selectedNotification) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void handleRetryNotification(selectedNotification.id)
+                    }
+                    className="ml-2 min-h-11 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-bold disabled:opacity-50"
+                  >
+                    {t('oprResendNotification')}
+                  </button>
+                )}
+              </FieldRow>
             )}
           </dl>
 

@@ -1065,15 +1065,23 @@ export async function saveOperatorSettings(
 export async function fetchNotificationLogs(
   requestIds: string[],
   checkoutReportIds: string[] = [],
+  cleaningJobIds: string[] = [],
 ): Promise<NotificationLog[]> {
-  if (requestIds.length === 0 && checkoutReportIds.length === 0) return []
+  if (
+    requestIds.length === 0 &&
+    checkoutReportIds.length === 0 &&
+    cleaningJobIds.length === 0
+  )
+    return []
   const filters: string[] = []
   if (requestIds.length) filters.push(`request_id.in.(${requestIds.join(',')})`)
   if (checkoutReportIds.length)
     filters.push(`checkout_report_id.in.(${checkoutReportIds.join(',')})`)
+  if (cleaningJobIds.length)
+    filters.push(`cleaning_job_id.in.(${cleaningJobIds.join(',')})`)
   const { data, error } = await client()
     .from('notification_logs')
-    .select('id,request_id,checkout_report_id,service_request_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at')
+    .select('id,request_id,checkout_report_id,service_request_id,cleaning_job_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at')
     .or(filters.join(','))
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
@@ -1082,6 +1090,7 @@ export async function fetchNotificationLogs(
     requestId: (row.request_id as string | null) ?? null,
     checkoutReportId: (row.checkout_report_id as string | null) ?? null,
     serviceRequestId: (row.service_request_id as string | null) ?? null,
+    cleaningJobId: (row.cleaning_job_id as string | null) ?? null,
     eventType: row.event_type as string,
     channel: row.channel as NotificationLog['channel'],
     status: row.status as NotificationLog['status'],
@@ -1108,7 +1117,7 @@ export async function fetchNotificationDeliveryStatus(): Promise<{
     db
       .from('notification_logs')
       .select(
-        'id,request_id,checkout_report_id,service_request_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at',
+        'id,request_id,checkout_report_id,service_request_id,cleaning_job_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at',
       )
       .order('created_at', { ascending: false })
       .limit(200),
@@ -1131,6 +1140,7 @@ export async function fetchNotificationDeliveryStatus(): Promise<{
       requestId: (row.request_id as string | null) ?? null,
       checkoutReportId: (row.checkout_report_id as string | null) ?? null,
       serviceRequestId: (row.service_request_id as string | null) ?? null,
+      cleaningJobId: (row.cleaning_job_id as string | null) ?? null,
       eventType: row.event_type as string,
       channel: row.channel as NotificationLog['channel'],
       status: row.status as NotificationLog['status'],
