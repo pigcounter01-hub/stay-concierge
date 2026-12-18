@@ -333,6 +333,17 @@ export default function PublicGuidePage({
               <p className="mt-3 text-xs text-neutral-500 break-words">{t('emergency')}</p>
             </section>
           </article>
+        ) : guide.contentsLoadFailed ? (
+          <div className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="break-words">{t('guidePartialNotice')}</p>
+            <button
+              onClick={() => window.location.reload()}
+              aria-label={t('retry')}
+              className="mt-3 min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+            >
+              {t('retry')}
+            </button>
+          </div>
         ) : (
           <p className="mt-6 rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600 break-words">
             {t('contentUnavailable')}
@@ -368,6 +379,18 @@ export default function PublicGuidePage({
           >
             {t('backToLogin')}
           </a>
+        </div>
+      )}
+      {guide.contentsLoadFailed && (
+        <div role="status" className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="break-words">{t('guidePartialNotice')}</p>
+          <button
+            onClick={() => window.location.reload()}
+            aria-label={t('retry')}
+            className="mt-3 min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+          >
+            {t('retry')}
+          </button>
         </div>
       )}
       <nav aria-label={t('quickLinks')} className="mt-4">

@@ -1,5 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, useRef } from 'react'
 import {
   fetchPublicGuide,
   fetchServiceRequestStatus,
@@ -415,6 +415,7 @@ export function ServicesPage({ slug }: { slug: string }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const guestNameRef = useRef<HTMLInputElement>(null)
   const [doneUrl, setDoneUrl] = useState('')
   const [idempotencyKey] = useState(() => crypto.randomUUID())
 
@@ -426,6 +427,7 @@ export function ServicesPage({ slug }: { slug: string }) {
     if (busy || !selectedId) return
     if (!guestName.trim()) {
       setMessage(t('serviceGuestNameRequired'))
+      guestNameRef.current?.focus()
       return
     }
     setBusy(true)
@@ -549,6 +551,7 @@ export function ServicesPage({ slug }: { slug: string }) {
               ))}
             </fieldset>
             <input
+              ref={guestNameRef}
               value={guestName}
               onChange={(e) => setGuestName(e.target.value)}
               placeholder={labels.guestName}

@@ -1,4 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
+import Toast from './Toast'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   masterGetOperator,
@@ -319,11 +320,7 @@ export default function MasterPanel({
     <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6">
       <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('mstTitle')}</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">{t('mstIntro')}</p>
-      {message && (
-        <p role="status" className="mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-[15px] font-semibold text-blue-950">
-          {message}
-        </p>
-      )}
+      <Toast message={message} onClose={() => setMessage('')} />
       {loadError && (
         <p role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[15px] font-semibold text-red-950">
           {loadError}

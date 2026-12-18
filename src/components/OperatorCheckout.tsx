@@ -1,4 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
+import Toast from './Toast'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   fetchMyCheckoutReports,
@@ -195,20 +196,18 @@ export default function OperatorCheckout({
           </span>
         </p>
       )}
-      {message && (
-        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
-          <p>{message}</p>
-          {loadFailed && (
-            <button
-              type="button"
-              onClick={() => void reload()}
-              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
-            >
-              {t('retry')}
-            </button>
-          )}
-        </div>
-      )}
+      {/* 위쪽에만 뜨면 아래 목록에서 누른 결과를 못 봐 하단 토스트로 보여준다 */}
+      <Toast message={message} onClose={() => setMessage('')}>
+        {loadFailed ? (
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="mt-2 min-h-11 rounded-lg border border-white/40 px-3.5 py-2 font-semibold"
+          >
+            {t('retry')}
+          </button>
+        ) : undefined}
+      </Toast>
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('opcLoading')}</p>}
 
       <h3 className="mt-5 font-bold break-words">{t('opcCheckoutBoardTitle')}</h3>

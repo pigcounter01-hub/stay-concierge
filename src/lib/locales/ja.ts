@@ -4,6 +4,7 @@ const ja: Record<MessageKey, string> = {
   language: '言語',
   loadingGuide: '案内を読み込んでいます…',
   guideLoadFailed: '案内を読み込めませんでした',
+  guidePartialNotice: '案内の一部を読み込めませんでした。以下の機能はそのまま利用できます。',
   networkRetry: '接続を確認してもう一度お試しください。急ぎの場合は予約プラットフォームのメッセージでホストにご連絡ください。',
   retry: 'もう一度試す',
   guideUnavailable: 'この案内は終了したか、まだ公開されていません',

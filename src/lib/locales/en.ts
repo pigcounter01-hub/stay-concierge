@@ -4,6 +4,7 @@ const en: Record<MessageKey, string> = {
   language: 'Language',
   loadingGuide: 'Loading the guide…',
   guideLoadFailed: 'Could not load the guide',
+  guidePartialNotice: 'Some guide content could not be loaded. The features below still work.',
   networkRetry: 'Check your connection and try again. For urgent matters, contact the host through your booking platform.',
   retry: 'Try again',
   guideUnavailable: 'This guide has ended or has not been published yet',
