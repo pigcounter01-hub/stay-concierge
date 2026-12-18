@@ -1085,6 +1085,14 @@ const ja: Record<MessageKey, string> = {
   notifyEmailInvalid: "メールアドレスの形式が正しくありません。",
   notifyErrNotConfigured: "メール送信設定がまだ完了していません。設定後に再送信してください。",
   notifyErrNoRecipient: "通知メールが設定されていないか、オフになっています。",
+  newAlertBadge: "新着 {count}",
+  newAlertAria: "新着通知 {count}件",
+  newAlertToast: "{menu}に新着通知が{count}件あります。メニューを開くと確認済みになります。",
+  newAlertOpen: "開く",
+  browserNotifyEnable: "ブラウザ通知を有効化",
+  browserNotifyOn: "ブラウザ通知が有効です",
+  guestNewReply: "運営者の新しい返信・状態変更が{count}件あります",
+  guestNewReplyCheck: "確認しました",
 }
 
 export default ja

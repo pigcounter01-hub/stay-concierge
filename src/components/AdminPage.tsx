@@ -33,6 +33,7 @@ export default function AdminPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [userEmail, setUserEmail] = useState('')
+  const [userId, setUserId] = useState('')
   const [role, setRole] = useState<Role | null>(null)
   const [aal, setAal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -52,6 +53,7 @@ export default function AdminPage() {
         return
       }
       setUserEmail(user.email ?? '')
+      setUserId(user.id)
       const profile = await fetchMyProfile(user.id)
       const nextRole = profile?.role ?? 'operator'
       setRole(nextRole)
@@ -261,7 +263,7 @@ export default function AdminPage() {
 
         {state === 'allowed' && (
           <Suspense fallback={null}>
-            <MasterPanel role={role} aal={aal} demo={false} />
+            <MasterPanel role={role} aal={aal} demo={false} userId={userId} />
           </Suspense>
         )}
       </div>

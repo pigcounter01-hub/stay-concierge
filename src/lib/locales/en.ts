@@ -1086,6 +1086,14 @@ const en: Record<MessageKey, string> = {
   notifyEmailInvalid: "The email format is not valid.",
   notifyErrNotConfigured: "Email sending is not set up yet. Set it up, then resend.",
   notifyErrNoRecipient: "The notification email is not set up or is turned off.",
+  newAlertBadge: "New {count}",
+  newAlertAria: "{count} new alerts",
+  newAlertToast: "{count} new alerts in {menu}. Opening the menu marks them as checked.",
+  newAlertOpen: "Open",
+  browserNotifyEnable: "Enable browser notifications",
+  browserNotifyOn: "Browser notifications are on",
+  guestNewReply: "{count} new operator replies or status updates",
+  guestNewReplyCheck: "Got it",
 }
 
 

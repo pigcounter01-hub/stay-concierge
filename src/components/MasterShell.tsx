@@ -32,12 +32,15 @@ export default function MasterShell({
   menu,
   onMenu,
   counts,
+  newCounts,
   title,
   children,
 }: {
   menu: MasterMenu
   onMenu: (menu: MasterMenu) => void
   counts?: Partial<Record<MasterMenu, number>>
+  /** 확인 전 새 항목 수. 있으면 메뉴 색이 바뀌고, 열면 원래색으로 돌아간다. */
+  newCounts?: Partial<Record<MasterMenu, number>>
   title: string
   children: ReactNode
 }) {
@@ -54,16 +57,25 @@ export default function MasterShell({
       {MASTER_MENUS.map((item) => {
         const active = menu === item
         const count = counts?.[item]
+        const newCount = newCounts?.[item] ?? 0
+        const hasNew = newCount > 0 && !active
         return (
           <button
             key={item}
             type="button"
             onClick={() => select(item)}
             aria-current={active ? 'page' : undefined}
+            aria-label={
+              hasNew
+                ? `${t(MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
+                : undefined
+            }
             className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-bold transition-colors ${
               active
                 ? 'bg-neutral-900 text-white shadow-sm'
-                : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
+                : hasNew
+                  ? 'bg-amber-100 text-amber-950 ring-1 ring-amber-300 hover:bg-amber-200'
+                  : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
             }`}
           >
             <svg
@@ -79,6 +91,11 @@ export default function MasterShell({
               <path d={MENU_ICONS[item]} />
             </svg>
             <span className="min-w-0 flex-1 truncate">{t(MENU_LABEL_KEYS[item])}</span>
+            {hasNew && (
+              <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[13px] font-extrabold text-white tabular-nums">
+                {t('newAlertBadge', { count: newCount })}
+              </span>
+            )}
             {typeof count === 'number' && count > 0 && (
               <span
                 className={`shrink-0 rounded-full px-2 py-0.5 text-[13px] font-extrabold tabular-nums ${
@@ -112,8 +129,11 @@ export default function MasterShell({
             onClick={() => setDrawerOpen(true)}
             aria-label={t('dashMenuOpen')}
             aria-expanded={drawerOpen}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-neutral-300 bg-white shadow-sm"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-neutral-300 bg-white shadow-sm"
           >
+            {Object.values(newCounts ?? {}).some((n) => (n ?? 0) > 0) && (
+              <span aria-hidden="true" className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-600 ring-2 ring-white" />
+            )}
             <svg
               aria-hidden="true"
               viewBox="0 0 24 24"
