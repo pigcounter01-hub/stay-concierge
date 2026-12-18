@@ -24,6 +24,14 @@ import { requestTone } from './lib/dashboardTone'
 import { messageText } from './lib/messageText'
 import type { GuestRequest } from './lib/requests'
 import PasswordInput from './components/PasswordInput'
+import PropertyBasicsFields from './components/PropertyBasicsFields'
+import {
+  cleanPropertyBasics,
+  DEFAULT_PROPERTY_BASICS,
+  normalizePropertyBasics,
+  validatePropertyBasics,
+  type PropertyBasics,
+} from './lib/propertyBasics'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
   copyCoverPhoto,
@@ -325,6 +333,7 @@ function OperatorApp() {
   const [name, setName] = useState('')
   const [type, setType] = useState<PropertyType>('원룸')
   const [contactGuide, setContactGuide] = useState('')
+  const [basics, setBasics] = useState<PropertyBasics>({ ...DEFAULT_PROPERTY_BASICS })
   // 대표사진 초안: 기존 사진(url/path)과 새로 고른 파일(file/preview)을
   // 한 목록으로 다룬다. 첫 장이 대표 사진이다.
   const [coverDrafts, setCoverDrafts] = useState<
@@ -516,6 +525,7 @@ function OperatorApp() {
     setAccessLoaded(true)
     setName('')
     setContactGuide('')
+    setBasics({ ...DEFAULT_PROPERTY_BASICS })
     setReviewUrl('')
     setCheckoutItemsText(DEFAULT_CHECKOUT_ITEMS.join('\n'))
     clearCoverDrafts()
@@ -589,11 +599,15 @@ function OperatorApp() {
   async function saveProperty(e: FormEvent) {
     e.preventDefault()
     if (!userId || busy) return
-    const error = validateProperty({ name }, locale) ?? validateReviewUrl(reviewUrl, locale)
+    const error =
+      validateProperty({ name }, locale) ??
+      validatePropertyBasics(basics, locale) ??
+      validateReviewUrl(reviewUrl, locale)
     if (error) {
       setMessage(error)
       return
     }
+    const cleanedBasics = cleanPropertyBasics(basics)
     const hasNewCoverPhoto = coverDrafts.some((draft) => draft.file)
     if (hasNewCoverPhoto && demo) {
       setMessage(t('demoCoverUploadUnavailable'))
@@ -630,6 +644,7 @@ function OperatorApp() {
           name: name.trim(),
           type,
           contactGuide,
+          basics: cleanedBasics,
           ...baseCoverFields,
           reviewUrl: reviewUrl.trim(),
           checkoutItems: parseCheckoutItemsText(checkoutItemsText),
@@ -643,6 +658,7 @@ function OperatorApp() {
           type,
           publicSlug: uniqueSlug(name, properties.map((p) => p.publicSlug)),
           contactGuide,
+          basics: cleanedBasics,
           ...baseCoverFields,
           published: false,
           isActive: true,
@@ -766,6 +782,7 @@ function OperatorApp() {
     setName(p.name)
     setType(p.type)
     setContactGuide(p.contactGuide)
+    setBasics(normalizePropertyBasics(p.basics))
     clearCoverDrafts()
     setCoverDrafts(
       normalizeCoverPhotos({
@@ -1121,6 +1138,7 @@ function OperatorApp() {
           aria-label={t('contactGuide')}
           className="w-full rounded-lg border p-3"
         />
+        <PropertyBasicsFields value={basics} onChange={setBasics} disabled={busy} />
         <fieldset className="rounded-lg border p-3">
           <legend className="px-1 text-sm font-semibold">{t('wifiAccessInfo')}</legend>
           <p className="text-sm text-neutral-600 break-words">
@@ -1348,6 +1366,20 @@ function OperatorApp() {
               {t('publicAddress')}: /g/{p.publicSlug}
             </p>
             {p.contactGuide && <p className="mt-1 text-sm break-words">{p.contactGuide}</p>}
+            {p.basics?.operatorName && (
+              <p className="mt-2 text-sm leading-relaxed text-neutral-700 break-words">
+                {t('publicOperator')}: {p.basics.operatorName}
+                {p.basics.operatorPhone ? ` · ${p.basics.operatorPhone}` : ''}
+                {p.basics.addressArea
+                  ? ` · ${t('basicsSummaryAddress')}: ${[p.basics.addressArea, p.basics.addressDetail, p.basics.unitInfo].filter(Boolean).join(' ')}`
+                  : ''}
+                {p.basics.checkInTime || p.basics.checkOutTime
+                  ? ` · ${t('publicCheckInOut', { checkIn: p.basics.checkInTime || '—', checkOut: p.basics.checkOutTime || '—' })}`
+                  : ''}
+                {p.basics.maxGuests ? ` · ${t('publicMaxGuests', { count: p.basics.maxGuests })}` : ''}
+                {` · ${t('basicsSummaryAddress')} ${p.basics.showAddressPublic ? t('basicsPublic') : t('basicsPrivate')} / ${t('publicPhone')} ${p.basics.showContactPublic ? t('basicsPublic') : t('basicsPrivate')}`}
+              </p>
+            )}
             {p.coverImageUrl && (
               <img
                 key={p.coverImageUrl}

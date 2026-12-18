@@ -8,6 +8,11 @@ import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
 import type { ContentItem, Property } from './properties'
 import { filterPublicContents } from './publicGuide'
 import { normalizeCoverPhotos } from './boardFeatures'
+import {
+  EMPTY_PUBLIC_BASICS,
+  normalizePropertyBasics,
+  publicPropertyBasics,
+} from './propertyBasics'
 
 export const DEMO_PROPERTIES_KEY = 'stay-concierge-demo-properties'
 export const DEMO_CONTENTS_KEY = 'stay-concierge-demo-contents'
@@ -66,6 +71,7 @@ export function loadDemoGuide(slug: string): PublicGuide | null {
           ? property.checkoutItems
           : [...DEFAULT_CHECKOUT_ITEMS],
         reviewUrl: property.reviewUrl ?? '',
+        basics: publicPropertyBasics(normalizePropertyBasics(property.basics)),
       },
       contents: filterPublicContents(contents.filter((c) => c.propertyId === property.id)),
       // 데모에서도 출입 안내·도어 코드는 공개 안내에 넣지 않는다.
@@ -121,6 +127,15 @@ export function loadSampleGuide(): PublicGuide {
       coverImageUrls: [],
       checkoutItems: [...DEFAULT_CHECKOUT_ITEMS],
       reviewUrl: '',
+      basics: {
+        ...EMPTY_PUBLIC_BASICS,
+        operatorName: '샘플 운영자',
+        address: '서울특별시 마포구 연남동',
+        operatorPhone: '010-0000-0000',
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        maxGuests: 2,
+      },
     },
     contents: [
       sampleContent('sample-wifi', '와이파이', '와이파이 연결하기', '아래 와이파이 카드의 QR을 카메라로 찍으면 바로 연결돼요. 비밀번호는 카드에서 복사할 수 있습니다.', 1),

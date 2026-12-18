@@ -1,6 +1,12 @@
 import type { Locale } from './i18nCore'
 import { DEFAULT_CHECKOUT_ITEMS } from './checkout'
 import { normalizeCoverPhotos } from './boardFeatures'
+import {
+  normalizePropertyBasics,
+  type PropertyBasics,
+} from './propertyBasics'
+
+export type { PropertyBasics } from './propertyBasics'
 
 export type PropertyType = '원룸' | '오피스텔' | '투룸' | '레지던스'
 
@@ -28,6 +34,8 @@ export interface Property {
   checkoutItems: string[]
   /** 외부 플랫폼 후기 링크 (선택). 점수와 무관하게 동일하게 안내한다. */
   reviewUrl: string
+  /** 운영자 이름·주소·연락처 등 기본 정보 (기존 숙소는 빈 값) */
+  basics?: PropertyBasics
 }
 
 export interface ContentItem {
@@ -132,6 +140,12 @@ export function duplicateProperty(
     // 퇴실 신고·만족도 응답 자체는 복제하지 않는다.
     checkoutItems: [...(source.checkoutItems ?? DEFAULT_CHECKOUT_ITEMS)],
     reviewUrl: source.reviewUrl ?? '',
+    // 기본 정보는 복사하되 공개 선택은 복제본에서 다시 켜게 한다.
+    basics: {
+      ...normalizePropertyBasics(source.basics),
+      showAddressPublic: false,
+      showContactPublic: false,
+    },
   }
   const copied = contents
     .filter((c) => c.propertyId === source.id)

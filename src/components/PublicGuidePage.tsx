@@ -16,6 +16,7 @@ import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { localizedContent } from '../lib/competitor'
 import { safeExternalUrl } from '../lib/security'
+import { hasPublicBasics } from '../lib/propertyBasics'
 import {
   GuideSearch,
   LocalPlacesSection,
@@ -420,6 +421,76 @@ export default function PublicGuidePage({
         }
       />
 
+      {hasPublicBasics(property.basics) && (
+        <section
+          aria-label={t('publicBasicsTitle')}
+          className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"
+        >
+          <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">
+            {t('publicBasicsTitle')}
+          </h2>
+          <dl className="mt-3 space-y-2 text-[15px] leading-relaxed">
+            {(property.basics.checkInTime || property.basics.checkOutTime) && (
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-bold text-neutral-950">{t('checkInTime')} / {t('checkOutTime')}</dt>
+                <dd className="text-neutral-700">
+                  {t('publicCheckInOut', {
+                    checkIn: property.basics.checkInTime || '—',
+                    checkOut: property.basics.checkOutTime || '—',
+                  })}
+                </dd>
+              </div>
+            )}
+            {property.basics.maxGuests && (
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-bold text-neutral-950">{t('maxGuests')}</dt>
+                <dd className="text-neutral-700">
+                  {t('publicMaxGuests', { count: property.basics.maxGuests })}
+                </dd>
+              </div>
+            )}
+            {property.basics.address && (
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-bold text-neutral-950">{t('publicAddressLabel')}</dt>
+                <dd className="text-neutral-700 break-words">{property.basics.address}</dd>
+              </div>
+            )}
+            {property.basics.operatorName && (
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-bold text-neutral-950">{t('publicOperator')}</dt>
+                <dd className="text-neutral-700 break-words">{property.basics.operatorName}</dd>
+              </div>
+            )}
+            {property.basics.operatorPhone && (
+              <div className="flex flex-wrap items-center gap-x-2">
+                <dt className="font-bold text-neutral-950">{t('publicPhone')}</dt>
+                <dd>
+                  <a
+                    href={`tel:${property.basics.operatorPhone.replace(/[^+\d]/g, '')}`}
+                    className="inline-flex min-h-11 items-center font-semibold text-blue-900 underline underline-offset-4"
+                  >
+                    {property.basics.operatorPhone}
+                  </a>
+                </dd>
+              </div>
+            )}
+            {property.basics.operatorEmail && (
+              <div className="flex flex-wrap items-center gap-x-2">
+                <dt className="font-bold text-neutral-950">{t('publicEmail')}</dt>
+                <dd className="min-w-0">
+                  <a
+                    href={`mailto:${property.basics.operatorEmail}`}
+                    className="inline-flex min-h-11 items-center font-semibold break-all text-blue-900 underline underline-offset-4"
+                  >
+                    {property.basics.operatorEmail}
+                  </a>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
+
       <WifiCard wifi={wifi} />
 
       <GuideSearch slug={slug} contents={contents} translations={translations} sample={sample} />
@@ -573,9 +644,17 @@ export default function PublicGuidePage({
         )}
       </section>
 
-      <p className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900 break-words">
-        {t('emergency')}
-      </p>
+      <div className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900">
+        <p className="break-words">{t('emergency')}</p>
+        {property.basics.operatorPhone && (
+          <a
+            href={`tel:${property.basics.operatorPhone.replace(/[^+\d]/g, '')}`}
+            className="mt-1 inline-flex min-h-11 items-center font-bold underline underline-offset-4"
+          >
+            {t('publicOperator')} {property.basics.operatorPhone}
+          </a>
+        )}
+      </div>
     </main>
   )
 }

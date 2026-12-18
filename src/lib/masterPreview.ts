@@ -26,6 +26,12 @@ export interface PreviewProperty {
   id: string
   name: string
   type: string
+  operatorName: string
+  address: string
+  operatorPhone: string
+  checkInTime: string
+  checkOutTime: string
+  maxGuests: number
   published: boolean
   active: boolean
   guides: PreviewGuide[]
@@ -78,6 +84,12 @@ export const SAMPLE_OPERATORS: PreviewOperator[] = [
         id: 'sample-prop-1',
         name: '샘플 한강 레지던스',
         type: '레지던스',
+        operatorName: '샘플 운영자 A',
+        address: '서울특별시 마포구 연남동 연남로 12길 3',
+        operatorPhone: '010-0000-0001',
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        maxGuests: 4,
         published: true,
         active: true,
         guides: [
@@ -95,6 +107,12 @@ export const SAMPLE_OPERATORS: PreviewOperator[] = [
         id: 'sample-prop-2',
         name: '샘플 홍대 오피스텔',
         type: '오피스텔',
+        operatorName: '샘플 운영자 A',
+        address: '서울특별시 마포구 서교동',
+        operatorPhone: '010-0000-0001',
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        maxGuests: 2,
         published: true,
         active: true,
         guides: [
@@ -123,6 +141,12 @@ export const SAMPLE_OPERATORS: PreviewOperator[] = [
         id: 'sample-prop-3',
         name: '샘플 강남 원룸',
         type: '원룸',
+        operatorName: '샘플 운영자 B',
+        address: '서울특별시 강남구 역삼동',
+        operatorPhone: '010-0000-0002',
+        checkInTime: '16:00',
+        checkOutTime: '11:00',
+        maxGuests: 2,
         published: false,
         active: true,
         guides: [
@@ -148,6 +172,12 @@ export const SAMPLE_OPERATORS: PreviewOperator[] = [
         id: 'sample-prop-4',
         name: '샘플 부산 투룸',
         type: '투룸',
+        operatorName: '샘플 운영자 C',
+        address: '부산광역시 해운대구 우동',
+        operatorPhone: '010-0000-0003',
+        checkInTime: '15:00',
+        checkOutTime: '10:00',
+        maxGuests: 6,
         published: true,
         active: false,
         guides: [
