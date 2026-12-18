@@ -52,7 +52,7 @@ import {
   type Property,
   type PropertyType,
 } from './lib/properties'
-import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
+import { adminUrl, guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
 import type { Role } from './lib/master'
 import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
 import { APP_ENV_LABEL_KEYS } from './lib/env'
@@ -81,7 +81,7 @@ const OperatorRequests = lazy(() => import('./components/OperatorRequests'))
 const OperatorCheckout = lazy(() => import('./components/OperatorCheckout'))
 const OperatorSettings = lazy(() => import('./components/OperatorSettings'))
 const DeleteAccount = lazy(() => import('./components/DeleteAccount'))
-const MasterPanel = lazy(() => import('./components/MasterPanel'))
+const AdminPage = lazy(() => import('./components/AdminPage'))
 const MasterPreviewPage = lazy(() => import('./components/MasterPreviewPage'))
 const MfaSettings = lazy(() => import('./components/MfaSettings'))
 const MfaChallenge = lazy(() => import('./components/MfaChallenge'))
@@ -199,7 +199,9 @@ export default function App() {
   const route = parseRoute(window.location.pathname)
   let page: import('react').ReactNode
   if (route.kind === 'sample') page = <PublicGuidePage slug="sample" sample />
-  else if (route.kind === 'masterPreview') page = <MasterPreviewPage />
+  else if (route.kind === 'masterPreview' || route.kind === 'adminPreview') {
+    page = <MasterPreviewPage />
+  } else if (route.kind === 'admin') page = <AdminPage />
   else if (route.kind === 'guide') page = <PublicGuidePage slug={route.slug} />
   else if (route.kind === 'guideContent') {
     page = <PublicGuidePage slug={route.slug} contentId={route.contentId} />
@@ -334,7 +336,6 @@ function OperatorApp() {
   const [publishConfirmed, setPublishConfirmed] = useState(false)
   const [role, setRole] = useState<Role | null>(null)
   const [suspendedReason, setSuspendedReason] = useState<string | null>(null)
-  const [aal, setAal] = useState<string | null>(null)
   const [mfaRequired, setMfaRequired] = useState<boolean | null>(null)
 
   const demo = !isSupabaseConfigured
@@ -345,10 +346,6 @@ function OperatorApp() {
       setUserId(data.session?.user.id ?? null)
       setUserEmail(data.session?.user.email ?? '')
     })
-    void supabase.auth.mfa
-      .getAuthenticatorAssuranceLevel()
-      .then(({ data }) => setAal(data?.currentLevel ?? null))
-      .catch(() => setAal(null))
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       setUserId(session?.user.id ?? null)
       setUserEmail(session?.user.email ?? '')
@@ -891,7 +888,6 @@ function OperatorApp() {
         <MfaChallenge
           onVerified={() => {
             setMfaRequired(false)
-            setAal('aal2')
           }}
           onCancel={() => {
             void supabase?.auth.signOut()
@@ -972,7 +968,6 @@ function OperatorApp() {
             setUserEmail('')
             setMessage('')
             setRole(null)
-            setAal(null)
             setProperties(demo ? properties : [])
             setSelectedId(null)
           }}
@@ -1331,7 +1326,6 @@ function OperatorApp() {
           setUserId(null)
           setUserEmail('')
           setRole(null)
-          setAal(null)
           setProperties(demo ? [] : [])
           setContents(demo ? [] : contents)
           setSelectedId(null)
@@ -1339,7 +1333,18 @@ function OperatorApp() {
         }}
       />
 
-      <MasterPanel role={role} aal={aal} demo={demo} />
+      {role === 'master' && !demo && (
+        <section className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4">
+          <h2 className="font-extrabold text-neutral-950">{t('adminEntryTitle')}</h2>
+          <p className="mt-1 text-sm leading-relaxed text-neutral-700">{t('adminEntryHint')}</p>
+          <a
+            href={adminUrl(window.location.origin)}
+            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white"
+          >
+            {t('adminGoDashboard')}
+          </a>
+        </section>
+      )}
 
       {selected && (
         <>

@@ -22,6 +22,7 @@ import {
 } from '../lib/masterDashboard'
 import { messageText } from '../lib/messageText'
 import { appRootUrl } from '../lib/basePath'
+import { adminUrl } from '../lib/publicGuide'
 import {
   Badge,
   CellLabel,
@@ -597,12 +598,20 @@ export default function MasterPreviewPage() {
           </MasterShell>
         </div>
 
-        <a
-          href={appRootUrl(window.location.origin)}
-          className="mt-8 inline-flex min-h-11 items-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-bold text-neutral-900 hover:bg-neutral-50"
-        >
-          {t('backToLogin')}
-        </a>
+        <div className="mt-8 flex flex-wrap gap-2">
+          <a
+            href={adminUrl(window.location.origin)}
+            className="inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-4 py-2 font-bold text-white"
+          >
+            {t('adminLoginTitle')}
+          </a>
+          <a
+            href={appRootUrl(window.location.origin)}
+            className="inline-flex min-h-11 items-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-bold text-neutral-900 hover:bg-neutral-50"
+          >
+            {t('adminBackToOperator')}
+          </a>
+        </div>
       </div>
     </main>
   )

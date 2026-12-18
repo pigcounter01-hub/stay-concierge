@@ -5,17 +5,23 @@ import {
   previewStats,
   unprocessedCount,
 } from './masterPreview'
-import { masterPreviewUrl, parseRoute } from './publicGuide'
+import { adminUrl, masterPreviewUrl, parseRoute } from './publicGuide'
 
 describe('관리자 대시보드 미리보기', () => {
-  it('/master-preview 라우트와 URL', () => {
+  it('/admin 라우트와 URL, 옛 미리보기 주소 유지', () => {
+    expect(parseRoute('/admin')).toEqual({ kind: 'admin' })
+    expect(parseRoute('/admin/preview')).toEqual({ kind: 'adminPreview' })
+    expect(parseRoute('/admin/extra')).toEqual({ kind: 'operator' })
     expect(parseRoute('/master-preview')).toEqual({ kind: 'masterPreview' })
-    expect(parseRoute('/master-preview/extra')).toEqual({ kind: 'operator' })
+    expect(adminUrl('https://example.com')).toBe('https://example.com/admin')
+    expect(adminUrl('https://example.com', '/stay-concierge/')).toBe(
+      'https://example.com/stay-concierge/admin',
+    )
     expect(masterPreviewUrl('https://example.com')).toBe(
-      'https://example.com/master-preview',
+      'https://example.com/admin/preview',
     )
     expect(masterPreviewUrl('https://example.com', '/stay-concierge/')).toBe(
-      'https://example.com/stay-concierge/master-preview',
+      'https://example.com/stay-concierge/admin/preview',
     )
   })
 
