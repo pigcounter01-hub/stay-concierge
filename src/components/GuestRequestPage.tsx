@@ -1,4 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
+import { LogoSymbol } from './Logo'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { loadSeenState, saveSeenState } from '../lib/newAlerts'
 import { notifyBrowser } from './useNewAlerts'
@@ -151,6 +152,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
     <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
       <div className="flex items-center justify-between gap-2">
         <a href={guideUrl(window.location.origin, slug)} className="inline-flex min-h-11 items-center text-sm underline">
+          <LogoSymbol className="mr-2 h-6 w-auto shrink-0 text-black" />
           ← {t('backToGuide')}
         </a>
         <LanguageSwitcher />

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
 import { OPERATOR_MENUS, type OperatorMenu } from '../lib/operatorMenu'
+import Logo from './Logo'
 
 export { OPERATOR_MENUS, type OperatorMenu }
 
@@ -72,9 +73,12 @@ export default function OperatorShell({
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-6">
       <aside className="sticky top-6 hidden rounded-2xl border border-neutral-200 bg-white shadow-sm lg:block">
-        <p className="border-b border-neutral-100 px-5 pt-5 pb-4 text-lg font-extrabold tracking-tight text-neutral-950">
-          {t('opShellTitle')}
-        </p>
+        <div className="border-b border-neutral-100 px-5 pt-5 pb-4">
+          <Logo size="sm" />
+          <p className="mt-2 text-sm font-extrabold tracking-tight text-neutral-950">
+            {t('opShellTitle')}
+          </p>
+        </div>
         <nav aria-label={title} className="flex flex-col gap-1 p-3">
           {OPERATOR_MENUS.map((item) => {
             const active = menu === item

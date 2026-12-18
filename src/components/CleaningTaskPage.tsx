@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import Logo from './Logo'
 import { formatDateTime } from '../lib/format'
 import { compressImage } from '../lib/image'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -265,7 +266,8 @@ export default function CleaningTaskPage() {
       <Toast message={message} onClose={() => setMessage('')} />
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-neutral-500">{t('clnTaskTitle')}</p>
+          <Logo size="sm" />
+          <p className="mt-2 text-sm font-semibold text-neutral-500">{t('clnTaskTitle')}</p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight break-words text-neutral-950">
             {task.propertyName}
           </h1>

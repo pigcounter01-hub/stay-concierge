@@ -18,6 +18,7 @@ import {
   saveDemoAccess,
 } from './lib/demoGuide'
 import AuthPanel from './components/AuthPanel'
+import { LogoSymbol } from './components/Logo'
 import OperatorShell, { OPERATOR_MENU_LABEL_KEYS, type OperatorMenu } from './components/OperatorShell'
 import {
   BackToSummaryButton,
@@ -1151,8 +1152,9 @@ function OperatorApp() {
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-neutral-500">
-            Stay Concierge LITE · {t(APP_ENV_LABEL_KEYS[appEnv])}
+          <p className="flex items-center gap-2 text-sm font-semibold text-neutral-500">
+            <LogoSymbol className="h-6 w-auto text-black" />
+            Stay Concierge · {t(APP_ENV_LABEL_KEYS[appEnv])}
           </p>
           <h1 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t(OPERATOR_MENU_LABEL_KEYS[opMenu])}</h1>
         </div>

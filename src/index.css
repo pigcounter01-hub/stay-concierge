@@ -2,18 +2,18 @@
 
 /*
  * Stay Concierge 디자인 시스템
- * - 색: 중립 회색 바탕 + 진한 잉크 텍스트 + 파랑 강조 하나. 상태 색은 의미로만 쓴다.
+ * - 색: CI 흑백(#000000·#4A4A4A·#F2F2F2) 바탕 + 파랑 강조 하나. 상태 색은 의미로만 쓴다.
  * - 카드: 흰 배경, 1px 경계, 약한 그림자. 그라데이션·과한 그림자 금지.
  * - 글자: 본문 15px 기준, 제목은 굵기와 크기로 위계를 만든다.
  * - 터치 영역 최소 44px, 포커스 링은 항상 보이게.
  */
 
 :root {
-  --sc-bg: #f6f7f9;
+  --sc-bg: #f2f2f2;
   --sc-surface: #ffffff;
-  --sc-ink: #14181f;
-  --sc-muted: #5b6472;
-  --sc-border: #e3e6eb;
+  --sc-ink: #000000;
+  --sc-muted: #4a4a4a;
+  --sc-border: #e0e0e0;
   --sc-accent: #1d4ed8;
   --sc-accent-soft: #eff4ff;
   --sc-danger: #b42318;

@@ -2,7 +2,7 @@
 // 개인정보·요청 데이터·API 응답은 캐시하지 않는다. 정적 자산만 캐시한다.
 // GitHub Pages 하위 경로(/stay-concierge/) 배포에서도 동작하게
 // 등록 scope를 기준으로 경로를 계산한다.
-const CACHE = 'stay-concierge-static-v2'
+const CACHE = 'stay-concierge-static-v3'
 const SCOPE_PATH = new URL(self.registration.scope).pathname
 const STATIC_PATHS = [`${SCOPE_PATH}manifest.webmanifest`, `${SCOPE_PATH}icon.svg`]
 
