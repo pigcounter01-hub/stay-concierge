@@ -21,6 +21,7 @@ import { APP_ENV_LABEL_KEYS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
 import { sampleUrl } from '../lib/publicGuide'
 import PasswordInput from './PasswordInput'
+import Logo from './Logo'
 
 type Mode = 'login' | 'signup' | 'forgot'
 type LegalView = 'terms' | 'privacy' | null
@@ -207,10 +208,13 @@ export default function AuthPanel({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10 sm:px-5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold tracking-wide text-neutral-500">
-          Stay Concierge LITE · {t(APP_ENV_LABEL_KEYS[appEnv])}
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <Logo size="md" />
+          <p className="mt-1 text-xs font-semibold tracking-wide text-neutral-500">
+            {t(APP_ENV_LABEL_KEYS[appEnv])}
+          </p>
+        </div>
         <LanguageSwitcher />
       </div>
       <h1 className="mt-2 text-3xl font-bold">
@@ -417,7 +421,7 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-      <p className="text-sm font-semibold tracking-wide text-neutral-500">Stay Concierge LITE</p>
+      <Logo size="sm" />
       <h1 className="mt-2 text-3xl font-bold">{t('setNewPassword')}</h1>
       <p className="mt-2 text-sm text-neutral-600">
         {t('setNewPasswordHint')}

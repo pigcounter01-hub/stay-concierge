@@ -4,3 +4,6 @@ dist
 .env.*
 !.env.example
 *.local
+public/icon-192.png
+public/icon-512.png
+public/og-image.png

@@ -14,6 +14,7 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { checkoutUrl, feedbackUrl } from '../lib/checkout'
 import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
+import Logo from './Logo'
 import { localizedContent } from '../lib/competitor'
 import { safeExternalUrl } from '../lib/security'
 import { hasPublicBasics } from '../lib/propertyBasics'
@@ -358,9 +359,7 @@ export default function PublicGuidePage({
   return (
     <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold tracking-wide text-neutral-500 break-words">
-          Stay Concierge LITE
-        </p>
+<Logo size="sm" />
         <LanguageSwitcher />
       </div>
       <h1 className="mt-1 text-3xl font-bold break-words">{property.name}</h1>

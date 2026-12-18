@@ -9,6 +9,7 @@ import { needsMfaStepUp } from '../lib/mfa'
 import { masterPreviewUrl } from '../lib/publicGuide'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import PasswordInput from './PasswordInput'
+import Logo from './Logo'
 
 const MasterPanel = lazy(() => import('./MasterPanel'))
 const MfaChallenge = lazy(() => import('./MfaChallenge'))
@@ -126,7 +127,8 @@ export default function AdminPage() {
   const header = (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="text-sm font-extrabold tracking-wide text-red-800">
+        <Logo size="sm" />
+        <p className="mt-3 text-sm font-extrabold tracking-wide text-red-800">
           {t('adminOnlyNotice')}
         </p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-neutral-950">

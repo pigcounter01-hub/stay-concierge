@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
 import { MASTER_MENUS, type MasterMenu } from '../lib/masterDashboard'
+import Logo from './Logo'
 
 const MENU_LABEL_KEYS = {
   summary: 'dashMenuSummary',
@@ -115,9 +116,10 @@ export default function MasterShell({
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-6">
       {/* 데스크톱 사이드바 */}
       <aside className="sticky top-6 hidden rounded-2xl border border-neutral-200 bg-white shadow-sm lg:block">
-        <p className="border-b border-neutral-100 px-5 pt-5 pb-4 text-lg font-extrabold tracking-tight text-neutral-950">
-          {title}
-        </p>
+        <div className="border-b border-neutral-100 px-5 pt-5 pb-4">
+          <Logo size="sm" />
+          <p className="mt-2 text-sm font-extrabold tracking-tight text-neutral-950">{title}</p>
+        </div>
         {nav}
       </aside>
 
@@ -165,7 +167,10 @@ export default function MasterShell({
           />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4">
-              <p className="text-lg font-extrabold tracking-tight text-neutral-950">{title}</p>
+              <div>
+                <Logo size="sm" />
+                <p className="mt-1 text-sm font-extrabold tracking-tight text-neutral-950">{title}</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

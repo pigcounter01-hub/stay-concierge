@@ -1,4 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
+import { LogoSymbol } from './Logo'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   fetchCheckoutGuide,
@@ -129,6 +130,7 @@ function GuideShell({
           aria-label={t('backToGuide')}
           className="inline-flex min-h-11 items-center text-sm underline break-words"
         >
+          <LogoSymbol className="mr-2 h-6 w-auto shrink-0 text-black" />
           {`← ${t('backToGuide')} · ${guide.property.name}`}
         </a>
         <LanguageSwitcher />

@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabase'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import { formatDate } from '../lib/format'
+import Logo from './Logo'
 
 
 /**
@@ -78,9 +79,7 @@ export default function MfaChallenge({
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10 sm:px-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold tracking-wide text-neutral-500 break-words">
-          Stay Concierge LITE
-        </p>
+<Logo size="sm" />
         <LanguageSwitcher />
       </div>
       <h1 className="mt-2 text-3xl font-bold break-words">{t('mfaTitle')}</h1>
