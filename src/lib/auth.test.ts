@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isDuplicateSignup,
   isEmailNotConfirmedError,
   isExpiredLinkError,
   isRecoveryHash,
@@ -51,6 +52,21 @@ describe('탈퇴 확인 문구', () => {
     expect(validateDeleteConfirmation(' 탈퇴 ')).toBeNull()
     expect(validateDeleteConfirmation('')).not.toBeNull()
     expect(validateDeleteConfirmation('탈퇴할게요')).not.toBeNull()
+  })
+})
+
+describe('중복 가입 판별', () => {
+  it('identities가 빈 배열이면 이미 가입된 이메일이다', () => {
+    expect(isDuplicateSignup({ user: { identities: [] } })).toBe(true)
+    expect(isDuplicateSignup({ user: { identities: [{ id: '1' }] } })).toBe(false)
+    expect(isDuplicateSignup({ user: null })).toBe(false)
+    expect(isDuplicateSignup(null)).toBe(false)
+  })
+
+  it('user_already_exists 오류도 중복으로 본다', () => {
+    expect(isDuplicateSignup(null, { code: 'user_already_exists' })).toBe(true)
+    expect(isDuplicateSignup(null, { message: 'User already registered' })).toBe(true)
+    expect(isDuplicateSignup(null, { message: 'Invalid login credentials' })).toBe(false)
   })
 })
 

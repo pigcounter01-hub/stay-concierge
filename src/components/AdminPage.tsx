@@ -106,6 +106,7 @@ export default function AdminPage() {
       setState('checking')
       await checkSession()
     } catch (err) {
+      setPassword('')
       setMessage(t('adminLoginFailed', { message: friendlyErrorMessage(err, locale) }))
     } finally {
       setBusy(false)
