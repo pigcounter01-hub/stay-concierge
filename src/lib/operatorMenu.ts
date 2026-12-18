@@ -9,6 +9,7 @@ export type OperatorMenu =
   | 'properties'
   | 'requests'
   | 'checkout'
+  | 'cleaning'
   | 'extras'
   | 'settings'
 
@@ -17,6 +18,7 @@ export const OPERATOR_MENUS: OperatorMenu[] = [
   'properties',
   'requests',
   'checkout',
+  'cleaning',
   'extras',
   'settings',
 ]
@@ -25,6 +27,7 @@ export const OPERATOR_MENUS: OperatorMenu[] = [
 export const PROPERTY_REQUIRED_MENUS: readonly OperatorMenu[] = [
   'requests',
   'checkout',
+  'cleaning',
   'extras',
 ]
 

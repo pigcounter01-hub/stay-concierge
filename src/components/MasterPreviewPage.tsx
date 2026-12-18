@@ -4,6 +4,7 @@ import { formatDate, formatDateTime } from '../lib/format'
 import type { SubscriptionStatus } from '../lib/master'
 import {
   SAMPLE_AUDIT_LOGS,
+  SAMPLE_CLEANING_JOBS,
   SAMPLE_ERROR_LOGS,
   SAMPLE_LOG_COUNTS,
   SAMPLE_OPERATORS,
@@ -35,6 +36,7 @@ import {
 import MasterShell from './MasterShell'
 import LogPurgePanel from './LogPurgePanel'
 import { requestTone, subscriptionTone } from '../lib/dashboardTone'
+import { CLEANING_STATUS_LABEL_KEYS, cleaningTone } from '../lib/cleaning'
 
 /**
  * 관리자(마스터) 대시보드 미리보기.
@@ -221,6 +223,50 @@ export default function MasterPreviewPage() {
                       ))}
                     </ul>
                   )}
+                </SectionCard>
+
+                <SectionCard
+                  title={
+                    <span className="flex flex-wrap items-center gap-2">
+                      {t('mpCleaningTitle')}
+                      <Badge tone="info">{SAMPLE_CLEANING_JOBS.length}</Badge>
+                      {SAMPLE_CLEANING_JOBS.some((job) => job.status === 'submitted') && (
+                        <Badge tone="danger">
+                          {t('clnStatusSubmitted')}{' '}
+                          {SAMPLE_CLEANING_JOBS.filter((job) => job.status === 'submitted').length}
+                        </Badge>
+                      )}
+                    </span>
+                  }
+                  description={t('mpCleaningHint')}
+                >
+                  <ul className="divide-y divide-neutral-200">
+                    {SAMPLE_CLEANING_JOBS.map((job) => (
+                      <li
+                        key={job.id}
+                        className={`flex flex-wrap items-center justify-between gap-2 py-3 ${
+                          job.status === 'submitted' ? 'rounded-lg bg-amber-50 px-2' : ''
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-[15px] font-extrabold break-words text-neutral-950">
+                            {job.propertyName} · {formatDateTime(job.scheduledAt, locale)}
+                          </span>
+                          <span className="mt-0.5 block text-sm font-semibold text-neutral-600">
+                            {job.operatorEmail} · {job.assigneeName} ·{' '}
+                            {t('clnCheckedCount', {
+                              done: job.checkedCount,
+                              total: job.checklistTotal,
+                            })}{' '}
+                            · {t('clnPhotosTitle')} {job.photoCount}
+                          </span>
+                        </span>
+                        <Badge tone={cleaningTone(job.status)}>
+                          {t(CLEANING_STATUS_LABEL_KEYS[job.status])}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
                 </SectionCard>
 
                 <div className="grid gap-6 xl:grid-cols-2">

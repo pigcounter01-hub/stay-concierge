@@ -108,6 +108,8 @@ import { needsMfaStepUp } from './lib/mfa'
 import Toast from './components/Toast'
 import NewAlertToast from './components/NewAlertToast'
 import { useNewAlerts } from './components/useNewAlerts'
+import { cleaningAlertItems, type CleaningJob } from './lib/cleaning'
+import { fetchCleaningJobs } from './lib/cleaningApi'
 import type { CheckoutReport, Feedback } from './lib/checkout'
 import {
   STICKY_SAVE_BAR_CLASS,
@@ -129,6 +131,8 @@ const MfaSettings = lazy(() => import('./components/MfaSettings'))
 const MfaChallenge = lazy(() => import('./components/MfaChallenge'))
 const ReservationPage = lazy(() => import('./components/ReservationPage'))
 const OperatorExtras = lazy(() => import('./components/OperatorExtras'))
+const OperatorCleaning = lazy(() => import('./components/OperatorCleaning'))
+const CleaningTaskPage = lazy(() => import('./components/CleaningTaskPage'))
 const GuestExtrasPages = lazy(() =>
   import('./components/GuestExtras').then((m) => ({
     default: ({ kind, slug }: { kind: 'services' | 'myService'; slug: string }) =>
@@ -258,6 +262,8 @@ export default function App() {
     page = <CheckoutPages kind={route.kind} slug={route.slug} />
   } else if (route.kind === 'stay') {
     page = <ReservationPage slug={route.slug} />
+  } else if (route.kind === 'cleaning') {
+    page = <CleaningTaskPage />
   } else if (route.kind === 'services' || route.kind === 'myService') {
     page = <GuestExtrasPages kind={route.kind} slug={route.slug} />
   } else page = <OperatorApp />
@@ -397,6 +403,7 @@ function OperatorApp() {
   const [summaryCheckouts, setSummaryCheckouts] = useState<CheckoutReport[]>([])
   const [summaryFeedback, setSummaryFeedback] = useState<Feedback[]>([])
   const [summaryServiceRequests, setSummaryServiceRequests] = useState<ServiceRequest[]>([])
+  const [summaryCleaning, setSummaryCleaning] = useState<CleaningJob[]>([])
   const [checkoutPending, setCheckoutPending] = useState(0)
   const [feedbackAverage, setFeedbackAverage] = useState<number | null>(null)
   const [propertiesError, setPropertiesError] = useState('')
@@ -524,10 +531,13 @@ function OperatorApp() {
         fetchMyFeedback(ids),
         fetchServiceRequests(ids),
       ])
+      // 청소 마이그레이션 적용 전이면 조회가 실패할 수 있어 요약 전체를 막지 않는다.
+      const cleaning = await fetchCleaningJobs(ids).catch(() => [] as CleaningJob[])
       setSummaryRequests(requests)
       setSummaryCheckouts(checkouts)
       setSummaryFeedback(feedback)
       setSummaryServiceRequests(serviceRequests)
+      setSummaryCleaning(cleaning)
       setCheckoutPending(checkouts.filter((c) => c.status === 'reported').length)
       setFeedbackAverage(
         feedback.length
@@ -560,10 +570,12 @@ function OperatorApp() {
       properties: [],
       requests: summaryRequests,
       checkout: [...summaryCheckouts, ...summaryFeedback],
+      // 새 청소 완료 제출은 제출 시각 기준으로 메뉴를 강조한다.
+      cleaning: cleaningAlertItems(summaryCleaning),
       extras: summaryServiceRequests,
       settings: [],
     }),
-    [summaryRequests, summaryCheckouts, summaryFeedback, summaryServiceRequests],
+    [summaryRequests, summaryCheckouts, summaryFeedback, summaryServiceRequests, summaryCleaning],
   )
   const {
     newCounts: opNewCounts,
@@ -1193,6 +1205,7 @@ function OperatorApp() {
         counts={{
           requests: summaryRequests.filter((r) => r.status !== 'completed').length,
           checkout: checkoutPending,
+          cleaning: summaryCleaning.filter((job) => job.status === 'submitted').length,
         }}
         newCounts={opNewCounts}
       >
@@ -1223,12 +1236,13 @@ function OperatorApp() {
             <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('opSummaryTitle')}</h2>
             <p className="mt-1 text-[15px] text-neutral-600">{t('opSummaryHint')}</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
             <StatCard label={t('opStatProperties')} value={mine.length} hint={t('opMenuProperties')} onClick={() => setOpMenu('properties')} />
             <StatCard label={t('opStatPublished')} value={mine.filter((p) => p.published).length} hint={t('opMenuProperties')} onClick={() => setOpMenu('properties')} />
             <StatCard label={t('opStatOpenRequests')} value={summaryRequests.filter((r) => r.status !== 'completed').length} hint={t('opMenuRequests')} tone={summaryRequests.some((r) => r.status !== 'completed') ? 'danger' : 'neutral'} onClick={() => setOpMenu('requests')} />
             <StatCard label={t('opStatCheckoutPending')} value={checkoutPending} hint={t('opMenuCheckout')} tone={checkoutPending > 0 ? 'danger' : 'neutral'} onClick={() => setOpMenu('checkout')} />
             <StatCard label={t('opStatFeedback')} value={feedbackAverage === null ? '—' : feedbackAverage.toFixed(1)} hint={t('opMenuCheckout')} onClick={() => setOpMenu('checkout')} />
+            <StatCard label={t('clnStatusSubmitted')} value={summaryCleaning.filter((job) => job.status === 'submitted').length} hint={t('opMenuCleaning')} tone={summaryCleaning.some((job) => job.status === 'submitted') ? 'danger' : 'neutral'} onClick={() => setOpMenu('cleaning')} />
           </div>
           <SectionCard
             title={t('opRecentRequests')}
@@ -1598,6 +1612,9 @@ function OperatorApp() {
 
       {opMenu === 'checkout' &&
         (menuStateNotice ?? <OperatorCheckout properties={mine} demo={demo} />)}
+
+      {opMenu === 'cleaning' &&
+        (menuStateNotice ?? <OperatorCleaning properties={mine} demo={demo} />)}
 
       {opMenu === 'extras' &&
         (menuStateNotice ?? (

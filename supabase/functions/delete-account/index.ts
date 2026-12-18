@@ -60,6 +60,7 @@ async function rpc<T>(
 interface PreparedDeletion {
   storage_paths: string[]
   guide_storage_paths?: string[]
+  cleaning_storage_paths?: string[]
   property_count: number
 }
 
@@ -124,10 +125,11 @@ async function handler(req: Request): Promise<Response> {
   }
 
   // 사진 먼저 삭제. 실패하면 계정은 남기고 중단한다 (재시도 가능).
-  // 요청 사진과 안내 사진을 각 버킷에서 지운다.
+  // 요청 사진·안내 사진·청소 사진을 각 버킷에서 지운다.
   const buckets: Array<{ name: string; paths: string[] }> = [
     { name: 'request-photos', paths: prepared.storage_paths ?? [] },
     { name: 'guide-photos', paths: prepared.guide_storage_paths ?? [] },
+    { name: 'cleaning-photos', paths: prepared.cleaning_storage_paths ?? [] },
   ]
   let deletedPhotos = 0
   for (const bucket of buckets) {
