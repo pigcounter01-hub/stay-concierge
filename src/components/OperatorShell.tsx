@@ -18,7 +18,7 @@ export const OPERATOR_MENUS: OperatorMenu[] = [
   'settings',
 ]
 
-const MENU_LABEL_KEYS = {
+export const OPERATOR_MENU_LABEL_KEYS = {
   summary: 'opMenuSummary',
   properties: 'opMenuProperties',
   requests: 'opMenuRequests',
@@ -81,7 +81,7 @@ export default function OperatorShell({
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-6">
       <aside className="sticky top-6 hidden rounded-2xl border border-neutral-200 bg-white shadow-sm lg:block">
         <p className="border-b border-neutral-100 px-5 pt-5 pb-4 text-lg font-extrabold tracking-tight text-neutral-950">
-          {title}
+          {t('opShellTitle')}
         </p>
         <nav aria-label={title} className="flex flex-col gap-1 p-3">
           {OPERATOR_MENUS.map((item) => {
@@ -100,7 +100,7 @@ export default function OperatorShell({
                 }`}
               >
                 <MenuIcon menu={item} className="h-5 w-5 shrink-0" />
-                <span className="min-w-0 flex-1 leading-snug">{t(MENU_LABEL_KEYS[item])}</span>
+                <span className="min-w-0 flex-1 leading-snug">{t(OPERATOR_MENU_LABEL_KEYS[item])}</span>
                 {typeof count === 'number' && count > 0 && (
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[13px] font-extrabold tabular-nums ${
@@ -146,7 +146,7 @@ export default function OperatorShell({
                   )}
                 </span>
                 <span className="w-full text-center leading-tight break-keep">
-                  {t(MENU_LABEL_KEYS[item])}
+                  {t(OPERATOR_MENU_LABEL_KEYS[item])}
                 </span>
                 {active && (
                   <span aria-hidden="true" className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-neutral-900" />
