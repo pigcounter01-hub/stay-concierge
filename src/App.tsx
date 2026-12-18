@@ -82,6 +82,7 @@ const OperatorCheckout = lazy(() => import('./components/OperatorCheckout'))
 const OperatorSettings = lazy(() => import('./components/OperatorSettings'))
 const DeleteAccount = lazy(() => import('./components/DeleteAccount'))
 const MasterPanel = lazy(() => import('./components/MasterPanel'))
+const MasterPreviewPage = lazy(() => import('./components/MasterPreviewPage'))
 const MfaSettings = lazy(() => import('./components/MfaSettings'))
 const MfaChallenge = lazy(() => import('./components/MfaChallenge'))
 const ReservationPage = lazy(() => import('./components/ReservationPage'))
@@ -198,6 +199,7 @@ export default function App() {
   const route = parseRoute(window.location.pathname)
   let page: import('react').ReactNode
   if (route.kind === 'sample') page = <PublicGuidePage slug="sample" sample />
+  else if (route.kind === 'masterPreview') page = <MasterPreviewPage />
   else if (route.kind === 'guide') page = <PublicGuidePage slug={route.slug} />
   else if (route.kind === 'guideContent') {
     page = <PublicGuidePage slug={route.slug} contentId={route.contentId} />

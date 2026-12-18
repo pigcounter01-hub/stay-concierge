@@ -18,7 +18,7 @@ import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
 import { APP_ENV_LABEL_KEYS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
-import { sampleUrl } from '../lib/publicGuide'
+import { masterPreviewUrl, sampleUrl } from '../lib/publicGuide'
 import PasswordInput from './PasswordInput'
 
 type Mode = 'login' | 'signup' | 'forgot'
@@ -343,6 +343,15 @@ export default function AuthPanel({
         {t('browseSample')}
         <span className="mt-0.5 block text-sm font-normal text-neutral-700">
           {t('browseSampleHint')}
+        </span>
+      </a>
+      <a
+        href={masterPreviewUrl(window.location.origin)}
+        className="mt-3 block w-full rounded-lg border p-3 text-center font-semibold"
+      >
+        {t('browseMasterPreview')}
+        <span className="mt-0.5 block text-sm font-normal text-neutral-700">
+          {t('browseMasterPreviewHint')}
         </span>
       </a>
       {message && (

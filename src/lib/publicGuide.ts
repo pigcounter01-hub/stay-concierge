@@ -26,6 +26,7 @@ export function priorityContents(items: ContentItem[]): ContentItem[] {
 export type Route =
   | { kind: 'operator' }
   | { kind: 'sample' }
+  | { kind: 'masterPreview' }
   | { kind: 'guide'; slug: string }
   | { kind: 'guideContent'; slug: string; contentId: string }
   | { kind: 'requestForm'; slug: string }
@@ -40,6 +41,9 @@ export function parseRoute(pathname: string, basePath: string = BASE_PATH): Rout
   const parts = stripBasePath(pathname, basePath).split('/').filter(Boolean).map(decodeURIComponent)
   if (parts[0] === 'sample' && parts.length === 1) {
     return { kind: 'sample' }
+  }
+  if (parts[0] === 'master-preview' && parts.length === 1) {
+    return { kind: 'masterPreview' }
   }
   if (parts[0] === 'g' && parts[1] && parts.length === 2) {
     return { kind: 'guide', slug: parts[1] }
@@ -121,6 +125,11 @@ export function myServiceUrl(
 /** 샘플 숙소 둘러보기 주소. 로그인 없이 게스트 안내를 미리 본다. */
 export function sampleUrl(origin: string, basePath: string = BASE_PATH): string {
   return appUrl(origin, '/sample', basePath)
+}
+
+/** 관리자 대시보드 미리보기 주소. 샘플 데이터만 보여준다. */
+export function masterPreviewUrl(origin: string, basePath: string = BASE_PATH): string {
+  return appUrl(origin, '/master-preview', basePath)
 }
 
 /** 공개 안내 분류 목록: 공개+검수 항목에서 등장 순서대로 중복 없이. */
