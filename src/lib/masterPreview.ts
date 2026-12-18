@@ -1,0 +1,215 @@
+import type { SubscriptionStatus } from './master'
+
+/**
+ * 관리자(마스터) 대시보드 미리보기용 샘플 데이터.
+ * 실제 DB를 조회하지 않으며, 화면 구조를 보여주기 위한 고정 예시다.
+ */
+
+export interface PreviewGuide {
+  id: string
+  category: string
+  title: string
+  visibility: 'public' | 'hidden'
+  reviewed: boolean
+}
+
+export interface PreviewRequest {
+  id: string
+  type: string
+  title: string
+  status: 'received' | 'processing' | 'done'
+  createdAt: string
+}
+
+export interface PreviewProperty {
+  id: string
+  name: string
+  type: string
+  published: boolean
+  active: boolean
+  guides: PreviewGuide[]
+  requests: PreviewRequest[]
+}
+
+export interface PreviewOperator {
+  id: string
+  name: string
+  email: string
+  role: 'master' | 'operator'
+  subscription: SubscriptionStatus
+  propertyLimit: number
+  expiresAt: string | null
+  joinedAt: string
+  suspended: boolean
+  notificationEmail: string
+  properties: PreviewProperty[]
+}
+
+export interface PreviewAuditLog {
+  id: string
+  action: string
+  target: string
+  reason: string
+  createdAt: string
+}
+
+export interface PreviewErrorLog {
+  id: string
+  message: string
+  path: string
+  createdAt: string
+}
+
+export const SAMPLE_OPERATORS: PreviewOperator[] = [
+  {
+    id: 'sample-op-1',
+    name: '샘플 운영자 A',
+    email: 'operator-a@example.com',
+    role: 'operator',
+    subscription: 'ACTIVE',
+    propertyLimit: 5,
+    expiresAt: '2027-01-31',
+    joinedAt: '2026-11-02',
+    suspended: false,
+    notificationEmail: 'operator-a@example.com',
+    properties: [
+      {
+        id: 'sample-prop-1',
+        name: '샘플 한강 레지던스',
+        type: '레지던스',
+        published: true,
+        active: true,
+        guides: [
+          { id: 'g1', category: '와이파이', title: '와이파이 연결하기', visibility: 'public', reviewed: true },
+          { id: 'g2', category: '냉난방', title: '보일러·난방 사용법', visibility: 'public', reviewed: true },
+          { id: 'g3', category: '분리수거', title: '분리수거·음식물 쓰레기', visibility: 'hidden', reviewed: false },
+        ],
+        requests: [
+          { id: 'r1', type: '시설', title: '온수가 안 나와요', status: 'received', createdAt: '2026-12-17T09:12:00+09:00' },
+          { id: 'r2', type: '청소', title: '추가 침구 부탁드려요', status: 'processing', createdAt: '2026-12-16T18:40:00+09:00' },
+          { id: 'r3', type: '기타', title: '택배 보관 문의', status: 'done', createdAt: '2026-12-15T11:05:00+09:00' },
+        ],
+      },
+      {
+        id: 'sample-prop-2',
+        name: '샘플 홍대 오피스텔',
+        type: '오피스텔',
+        published: true,
+        active: true,
+        guides: [
+          { id: 'g4', category: '와이파이', title: '와이파이 연결하기', visibility: 'public', reviewed: true },
+          { id: 'g5', category: '세탁', title: '세탁기 사용법', visibility: 'public', reviewed: true },
+        ],
+        requests: [
+          { id: 'r4', type: '시설', title: '에어컨 리모컨이 안 돼요', status: 'received', createdAt: '2026-12-17T21:03:00+09:00' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sample-op-2',
+    name: '샘플 운영자 B',
+    email: 'operator-b@example.com',
+    role: 'operator',
+    subscription: 'TRIAL',
+    propertyLimit: 1,
+    expiresAt: '2026-12-31',
+    joinedAt: '2026-12-01',
+    suspended: false,
+    notificationEmail: '',
+    properties: [
+      {
+        id: 'sample-prop-3',
+        name: '샘플 강남 원룸',
+        type: '원룸',
+        published: false,
+        active: true,
+        guides: [
+          { id: 'g6', category: '와이파이', title: '와이파이 연결하기', visibility: 'hidden', reviewed: false },
+        ],
+        requests: [],
+      },
+    ],
+  },
+  {
+    id: 'sample-op-3',
+    name: '샘플 운영자 C',
+    email: 'operator-c@example.com',
+    role: 'operator',
+    subscription: 'EXPIRED',
+    propertyLimit: 3,
+    expiresAt: '2026-11-30',
+    joinedAt: '2026-08-14',
+    suspended: false,
+    notificationEmail: 'operator-c@example.com',
+    properties: [
+      {
+        id: 'sample-prop-4',
+        name: '샘플 부산 투룸',
+        type: '투룸',
+        published: true,
+        active: false,
+        guides: [
+          { id: 'g7', category: '퇴실', title: '퇴실할 때', visibility: 'public', reviewed: true },
+        ],
+        requests: [],
+      },
+    ],
+  },
+  {
+    id: 'sample-op-4',
+    name: '샘플 운영자 D',
+    email: 'operator-d@example.com',
+    role: 'operator',
+    subscription: 'ACTIVE',
+    propertyLimit: 10,
+    expiresAt: '2027-06-30',
+    joinedAt: '2026-09-20',
+    suspended: true,
+    notificationEmail: 'operator-d@example.com',
+    properties: [],
+  },
+]
+
+export const SAMPLE_AUDIT_LOGS: PreviewAuditLog[] = [
+  { id: 'a1', action: 'view_operator', target: 'operator sample-op-1', reason: '', createdAt: '2026-12-17T10:02:00+09:00' },
+  { id: 'a2', action: 'subscription_change', target: 'operator sample-op-1', reason: '샘플: 유료 전환 확인', createdAt: '2026-12-16T15:30:00+09:00' },
+  { id: 'a3', action: 'operator_suspend', target: 'operator sample-op-4', reason: '샘플: 정책 위반 신고 확인', createdAt: '2026-12-15T09:44:00+09:00' },
+]
+
+export const SAMPLE_ERROR_LOGS: PreviewErrorLog[] = [
+  { id: 'e1', message: '샘플 오류: 네트워크 연결이 끊겼어요', path: '/g/sample', createdAt: '2026-12-17T08:21:00+09:00' },
+  { id: 'e2', message: '샘플 오류: 사진 용량이 너무 커요', path: '/', createdAt: '2026-12-16T22:10:00+09:00' },
+]
+
+export function filterPreviewOperators(
+  operators: PreviewOperator[],
+  search: string,
+  status: '' | SubscriptionStatus,
+): PreviewOperator[] {
+  const keyword = search.trim().toLowerCase()
+  return operators.filter((operator) => {
+    if (status && operator.subscription !== status) return false
+    if (!keyword) return true
+    return [operator.name, operator.email, operator.id]
+      .join(' ')
+      .toLowerCase()
+      .includes(keyword)
+  })
+}
+
+export function previewStats(operators: PreviewOperator[]) {
+  const properties = operators.flatMap((operator) => operator.properties)
+  return {
+    operators: operators.length,
+    properties: properties.length,
+    activeSubscriptions: operators.filter((operator) => operator.subscription === 'ACTIVE').length,
+    unprocessedRequests: properties
+      .flatMap((property) => property.requests)
+      .filter((request) => request.status !== 'done').length,
+  }
+}
+
+export function unprocessedCount(property: PreviewProperty): number {
+  return property.requests.filter((request) => request.status !== 'done').length
+}
