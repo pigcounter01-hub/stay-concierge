@@ -65,8 +65,8 @@ export function WifiCard({ wifi }: { wifi: WifiInfo }) {
     wifi.security === 'WEP' || wifi.security === 'nopass' ? wifi.security : 'WPA'
   const payload = wifiQrPayload(wifi.ssid, wifi.password, security)
   return (
-    <section id="wifi" className="mt-6 scroll-mt-4 rounded-xl border p-4">
-      <h2 className="font-bold break-words">{t('wifi')}</h2>
+    <section id="wifi" className="mt-6 scroll-mt-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('wifi')}</h2>
       <div className="mt-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 text-sm break-words">
@@ -105,7 +105,7 @@ export function LocalPlacesSection({ places }: { places: LocalPlace[] }) {
   const visible = category ? places.filter((p) => p.category === category) : places
   return (
     <section id="nearby-places" className="mt-8 scroll-mt-4">
-      <h2 className="font-bold break-words">{t('nearbyPlaces')}</h2>
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('nearbyPlaces')}</h2>
       {categories.length > 1 && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -209,8 +209,8 @@ export function GuideSearch({
   if (contents.length === 0) return null
   const origin = window.location.origin
   return (
-    <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold break-words">{t('guideSearch')}</h2>
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('guideSearch')}</h2>
       <input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -315,7 +315,7 @@ export function ServiceSection({
   if (items.length === 0) {
     return (
       <section id="services" className="mt-8 scroll-mt-4">
-        <h2 className="font-bold break-words">{t('services')}</h2>
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('services')}</h2>
         <p className="mt-1 text-sm text-neutral-600 break-words">
           {t('noServicesSampleIntro')}
         </p>
@@ -325,7 +325,7 @@ export function ServiceSection({
   }
   return (
     <section id="services" className="mt-8 scroll-mt-4">
-      <h2 className="font-bold break-words">{t('services')}</h2>
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('services')}</h2>
       <ul className="mt-3 divide-y rounded-xl border">
         {items.map((item) => (
           <li key={item.id} className="p-3">
@@ -486,8 +486,8 @@ export function ServicesPage({ slug }: { slug: string }) {
       )}
 
       {doneUrl ? (
-        <section className="mt-6 rounded-xl border p-4">
-          <h2 className="font-bold break-words">{labels.done}</h2>
+        <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{labels.done}</h2>
           <p className="mt-2 text-sm text-neutral-600 break-words">{labels.doneHint}</p>
           <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-all">{doneUrl}</p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -639,7 +639,7 @@ export function MyServicePage({ slug }: { slug: string }) {
         </p>
       )}
       {status && (
-        <section className="mt-4 rounded-xl border p-4">
+        <section className="mt-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-neutral-900 px-3 py-1 text-sm font-semibold text-white break-words">
               {t(status.status === 'pending' ? 'serviceStatusPending' : status.status === 'approved' ? 'serviceStatusApproved' : status.status === 'rejected' ? 'serviceStatusRejected' : 'serviceStatusCancelled')}

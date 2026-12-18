@@ -93,8 +93,8 @@ export default function OperatorSettings({
   }
 
   return (
-    <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold">{t('opsTitle')}</h2>
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('opsTitle')}</h2>
       <p className="mt-1 text-sm text-neutral-600">{t('opsIntro')}</p>
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('opsLoading')}</p>}
       <form onSubmit={handleSave} className="mt-3 space-y-3">

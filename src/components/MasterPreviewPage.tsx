@@ -5,6 +5,7 @@ import type { SubscriptionStatus } from '../lib/master'
 import {
   SAMPLE_AUDIT_LOGS,
   SAMPLE_ERROR_LOGS,
+  SAMPLE_LOG_COUNTS,
   SAMPLE_OPERATORS,
   filterPreviewOperators,
   previewStats,
@@ -21,6 +22,7 @@ import {
 } from '../lib/masterDashboard'
 import { messageText } from '../lib/messageText'
 import { appRootUrl } from '../lib/basePath'
+import { adminUrl } from '../lib/publicGuide'
 import {
   Badge,
   CellLabel,
@@ -31,6 +33,7 @@ import {
   TableHead,
 } from './dashboardUi'
 import MasterShell from './MasterShell'
+import LogPurgePanel from './LogPurgePanel'
 import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 
 /**
@@ -426,7 +429,7 @@ export default function MasterPreviewPage() {
                 <SectionCard title={<span className="flex flex-wrap items-center gap-2">{t('dashPropertiesTitle')}<Badge tone="info">{allProperties.length}</Badge></span>}>
                   <ul className="grid gap-3 md:grid-cols-2">
                     {allProperties.map(({ operator: op, property: prop }) => (
-                      <li key={prop.id} className={`rounded-xl border p-4 ${property?.id === prop.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
+                      <li key={prop.id} className={`rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm ${property?.id === prop.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
                         <button type="button" onClick={() => openProperty(op, prop)} className="min-h-11 text-left text-base font-extrabold break-words text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700">
                           {prop.name}
                         </button>
@@ -557,6 +560,8 @@ export default function MasterPreviewPage() {
             )}
 
             {menu === 'audit' && (
+              <div className="space-y-6">
+              <LogPurgePanel kind="audit" counts={SAMPLE_LOG_COUNTS} preview />
               <SectionCard title={t('mstAuditLogsTitle', { count: SAMPLE_AUDIT_LOGS.length })}>
                 <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
                   {SAMPLE_AUDIT_LOGS.map((log) => (
@@ -569,9 +574,13 @@ export default function MasterPreviewPage() {
                   ))}
                 </ul>
               </SectionCard>
+              </div>
             )}
 
             {menu === 'errors' && (
+              <div className="space-y-6">
+              <LogPurgePanel kind="error" counts={SAMPLE_LOG_COUNTS} preview />
+              <LogPurgePanel kind="notification" counts={SAMPLE_LOG_COUNTS} preview />
               <SectionCard title={t('mstErrorLogsTitle', { count: SAMPLE_ERROR_LOGS.length })}>
                 <ul className="divide-y divide-red-100 rounded-xl border border-red-200">
                   {SAMPLE_ERROR_LOGS.map((log) => (
@@ -584,16 +593,25 @@ export default function MasterPreviewPage() {
                   ))}
                 </ul>
               </SectionCard>
+              </div>
             )}
           </MasterShell>
         </div>
 
-        <a
-          href={appRootUrl(window.location.origin)}
-          className="mt-8 inline-flex min-h-11 items-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-bold text-neutral-900 hover:bg-neutral-50"
-        >
-          {t('backToLogin')}
-        </a>
+        <div className="mt-8 flex flex-wrap gap-2">
+          <a
+            href={adminUrl(window.location.origin)}
+            className="inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-4 py-2 font-bold text-white"
+          >
+            {t('adminLoginTitle')}
+          </a>
+          <a
+            href={appRootUrl(window.location.origin)}
+            className="inline-flex min-h-11 items-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-bold text-neutral-900 hover:bg-neutral-50"
+          >
+            {t('adminBackToOperator')}
+          </a>
+        </div>
       </div>
     </main>
   )

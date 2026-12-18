@@ -27,6 +27,8 @@ export type Route =
   | { kind: 'operator' }
   | { kind: 'sample' }
   | { kind: 'masterPreview' }
+  | { kind: 'admin' }
+  | { kind: 'adminPreview' }
   | { kind: 'guide'; slug: string }
   | { kind: 'guideContent'; slug: string; contentId: string }
   | { kind: 'requestForm'; slug: string }
@@ -44,6 +46,12 @@ export function parseRoute(pathname: string, basePath: string = BASE_PATH): Rout
   }
   if (parts[0] === 'master-preview' && parts.length === 1) {
     return { kind: 'masterPreview' }
+  }
+  if (parts[0] === 'admin' && parts.length === 1) {
+    return { kind: 'admin' }
+  }
+  if (parts[0] === 'admin' && parts[1] === 'preview' && parts.length === 2) {
+    return { kind: 'adminPreview' }
   }
   if (parts[0] === 'g' && parts[1] && parts.length === 2) {
     return { kind: 'guide', slug: parts[1] }
@@ -129,7 +137,12 @@ export function sampleUrl(origin: string, basePath: string = BASE_PATH): string 
 
 /** 관리자 대시보드 미리보기 주소. 샘플 데이터만 보여준다. */
 export function masterPreviewUrl(origin: string, basePath: string = BASE_PATH): string {
-  return appUrl(origin, '/master-preview', basePath)
+  return appUrl(origin, '/admin/preview', basePath)
+}
+
+/** 관리자 전용 주소. 운영자 화면과 분리한다. */
+export function adminUrl(origin: string, basePath: string = BASE_PATH): string {
+  return appUrl(origin, '/admin', basePath)
 }
 
 /** 공개 안내 분류 목록: 공개+검수 항목에서 등장 순서대로 중복 없이. */

@@ -38,8 +38,9 @@ describe('i18n 사전', () => {
 
   it('언어 감지', () => {
     expect(detectLocale('ja', 'ko-KR')).toBe('ja')
-    expect(detectLocale(null, 'zh-CN')).toBe('zh')
-    expect(detectLocale(null, 'fr-FR')).toBe('en')
+    expect(detectLocale(null, 'zh-CN')).toBe('ko')
+    expect(detectLocale(null, 'zh-CN', '/stay-concierge/g/room')).toBe('zh')
+    expect(detectLocale(null, 'fr-FR', '/g/room')).toBe('en')
   })
 })
 

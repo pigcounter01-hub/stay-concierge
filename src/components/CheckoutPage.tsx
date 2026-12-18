@@ -140,8 +140,8 @@ export function ReviewGuideBox({
   const title = guide.title
   const body = guide.body
   return (
-    <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold break-words">{title}</h2>
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{title}</h2>
       <p className="mt-1 text-sm text-neutral-700 break-words">{body}</p>
       {safeExternalUrl(reviewUrl) ? (
         <a
@@ -233,7 +233,7 @@ export function CheckoutPage({ slug }: { slug: string }) {
           ) : (
             <form
               onSubmit={(e) => void handleSubmit(e, current)}
-              className="mt-5 space-y-4 rounded-xl border p-4"
+              className="mt-5 space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"
               aria-label={t('writeCheckoutReport')}
             >
               <div className="border-b pb-3">
@@ -442,7 +442,7 @@ export function FeedbackPage({ slug }: { slug: string }) {
           ) : (
             <form
               onSubmit={(e) => void handleSubmit(e, current)}
-              className="mt-5 space-y-5 rounded-xl border p-4"
+              className="mt-5 space-y-5 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"
               aria-label={t('writeFeedback')}
             >
               <div className="border-b pb-3">

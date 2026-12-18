@@ -93,8 +93,8 @@ export default function MfaSettings({ email }: { email?: string }) {
 
   if (!supabase) {
     return (
-      <section className="mt-6 rounded-xl border p-4">
-        <h2 className="font-bold break-words">{t('mfsTitle')}</h2>
+      <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('mfsTitle')}</h2>
         <p className="mt-1 text-sm text-neutral-600 break-words">{t('mfsDemoNotice')}</p>
         <button
           disabled
@@ -277,8 +277,8 @@ export default function MfaSettings({ email }: { email?: string }) {
   }
 
   return (
-    <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold break-words">{t('mfsTitle')}</h2>
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('mfsTitle')}</h2>
       <p className="mt-1 text-sm text-neutral-600 break-words">{t('mfsIntro')}</p>
 
       {factors === null && !loadError && (

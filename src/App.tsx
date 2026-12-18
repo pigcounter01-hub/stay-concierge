@@ -17,6 +17,12 @@ import {
   saveDemoAccess,
 } from './lib/demoGuide'
 import AuthPanel from './components/AuthPanel'
+import OperatorShell, { type OperatorMenu } from './components/OperatorShell'
+import { Badge, SectionCard, StatCard } from './components/dashboardUi'
+import { formatDateTime } from './lib/format'
+import { requestTone } from './lib/dashboardTone'
+import { messageText } from './lib/messageText'
+import type { GuestRequest } from './lib/requests'
 import PasswordInput from './components/PasswordInput'
 import { isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
@@ -34,7 +40,10 @@ import {
   deleteCoverPhoto,
   deleteGuidePhoto,
   fetchContents,
+  fetchMyCheckoutReports,
+  fetchMyFeedback,
   fetchMyProfile,
+  fetchMyRequests,
   fetchMyProperties,
   insertContents,
   insertProperty,
@@ -52,7 +61,7 @@ import {
   type Property,
   type PropertyType,
 } from './lib/properties'
-import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
+import { adminUrl, guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
 import type { Role } from './lib/master'
 import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
 import { APP_ENV_LABEL_KEYS } from './lib/env'
@@ -81,7 +90,7 @@ const OperatorRequests = lazy(() => import('./components/OperatorRequests'))
 const OperatorCheckout = lazy(() => import('./components/OperatorCheckout'))
 const OperatorSettings = lazy(() => import('./components/OperatorSettings'))
 const DeleteAccount = lazy(() => import('./components/DeleteAccount'))
-const MasterPanel = lazy(() => import('./components/MasterPanel'))
+const AdminPage = lazy(() => import('./components/AdminPage'))
 const MasterPreviewPage = lazy(() => import('./components/MasterPreviewPage'))
 const MfaSettings = lazy(() => import('./components/MfaSettings'))
 const MfaChallenge = lazy(() => import('./components/MfaChallenge'))
@@ -199,7 +208,9 @@ export default function App() {
   const route = parseRoute(window.location.pathname)
   let page: import('react').ReactNode
   if (route.kind === 'sample') page = <PublicGuidePage slug="sample" sample />
-  else if (route.kind === 'masterPreview') page = <MasterPreviewPage />
+  else if (route.kind === 'masterPreview' || route.kind === 'adminPreview') {
+    page = <MasterPreviewPage />
+  } else if (route.kind === 'admin') page = <AdminPage />
   else if (route.kind === 'guide') page = <PublicGuidePage slug={route.slug} />
   else if (route.kind === 'guideContent') {
     page = <PublicGuidePage slug={route.slug} contentId={route.contentId} />
@@ -265,7 +276,7 @@ function OnboardingChecklist({
   return (
     <section aria-label={t('gettingStarted')} className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">{t('gettingStarted')} ({progress.doneCount}/{progress.total})</h2>
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('gettingStarted')} ({progress.doneCount}/{progress.total})</h2>
         <button
           type="button"
           onClick={() => {
@@ -334,8 +345,11 @@ function OperatorApp() {
   const [publishConfirmed, setPublishConfirmed] = useState(false)
   const [role, setRole] = useState<Role | null>(null)
   const [suspendedReason, setSuspendedReason] = useState<string | null>(null)
-  const [aal, setAal] = useState<string | null>(null)
   const [mfaRequired, setMfaRequired] = useState<boolean | null>(null)
+  const [opMenu, setOpMenu] = useState<OperatorMenu>('summary')
+  const [summaryRequests, setSummaryRequests] = useState<GuestRequest[]>([])
+  const [checkoutPending, setCheckoutPending] = useState(0)
+  const [feedbackAverage, setFeedbackAverage] = useState<number | null>(null)
 
   const demo = !isSupabaseConfigured
 
@@ -345,10 +359,6 @@ function OperatorApp() {
       setUserId(data.session?.user.id ?? null)
       setUserEmail(data.session?.user.email ?? '')
     })
-    void supabase.auth.mfa
-      .getAuthenticatorAssuranceLevel()
-      .then(({ data }) => setAal(data?.currentLevel ?? null))
-      .catch(() => setAal(null))
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       setUserId(session?.user.id ?? null)
       setUserEmail(session?.user.email ?? '')
@@ -430,6 +440,34 @@ function OperatorApp() {
     () => (userId ? visibleProperties(userId, properties) : []),
     [userId, properties],
   )
+  const mineIdsKey = mine.map((p) => p.id).join(',')
+  useEffect(() => {
+    if (demo || !userId || !mineIdsKey) return
+    let cancelled = false
+    const ids = mineIdsKey.split(',')
+    Promise.all([
+      fetchMyRequests(ids),
+      fetchMyCheckoutReports(ids),
+      fetchMyFeedback(ids),
+    ])
+      .then(([requests, checkouts, feedback]) => {
+        if (cancelled) return
+        setSummaryRequests(requests)
+        setCheckoutPending(checkouts.filter((c) => c.status === 'reported').length)
+        setFeedbackAverage(
+          feedback.length
+            ? feedback.reduce((sum, f) => sum + f.overallScore, 0) / feedback.length
+            : null,
+        )
+      })
+      .catch(() => {
+        // 요약 조회 실패가 운영 화면 전체를 막지 않게 둔다.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [demo, userId, mineIdsKey])
+
   const selected = mine.find((p) => p.id === selectedId) ?? null
   const selectedContents = useMemo(
     () =>
@@ -891,7 +929,6 @@ function OperatorApp() {
         <MfaChallenge
           onVerified={() => {
             setMfaRequired(false)
-            setAal('aal2')
           }}
           onCancel={() => {
             void supabase?.auth.signOut()
@@ -954,13 +991,13 @@ function OperatorApp() {
   const origin = window.location.origin
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-neutral-500">
             Stay Concierge LITE · {t(APP_ENV_LABEL_KEYS[appEnv])}
           </p>
-          <h1 className="text-2xl font-bold">{t('myProperties')}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('myProperties')}</h1>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <LanguageSwitcher />
@@ -972,7 +1009,6 @@ function OperatorApp() {
             setUserEmail('')
             setMessage('')
             setRole(null)
-            setAal(null)
             setProperties(demo ? properties : [])
             setSelectedId(null)
           }}
@@ -993,11 +1029,6 @@ function OperatorApp() {
           {message}
         </p>
       )}
-      <OnboardingChecklist
-        propertyCount={mine.length}
-        publicGuideCount={publicCount}
-        published={Boolean(selected?.published)}
-      />
       {loading && (
         <div className="mt-4" aria-busy="true">
           <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
@@ -1005,8 +1036,65 @@ function OperatorApp() {
         </div>
       )}
 
-      <form onSubmit={saveProperty} className="mt-6 space-y-3 rounded-xl border p-4">
-        <h2 className="font-bold">{editing ? t('propertyEdit') : t('propertyRegister')}</h2>
+      <div className="mt-6">
+      <OperatorShell
+        menu={opMenu}
+        onMenu={setOpMenu}
+        title={t('myProperties')}
+        counts={{
+          requests: summaryRequests.filter((r) => r.status !== 'completed').length,
+          checkout: checkoutPending,
+        }}
+      >
+      {opMenu === 'summary' && (
+        <div className="space-y-6">
+          <OnboardingChecklist
+            propertyCount={mine.length}
+            publicGuideCount={publicCount}
+            published={Boolean(selected?.published)}
+          />
+          <div>
+            <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('opSummaryTitle')}</h2>
+            <p className="mt-1 text-[15px] text-neutral-600">{t('opSummaryHint')}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+            <StatCard label={t('opStatProperties')} value={mine.length} hint={t('opMenuProperties')} onClick={() => setOpMenu('properties')} />
+            <StatCard label={t('opStatPublished')} value={mine.filter((p) => p.published).length} hint={t('opMenuProperties')} onClick={() => setOpMenu('properties')} />
+            <StatCard label={t('opStatOpenRequests')} value={summaryRequests.filter((r) => r.status !== 'completed').length} hint={t('opMenuRequests')} tone={summaryRequests.some((r) => r.status !== 'completed') ? 'danger' : 'neutral'} onClick={() => setOpMenu('requests')} />
+            <StatCard label={t('opStatCheckoutPending')} value={checkoutPending} hint={t('opMenuCheckout')} tone={checkoutPending > 0 ? 'danger' : 'neutral'} onClick={() => setOpMenu('checkout')} />
+            <StatCard label={t('opStatFeedback')} value={feedbackAverage === null ? '—' : feedbackAverage.toFixed(1)} hint={t('opMenuCheckout')} onClick={() => setOpMenu('checkout')} />
+          </div>
+          <SectionCard
+            title={t('opRecentRequests')}
+            action={<button type="button" onClick={() => setOpMenu('requests')} className="min-h-11 text-sm font-extrabold text-blue-900 underline underline-offset-4">{t('dashViewAll')}</button>}
+          >
+            {summaryRequests.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">{t('opNoRecentRequests')}</p>
+            ) : (
+              <ul className="divide-y divide-neutral-200">
+                {summaryRequests.slice(0, 5).map((request) => (
+                  <li key={request.id} className="py-3">
+                    <button type="button" onClick={() => setOpMenu('requests')} className="flex w-full flex-wrap items-center justify-between gap-2 text-left">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] font-extrabold text-neutral-950">{request.body}</span>
+                        <span className="mt-0.5 block text-sm font-semibold text-neutral-600">
+                          {mine.find((p) => p.id === request.propertyId)?.name ?? ''} · {formatDateTime(request.createdAt, locale)}
+                        </span>
+                      </span>
+                      <Badge tone={requestTone(request.status)}>{messageText(locale, `mstStatus${request.status}`)}</Badge>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SectionCard>
+        </div>
+      )}
+
+      {opMenu === 'properties' && (
+      <>
+      <form onSubmit={saveProperty} className="space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{editing ? t('propertyEdit') : t('propertyRegister')}</h2>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -1242,7 +1330,7 @@ function OperatorApp() {
         {mine.map((p) => (
           <article
             key={p.id}
-            className={`rounded-xl border p-4 ${p.id === selectedId ? 'border-neutral-900' : ''}`}
+            className={`rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm ${p.id === selectedId ? 'border-neutral-900' : ''}`}
           >
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-bold break-words">{p.name}</h3>
@@ -1310,12 +1398,19 @@ function OperatorApp() {
         ))}
       </section>
 
-      <OperatorRequests properties={mine} demo={demo} />
+      </>
+      )}
 
-      <OperatorCheckout properties={mine} demo={demo} />
+      {opMenu === 'requests' && <OperatorRequests properties={mine} demo={demo} />}
 
-      <OperatorExtras properties={mine} demo={demo} selectedId={selectedId} />
+      {opMenu === 'checkout' && <OperatorCheckout properties={mine} demo={demo} />}
 
+      {opMenu === 'extras' && (
+        <OperatorExtras properties={mine} demo={demo} selectedId={selectedId} />
+      )}
+
+      {opMenu === 'settings' && (
+      <>
       <OperatorSettings userId={userId} demo={demo} />
 
       <div id="mfa-settings">
@@ -1331,7 +1426,6 @@ function OperatorApp() {
           setUserId(null)
           setUserEmail('')
           setRole(null)
-          setAal(null)
           setProperties(demo ? [] : [])
           setContents(demo ? [] : contents)
           setSelectedId(null)
@@ -1339,9 +1433,23 @@ function OperatorApp() {
         }}
       />
 
-      <MasterPanel role={role} aal={aal} demo={demo} />
+      {role === 'master' && !demo && (
+        <section className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4">
+          <h2 className="font-extrabold text-neutral-950">{t('adminEntryTitle')}</h2>
+          <p className="mt-1 text-sm leading-relaxed text-neutral-700">{t('adminEntryHint')}</p>
+          <a
+            href={adminUrl(window.location.origin)}
+            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white"
+          >
+            {t('adminGoDashboard')}
+          </a>
+        </section>
+      )}
 
-      {selected && (
+      </>
+      )}
+
+      {opMenu === 'properties' && selected && (
         <>
           <ContentEditor
             property={selected}
@@ -1356,8 +1464,8 @@ function OperatorApp() {
             onMessage={setMessage}
           />
 
-          <section className="mt-6 rounded-xl border p-4">
-            <h2 className="font-bold">{t('publishSection')}</h2>
+          <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('publishSection')}</h2>
             <p className="mt-1 text-sm text-neutral-600">
               {t('publishSummary', { count: publicCount })}
             </p>
@@ -1415,7 +1523,7 @@ function OperatorApp() {
           </section>
 
           <section className="mt-6">
-            <h2 className="font-bold">{t('qrPrintSection')}</h2>
+            <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('qrPrintSection')}</h2>
             <p className="mt-1 text-sm text-neutral-600">
               {t('qrPrintHint')}
             </p>
@@ -1439,6 +1547,8 @@ function OperatorApp() {
           </section>
         </>
       )}
+      </OperatorShell>
+      </div>
     </main>
   )
 }
@@ -1781,8 +1891,8 @@ function ContentEditor({
   }
 
   return (
-    <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold">{t('guideEditTitle', { name: property.name })}</h2>
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('guideEditTitle', { name: property.name })}</h2>
       <p className="mt-1 text-sm text-neutral-600">
         {t('guideEditHint')}
       </p>

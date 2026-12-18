@@ -296,7 +296,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
         </span>
         <span className="rounded-full bg-neutral-100 px-3 py-1 text-sm">{REQUEST_TYPE_LABEL_KEYS[status.type as RequestType] ? t(REQUEST_TYPE_LABEL_KEYS[status.type as RequestType]) : status.type}</span>
       </div>
-      <p className="mt-3 rounded-xl border p-4 whitespace-pre-wrap break-words">{status.body}</p>
+      <p className="mt-3 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm whitespace-pre-wrap break-words">{status.body}</p>
       <p className="mt-2 text-sm text-neutral-600">
         {t('submittedAt', { date: formatDateTime(status.createdAt, locale) })}
         {status.attachmentCount > 0 &&
@@ -304,7 +304,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
       </p>
 
       <section className="mt-6">
-        <h2 className="font-bold">{t('requestHistory')}</h2>
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('requestHistory')}</h2>
         <ul className="mt-3 space-y-2">
           {status.events.map((event, index) => (
             <li key={index} className="rounded-xl border p-3">

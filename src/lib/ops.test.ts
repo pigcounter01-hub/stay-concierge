@@ -25,8 +25,9 @@ describe('i18n', () => {
   it('저장값이 우선하고 없으면 브라우저 언어를 따른다', () => {
     expect(detectLocale('en', 'ko-KR')).toBe('en')
     expect(detectLocale(null, 'ko-KR')).toBe('ko')
-    expect(detectLocale(null, 'en-US')).toBe('en')
-    expect(detectLocale(null, undefined)).toBe('en')
+    expect(detectLocale(null, 'en-US')).toBe('ko')
+    expect(detectLocale(null, 'en-US', '/g/room')).toBe('en')
+    expect(detectLocale(null, undefined)).toBe('ko')
   })
   it('한국어와 영어 키가 같다', () => {
     expect(Object.keys(MESSAGES.en).sort()).toEqual(Object.keys(MESSAGES.ko).sort())

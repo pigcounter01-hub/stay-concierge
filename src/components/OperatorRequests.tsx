@@ -187,9 +187,9 @@ export default function OperatorRequests({
   const unprocessedTotal = requests.filter((r) => r.status !== 'completed').length
 
   return (
-    <section className="mt-6 rounded-xl border p-4">
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold break-words">{t('oprTitle')}</h2>
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('oprTitle')}</h2>
         <button
           onClick={() => void reload()}
           className="rounded-lg border px-3 py-1.5 text-sm"
@@ -303,7 +303,7 @@ export default function OperatorRequests({
       </div>
 
       {selected && (
-        <div className="mt-4 rounded-xl border p-4">
+        <div className="mt-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
           <h3 className="font-bold break-words">
             {propertyName(selected.propertyId)} · {selected.type} ·{' '}
             {messageText(locale, `oprStatus${selected.status}`)}

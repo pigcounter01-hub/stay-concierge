@@ -1,4 +1,5 @@
 import type { SubscriptionStatus } from './master'
+import type { LogCounts } from './logPurge'
 
 /**
  * 관리자(마스터) 대시보드 미리보기용 샘플 데이터.
@@ -212,4 +213,16 @@ export function previewStats(operators: PreviewOperator[]) {
 
 export function unprocessedCount(property: PreviewProperty): number {
   return property.requests.filter((request) => request.status !== 'done').length
+}
+
+/** 미리보기 로그 정리 패널용 샘플 건수 */
+export const SAMPLE_LOG_COUNTS: LogCounts = {
+  errorTotal: 128,
+  errorOlder30: 64,
+  errorOlder90: 21,
+  auditTotal: 940,
+  auditOlder90: 310,
+  auditOlder365: 45,
+  notificationSentTotal: 260,
+  notificationSentOlder90: 88,
 }
