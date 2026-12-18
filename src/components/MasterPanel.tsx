@@ -28,6 +28,15 @@ import { formatDate, formatDateTime } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import type { Locale } from '../lib/i18nCore'
 import { messageText } from '../lib/messageText'
+import {
+  Badge,
+  CellLabel,
+  FieldRow,
+  OPERATOR_GRID,
+  StatCard,
+  TableHead,
+} from './dashboardUi'
+import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 
 const errorMessage = friendlyErrorMessage
 
@@ -95,9 +104,9 @@ export default function MasterPanel({
 
   if (access === 'mfa_required') {
     return (
-      <section className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4">
-        <h2 className="font-bold">{t('mstTitle')}</h2>
-        <p className="mt-1 text-sm text-amber-900">{t('mstMfaRequired')}</p>
+      <section className="mt-6 rounded-2xl border border-amber-300 border-l-4 bg-amber-50 p-5 shadow-sm">
+        <h2 className="text-xl font-extrabold tracking-tight text-neutral-950">{t('mstTitle')}</h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-amber-950">{t('mstMfaRequired')}</p>
         <a
           href="#mfa-settings"
           className="mt-3 inline-flex min-h-11 items-center rounded-lg border bg-white px-4 py-2 font-semibold"
@@ -181,22 +190,42 @@ export default function MasterPanel({
   }
 
   return (
-    <section className="mt-6 rounded-xl border-2 border-neutral-900 p-4">
-      <h2 className="font-bold">{t('mstTitle')}</h2>
-      <p className="mt-1 text-sm text-neutral-600">{t('mstIntro')}</p>
-      {message && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6">
+      <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('mstTitle')}</h2>
+      <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">{t('mstIntro')}</p>
+      {message && (
+        <p role="status" className="mt-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-[15px] font-semibold text-blue-950">
+          {message}
+        </p>
+      )}
+      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label={t('dashOperators')} value={operators.length} />
+        <StatCard
+          label={t('dashProperties')}
+          value={operators.reduce((sum, operator) => sum + operator.propertyCount, 0)}
+        />
+        <StatCard
+          label={t('dashPaid')}
+          value={operators.filter((operator) => operator.subscriptionStatus === 'ACTIVE').length}
+        />
+        <StatCard
+          label={t('mstSuspended')}
+          value={operators.filter((operator) => operator.suspendedAt).length}
+          tone={operators.some((operator) => operator.suspendedAt) ? 'danger' : 'neutral'}
+        />
+      </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-6 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('mstSearchPlaceholder')}
-          className="min-w-0 flex-1 rounded-lg border p-2.5 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
         />
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as '' | SubscriptionStatus)}
-          className="rounded-lg border p-2.5 text-sm"
+          className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
         >
           <option value="">{t('mstSubscriptionAll')}</option>
           <option value="TRIAL">{t('mstSubscriptionTRIAL')}</option>
@@ -206,79 +235,116 @@ export default function MasterPanel({
         <button
           onClick={() => void reloadOperators()}
           disabled={busy}
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="min-h-11 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
         >
           {t('mstSearch')}
         </button>
         <button
           onClick={() => void loadAuditLogs()}
           disabled={busy}
-          className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+          className="min-h-11 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
         >
           {t('mstAuditLog')}
         </button>
         <button
           onClick={() => void loadErrorLogs()}
           disabled={busy}
-          className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+          className="min-h-11 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
         >
           {t('mstErrorLog')}
         </button>
       </div>
-      <label className="mt-3 block text-sm">
-        <span className="font-semibold">{t('mstSuspensionReason')}</span>
+      <label className="mt-4 block text-sm">
+        <span className="font-bold text-neutral-800">{t('mstSuspensionReason')}</span>
         <input
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder={t('mstSuspensionReasonPlaceholder')}
-          className="mt-1 w-full rounded-lg border p-2.5 text-sm"
+          className="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
         />
       </label>
 
-      <ul className="mt-4 space-y-2">
-        {operators.length === 0 && !busy && (
-          <li className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
-            {t('mstNoOperators')}
-          </li>
-        )}
-        {operators.map((operator) => (
-          <li key={operator.id}>
-            <button
-              onClick={() => void openOperator(operator.id)}
-              className="w-full rounded-xl border p-3 text-left"
-            >
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold break-all">
-                  {operator.email || operator.displayName || operator.id}
-                </span>
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                  {operator.role === 'master' ? t('mstMaster') : t('mstOperator')}
-                </span>
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                  {t('mstPropertiesBadge', { subscription: messageText(locale, `mstSubscription${operator.subscriptionStatus}`), count: operator.propertyCount, limit: operator.propertyLimit })}
-                </span>
-                <span className="text-xs text-neutral-500">
-                  {t('mstJoined', { date: formatDate(operator.createdAt, locale) })}
-                </span>
-                {operator.suspendedAt && (
-                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
-                    {t('mstSuspended')}
-                  </span>
-                )}
-              </span>
-            </button>
-            {operator.role !== 'master' && (
-              <button
-                onClick={() => void toggleSuspension(operator)}
-                disabled={busy}
-                className="mt-1 min-h-11 rounded-lg border px-3 py-1.5 text-sm font-semibold text-red-700 disabled:opacity-50"
-              >
-                {operator.suspendedAt ? t('mstUnsuspend') : t('mstSuspendOperator')}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="mt-6">
+        <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold tracking-tight text-neutral-950">
+          {t('dashOperatorsTitle')}
+          <Badge tone="info">{operators.length}</Badge>
+        </h3>
+        <div className="mt-3">
+          <TableHead
+            columns={[
+              t('dashColOperator'),
+              t('dashColSubscription'),
+              t('dashColProperties'),
+              t('dashColJoined'),
+              t('dashColStatus'),
+            ]}
+          />
+          {operators.length === 0 && !busy && (
+            <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">
+              {t('mstNoOperators')}
+            </p>
+          )}
+          <ul className="divide-y divide-neutral-200">
+            {operators.map((operator) => {
+              const selected = detail?.operator.id === operator.id
+              return (
+                <li
+                  key={operator.id}
+                  className={`rounded-xl px-3 py-3 sm:rounded-none sm:px-4 ${
+                    selected ? 'bg-blue-50 ring-1 ring-blue-300 ring-inset sm:ring-0' : 'hover:bg-neutral-50'
+                  }`}
+                >
+                  <div className={`grid items-center gap-x-3 gap-y-2 ${OPERATOR_GRID}`}>
+                    <div className="min-w-0">
+                      <button
+                        onClick={() => void openOperator(operator.id)}
+                        aria-current={selected || undefined}
+                        className="min-h-11 text-left text-[15px] font-extrabold break-all text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700"
+                      >
+                        {operator.email || operator.displayName || operator.id}
+                      </button>
+                      <p className="text-sm font-semibold text-neutral-600">
+                        {operator.role === 'master' ? t('mstMaster') : t('mstOperator')}
+                      </p>
+                    </div>
+                    <p>
+                      <CellLabel>{t('dashColSubscription')}</CellLabel>
+                      <Badge tone={subscriptionTone(operator.subscriptionStatus)}>
+                        {messageText(locale, `mstSubscription${operator.subscriptionStatus}`)}
+                      </Badge>
+                    </p>
+                    <p className="text-[15px] font-bold text-neutral-900 tabular-nums">
+                      <CellLabel>{t('dashColProperties')}</CellLabel>
+                      {operator.propertyCount}
+                      <span className="font-semibold text-neutral-500"> / {operator.propertyLimit}</span>
+                    </p>
+                    <p className="text-[15px] font-semibold text-neutral-700">
+                      <CellLabel>{t('dashColJoined')}</CellLabel>
+                      {formatDate(operator.createdAt, locale)}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {operator.suspendedAt ? (
+                        <Badge tone="danger">{t('mstSuspended')}</Badge>
+                      ) : (
+                        <Badge tone="success">{t('dashNormal')}</Badge>
+                      )}
+                      {operator.role !== 'master' && (
+                        <button
+                          onClick={() => void toggleSuspension(operator)}
+                          disabled={busy}
+                          className="min-h-11 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-bold text-red-800 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {operator.suspendedAt ? t('mstUnsuspend') : t('mstSuspendOperator')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      </div>
 
       {detail && (
         <OperatorDetail
@@ -306,20 +372,20 @@ export default function MasterPanel({
       )}
 
       {errorLogs && (
-        <div className="mt-6">
-          <h3 className="font-bold">{t('mstErrorLogsTitle', { count: errorLogs.length })}</h3>
-          <ul className="mt-2 space-y-2">
+        <div className="mt-8 rounded-xl bg-red-50 p-4">
+          <h3 className="text-lg font-extrabold text-red-950">{t('mstErrorLogsTitle', { count: errorLogs.length })}</h3>
+          <ul className="mt-3 divide-y divide-red-100 rounded-xl border border-red-200 bg-white">
             {errorLogs.length === 0 && (
               <li className="text-sm text-neutral-600">{t('mstNoRecords')}</li>
             )}
             {errorLogs.map((log) => (
-              <li key={log.id} className="rounded-lg bg-red-50 p-3 text-sm">
-                <span className="font-semibold">{log.eventType}</span>{' '}
-                <span className="text-neutral-500">
+              <li key={log.id} className="px-4 py-3 text-sm">
+                <span className="font-extrabold text-neutral-950">{log.eventType}</span>{' '}
+                <span className="font-semibold text-neutral-500">
                   {formatDateTime(log.createdAt, locale)}
                 </span>
-                <span className="mt-1 block break-words">{log.message}</span>
-                <span className="mt-1 block break-all text-xs text-neutral-500">
+                <span className="mt-1 block font-semibold break-words text-neutral-900">{log.message}</span>
+                <span className="mt-1 block text-[13px] break-all text-neutral-500">
                   {log.path}
                 </span>
               </li>
@@ -329,18 +395,18 @@ export default function MasterPanel({
       )}
 
       {auditLogs && (
-        <div className="mt-6">
-          <h3 className="font-bold">{t('mstAuditLogsTitle', { count: auditLogs.length })}</h3>
-          <ul className="mt-2 space-y-2">
+        <div className="mt-8 rounded-xl bg-neutral-50 p-4">
+          <h3 className="text-lg font-extrabold text-neutral-950">{t('mstAuditLogsTitle', { count: auditLogs.length })}</h3>
+          <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
             {auditLogs.length === 0 && (
               <li className="text-sm text-neutral-600">{t('mstNoRecords')}</li>
             )}
             {auditLogs.map((log) => (
-              <li key={log.id} className="rounded-lg bg-neutral-50 p-3 text-sm">
+              <li key={log.id} className="px-4 py-3 text-sm">
                 <span className="font-semibold">
                   {messageText(locale, `mstAuditActions${log.action}`) ?? log.action}
                 </span>{' '}
-                <span className="text-neutral-500">
+                <span className="font-semibold text-neutral-500">
                   {formatDateTime(log.createdAt, locale)}
                 </span>
                 {log.reason && (
@@ -348,7 +414,7 @@ export default function MasterPanel({
                     {t('mstReasonLine', { reason: log.reason })}
                   </span>
                 )}
-                <span className="mt-1 block break-all text-xs text-neutral-500">
+                <span className="mt-1 block text-[13px] break-all text-neutral-500">
                   {t('mstTargetLine', { targetType: log.targetType, targetId: log.targetId })}
                 </span>
               </li>
@@ -420,49 +486,54 @@ function OperatorDetail({
   }
 
   return (
-    <div className="mt-6 rounded-xl border p-4">
-      <h3 className="font-bold break-all">
+    <div className="mt-8 rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 sm:p-5">
+      <h3 className="text-lg font-extrabold tracking-tight break-all text-neutral-950">
         {detail.operator.email || detail.operator.displayName || detail.operator.id}
       </h3>
-      <p className="mt-1 text-sm text-neutral-600">
-        {detail.operator.role === 'master' ? t('mstMaster') : t('mstOperator')} ·{' '}
-        {t('mstJoined', { date: formatDate(detail.operator.createdAt, locale) })}
-        {detail.settings &&
-          ` · ${t('mstNotifications', { value: detail.settings.emailNotificationsEnabled
+      <dl className="mt-3 rounded-xl border border-neutral-200 bg-white px-4 py-1">
+        <FieldRow label={t('dashRole')}>
+          {detail.operator.role === 'master' ? t('mstMaster') : t('mstOperator')}
+        </FieldRow>
+        <FieldRow label={t('dashColJoined')}>{formatDate(detail.operator.createdAt, locale)}</FieldRow>
+        {detail.settings && (
+          <FieldRow label={t('dashNotificationEmail')}>
+            {detail.settings.emailNotificationsEnabled
               ? detail.settings.notificationEmail || t('mstEmailNotSet')
-              : t('mstNotificationsOff') })}`}
-      </p>
+              : t('mstNotificationsOff')}
+          </FieldRow>
+        )}
+      </dl>
 
-      <div className="mt-4 rounded-xl bg-neutral-50 p-3">
-        <h4 className="text-sm font-bold">{t('mstSubscriptionManual')}</h4>
-        <p className="mt-1 text-xs text-neutral-600">{t('mstSubscriptionHint')}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-5 rounded-xl border border-neutral-200 bg-white p-4">
+        <h4 className="font-extrabold text-neutral-950">{t('mstSubscriptionManual')}</h4>
+        <p className="mt-1 text-sm leading-relaxed text-neutral-600">{t('mstSubscriptionHint')}</p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as SubscriptionStatus)}
-            className="rounded-lg border p-2.5 text-sm"
+            className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
           >
             <option value="TRIAL">{t('mstSubscriptionTRIAL')}</option>
             <option value="ACTIVE">{t('mstSubscriptionACTIVE')}</option>
             <option value="EXPIRED">{t('mstSubscriptionEXPIRED')}</option>
           </select>
-          <label className="flex items-center gap-1 text-sm">
+          <label className="flex items-center gap-2 text-sm font-bold text-neutral-800">
             {t('mstPropertyLimit')}
             <input
               type="number"
               min={0}
               value={propertyLimit}
               onChange={(e) => setPropertyLimit(Number(e.target.value))}
-              className="w-20 rounded-lg border p-2.5"
+              className="min-h-11 w-24 rounded-lg border border-neutral-300 px-3 py-2.5 text-[15px]"
             />
           </label>
-          <label className="flex items-center gap-1 text-sm">
+          <label className="flex items-center gap-2 text-sm font-bold text-neutral-800">
             {t('mstExpiresAt')}
             <input
               type="date"
               value={expiresAt}
               onChange={(e) => setExpiresAt(e.target.value)}
-              className="rounded-lg border p-2.5"
+              className="min-h-11 rounded-lg border border-neutral-300 px-3 py-2.5 text-[15px]"
             />
           </label>
         </div>
@@ -470,16 +541,17 @@ function OperatorDetail({
         <button
           onClick={() => void saveSubscription()}
           disabled={busy}
-          className="mt-2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="mt-3 min-h-11 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
         >
           {t('mstSaveSubscription')}
         </button>
       </div>
 
-      <h4 className="mt-4 text-sm font-bold">
-        {t('mstPropertiesTitle', { count: detail.properties.length })}
+      <h4 className="mt-6 flex flex-wrap items-center gap-2 font-extrabold text-neutral-950">
+        {t('dashProperties')}
+        <Badge tone="info">{detail.properties.length}</Badge>
       </h4>
-      <ul className="mt-2 space-y-2">
+      <ul className="mt-3 space-y-3">
         {detail.properties.length === 0 && (
           <li className="text-sm text-neutral-600">{t('mstNoProperties')}</li>
         )}
@@ -487,22 +559,28 @@ function OperatorDetail({
           <li key={property.id}>
             <button
               onClick={() => onOpenProperty(property.id)}
-              className="w-full rounded-xl border p-3 text-left"
+              className="w-full rounded-xl border border-neutral-200 bg-white p-4 text-left hover:bg-neutral-50"
             >
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold break-words">{property.name}</span>
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                  {messageText(locale, `mstPropertyTypes${property.type}`) ?? property.type} ·{' '}
+              <span className="block text-base font-extrabold break-words text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4">
+                {property.name}
+              </span>
+              <span className="mt-2 flex flex-wrap gap-1.5">
+                <Badge tone="neutral">
+                  {messageText(locale, `mstPropertyTypes${property.type}`) ?? property.type}
+                </Badge>
+                <Badge tone={property.published ? 'success' : 'warning'}>
                   {property.published ? t('mstPublished') : t('mstUnpublished')}
-                  {property.isActive ? '' : ` · ${t('mstInactive')}`}
-                </span>
+                </Badge>
+                <Badge tone={property.isActive ? 'info' : 'neutral'}>
+                  {property.isActive ? t('mstActive') : t('mstInactive')}
+                </Badge>
                 {property.unprocessedRequests > 0 && (
-                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">
+                  <Badge tone="danger">
                     {t('mstUnprocessed', { count: property.unprocessedRequests })}
-                  </span>
+                  </Badge>
                 )}
               </span>
-              <span className="mt-1 block text-sm break-all text-neutral-600">
+              <span className="mt-2 block text-sm font-semibold break-all text-neutral-600">
                 /g/{property.publicSlug}
               </span>
             </button>
@@ -527,7 +605,7 @@ function ReasonInput({
       onChange={(e) => onReasonChange(e.target.value)}
       placeholder={t('mstReasonPlaceholder')}
       maxLength={500}
-      className="mt-2 w-full rounded-lg border p-2.5 text-sm"
+      className="mt-3 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
     />
   )
 }
@@ -617,25 +695,25 @@ function PropertyDetail({
   }
 
   return (
-    <div className="mt-6 rounded-xl border p-4">
-      <h3 className="font-bold break-words">
+    <div className="mt-8 rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 sm:p-5">
+      <h3 className="text-lg font-extrabold tracking-tight break-words text-neutral-950">
         {t('mstPropertyMasterView', { name: property.name })}
       </h3>
-      <p className="mt-1 text-sm break-all text-neutral-600">/g/{property.publicSlug}</p>
+      <p className="mt-1 text-sm font-semibold break-all text-neutral-600">/g/{property.publicSlug}</p>
 
-      <div className="mt-4 space-y-2 rounded-xl bg-neutral-50 p-3">
-        <h4 className="text-sm font-bold">{t('mstEditPropertyTitle')}</h4>
+      <div className="mt-5 space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
+        <h4 className="font-extrabold text-neutral-950">{t('mstEditPropertyTitle')}</h4>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-lg border p-2.5 text-sm"
+          className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
           placeholder={t('mstPropertyNamePlaceholder')}
         />
         <div className="flex flex-wrap gap-2">
           <select
             value={type}
             onChange={(e) => setType(e.target.value as PropertyType)}
-            className="rounded-lg border p-2.5 text-sm"
+            className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
           >
             {TYPES.map((t) => (
               <option key={t} value={t}>
@@ -643,7 +721,7 @@ function PropertyDetail({
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-1 text-sm">
+          <label className="flex min-h-11 items-center gap-2 text-[15px] font-bold text-neutral-800">
             <input
               type="checkbox"
               checked={published}
@@ -651,7 +729,7 @@ function PropertyDetail({
             />
             {t('mstPublish')}
           </label>
-          <label className="flex items-center gap-1 text-sm">
+          <label className="flex min-h-11 items-center gap-2 text-[15px] font-bold text-neutral-800">
             <input
               type="checkbox"
               checked={isActive}
@@ -663,36 +741,40 @@ function PropertyDetail({
         <input
           value={contactGuide}
           onChange={(e) => setContactGuide(e.target.value)}
-          className="w-full rounded-lg border p-2.5 text-sm"
+          className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
           placeholder={t('mstContactGuidePlaceholder')}
         />
         <ReasonInput reason={reason} onReasonChange={onReasonChange} />
         <button
           onClick={() => void saveProperty()}
           disabled={busy}
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="min-h-11 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
         >
           {t('mstSavePropertyEdit')}
         </button>
       </div>
 
-      <h4 className="mt-4 text-sm font-bold">
+      <h4 className="mt-6 font-extrabold text-neutral-950">
         {t('mstContentsTitle', { count: detail.contents.length })}
       </h4>
-      <ul className="mt-2 space-y-2">
+      <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
         {detail.contents.map((item) => (
-          <li key={item.id} className="rounded-xl border p-3">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-500">
+          <li key={item.id} className="px-4 py-3">
+            <span className="block text-[15px] font-extrabold break-words text-neutral-950">
+              {item.title}
+              <span className="ml-2 text-sm font-semibold text-neutral-500">
                 {messageText(locale, `mstCategories${item.category}`) ?? item.category}
               </span>
-              <span className="font-semibold break-words">{item.title}</span>
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
-                {item.visibility === 'public' ? t('mstPublicSetting') : t('mstHidden')} ·{' '}
-                {item.reviewedAt ? t('mstReviewed') : t('mstNotReviewed')}
-              </span>
             </span>
-            <p className="mt-1 line-clamp-2 text-sm break-words text-neutral-600">
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              <Badge tone={item.visibility === 'public' ? 'success' : 'neutral'}>
+                {item.visibility === 'public' ? t('mstPublicSetting') : t('mstHidden')}
+              </Badge>
+              <Badge tone={item.reviewedAt ? 'info' : 'warning'}>
+                {item.reviewedAt ? t('mstReviewed') : t('mstNotReviewed')}
+              </Badge>
+            </span>
+            <p className="mt-2 line-clamp-2 text-sm leading-relaxed break-words text-neutral-700">
               {item.body}
             </p>
             {editingContentId === item.id ? (
@@ -700,20 +782,20 @@ function PropertyDetail({
                 <input
                   value={contentTitle}
                   onChange={(e) => setContentTitle(e.target.value)}
-                  className="w-full rounded-lg border p-2.5 text-sm"
+                  className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
                 />
                 <textarea
                   value={contentBody}
                   onChange={(e) => setContentBody(e.target.value)}
                   rows={3}
-                  className="w-full rounded-lg border p-2.5 text-sm"
+                  className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
                 />
                 <select
                   value={contentVisibility}
                   onChange={(e) =>
                     setContentVisibility(e.target.value as 'public' | 'private')
                   }
-                  className="rounded-lg border p-2.5 text-sm"
+                  className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
                 >
                   <option value="private">{t('mstHidden')}</option>
                   <option value="public">{t('mstPublicSetting')}</option>
@@ -723,13 +805,13 @@ function PropertyDetail({
                   <button
                     onClick={() => void saveContent()}
                     disabled={busy}
-                    className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                    className="min-h-11 rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50"
                   >
                     {t('mstSaveContentEdit')}
                   </button>
                   <button
                     onClick={() => setEditingContentId(null)}
-                    className="rounded-lg border px-3 py-1.5 text-sm"
+                    className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-bold text-neutral-800"
                   >
                     {t('mstCancel')}
                   </button>
@@ -743,7 +825,7 @@ function PropertyDetail({
                   setContentBody(item.body)
                   setContentVisibility(item.visibility)
                 }}
-                className="mt-2 rounded-lg border px-3 py-1.5 text-sm"
+                className="mt-3 min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-bold text-neutral-800 hover:bg-neutral-50"
               >
                 {t('mstEdit')}
               </button>
@@ -752,23 +834,27 @@ function PropertyDetail({
         ))}
       </ul>
 
-      <h4 className="mt-4 text-sm font-bold">
+      <h4 className="mt-6 font-extrabold text-neutral-950">
         {t('mstRecentRequestsTitle', { count: detail.requests.length })}
       </h4>
-      <ul className="mt-2 space-y-2">
+      <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
         {detail.requests.length === 0 && (
           <li className="text-sm text-neutral-600">{t('mstNoRequests')}</li>
         )}
         {detail.requests.map((request) => (
-          <li key={request.id} className="rounded-lg bg-neutral-50 p-3 text-sm">
-            <span className="font-semibold">
-              {messageText(locale, `mstStatus${request.status}`)} ·{' '}
-              {messageText(locale, `mstRequestTypes${request.type}`) ?? request.type}
-            </span>{' '}
-            <span className="text-neutral-500">
+          <li key={request.id} className="px-4 py-3 text-sm">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[15px] font-extrabold text-neutral-950">
+                {messageText(locale, `mstRequestTypes${request.type}`) ?? request.type}
+              </span>
+              <Badge tone={requestTone(request.status)}>
+                {messageText(locale, `mstStatus${request.status}`)}
+              </Badge>
+            </span>
+            <span className="mt-1 block text-[13px] font-semibold text-neutral-500">
               {formatDateTime(request.createdAt, locale)}
             </span>
-            <span className="mt-1 block break-words">{request.body}</span>
+            <span className="mt-1 block leading-relaxed break-words text-neutral-800">{request.body}</span>
           </li>
         ))}
       </ul>
