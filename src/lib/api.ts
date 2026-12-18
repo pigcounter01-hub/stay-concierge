@@ -52,6 +52,9 @@ interface PropertyRow {
   unit_info?: string | null
   operator_phone?: string | null
   operator_email?: string | null
+  // 관리자 목록 RPC는 인증 이메일(operator_email)과 구분해 숙소 연락 이메일을
+  // contact_email로 돌려준다.
+  contact_email?: string | null
   check_in_time?: string | null
   check_out_time?: string | null
   max_guests?: number | null
@@ -96,7 +99,7 @@ function basicsFromRow(row: Partial<PropertyRow>): PropertyBasics {
     addressDetail: row.address_detail ?? '',
     unitInfo: row.unit_info ?? '',
     operatorPhone: row.operator_phone ?? '',
-    operatorEmail: row.operator_email ?? '',
+    operatorEmail: row.contact_email ?? row.operator_email ?? '',
     checkInTime: row.check_in_time ?? '',
     checkOutTime: row.check_out_time ?? '',
     maxGuests: row.max_guests ?? null,

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   cleanPropertyBasics,
@@ -84,5 +85,28 @@ describe('공개 정책', () => {
     const cleaned = cleanPropertyBasics({ ...valid, operatorName: ' 김운영 ' })
     expect(cleaned.operatorName).toBe('김운영')
     expect(cleaned.operatorPhone).toBe('010-1234-5678')
+  })
+})
+
+describe('마이그레이션 반환 컬럼', () => {
+  it('master_list_properties 반환 컬럼명이 중복되지 않는다', () => {
+    const sql = readFileSync(
+      new URL(
+        '../../supabase/migrations/20261218020000_property_basics.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    )
+    const block = sql.match(/returns table \(([\s\S]*?)\)\nlanguage/)?.[1] ?? ''
+    const columns = [...block.matchAll(/^\s{2}(\w+)\s/gm)].map((m) => m[1])
+    expect(columns.length).toBeGreaterThan(0)
+    expect(new Set(columns).size).toBe(columns.length)
+    // 인증 이메일과 숙소 연락 이메일은 이름을 구분한다(42P13 방지).
+    expect(columns).toContain('operator_email')
+    expect(columns).toContain('contact_email')
+    // 앞부분이 이미 적용됐어도 전체 재실행이 안전해야 한다.
+    expect(sql).toContain('add column if not exists operator_email')
+    expect(sql.trimStart()).toContain('begin;')
+    expect(sql.trimEnd().endsWith('commit;')).toBe(true)
   })
 })

@@ -3,6 +3,12 @@
 -- 주소·연락처는 기본 비공개다. anon에는 새 컬럼 권한을 주지 않고,
 -- 공개 조회 RPC가 운영자가 공개를 켠 값만 골라 돌려준다.
 -- 층/호수(unit_info)는 공개 여부와 무관하게 공개 안내에 나가지 않는다.
+-- 재실행 안전: 앞부분이 이미 적용된 상태에서도 파일 전체를 다시 실행할 수 있다.
+-- (add column if not exists, drop/create, create or replace, revoke/grant 반복 가능)
+-- 관리자 목록 반환 컬럼 주의: 인증 이메일은 operator_email,
+-- 숙소 연락 이메일은 contact_email로 구분한다(같은 이름 중복 시 42P13 오류).
+
+begin;
 
 alter table public.properties
   add column if not exists operator_name text not null default ''
@@ -103,7 +109,7 @@ returns table (
   address_detail text,
   unit_info text,
   operator_phone text,
-  operator_email text,
+  contact_email text,
   check_in_time text,
   check_out_time text,
   max_guests integer,
@@ -262,6 +268,10 @@ grant execute on function public.master_get_operator(uuid, text) to authenticate
 drop function if exists public.master_update_property(
   uuid, text, text, text, text, boolean, boolean, text
 );
+drop function if exists public.master_update_property(
+  uuid, text, text, text, text, boolean, boolean,
+  text, text, text, text, text, text, text, text, integer, boolean, boolean, text
+);
 create function public.master_update_property(
   p_property_id uuid,
   p_name text,
@@ -376,3 +386,5 @@ grant execute on function public.master_update_property(
   uuid, text, text, text, text, boolean, boolean,
   text, text, text, text, text, text, text, text, integer, boolean, boolean, text
 ) to authenticated;
+
+commit;
