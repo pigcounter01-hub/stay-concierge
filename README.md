@@ -61,9 +61,12 @@ StayInKo와 저장소·DB·배포를 분리합니다.
 - 셀프 해결: 안내 상세에서 해결됨/해결 안 됨 응답, 미해결 시 요청 폼 유형 자동 선택
 - 운영자 알림 설정: 받을 이메일·켜기/끄기. 현황판에 미처리 강조,
   알림 발송 실패 표시와 재발송 버튼
-- 이메일 알림 Edge Function `supabase/functions/send-notifications/`:
-  pending 건을 claim해 발송하고 성공/실패 기록, 중복 발송 방지.
-  제공자 키가 없으면 발송하지 않고 실패 사유를 기록한다 (아래 참고)
+- 이메일 발송 Edge Function `supabase/functions/send-notifications/`:
+  운영자 알림(도움 요청·퇴실·부가서비스·청소 완료 제출)과 게스트 자동
+  메시지(체크인 전날 등)를 한 번 호출로 claim해 발송, 성공/실패 기록,
+  중복 발송 방지, 제공자 일시 오류 재시도. 제공자 키가 없으면 claim하지
+  않고 대기 상태로 두어 키 연결 후 자동 발송된다. 알림 설정 화면에
+  발송 연결 상태(연결됨/대기 누적/실패)를 표시한다 (아래 참고)
 - 관리자 화면은 운영자 화면과 분리된 `/admin` 주소에서만 연다
   (관리자 로그인 → MFA → 대시보드, 미리보기는 `/admin/preview`,
   옛 `/master-preview`도 같은 미리보기를 연다)
@@ -100,9 +103,10 @@ StayInKo와 저장소·DB·배포를 분리합니다.
   (기록 원칙·보관 주기는 `docs/operations.md`)
 - 운영자 정지: 마스터가 문제 운영자를 정지시켜 서비스 이용을 막을 수 있다
 
-아직 안 된 것: 이메일 실제 발송(제공자 키·Edge Function 배포·스케줄 필요),
-인증/재설정 메일 실제 수신 검증(Supabase Auth 이메일 설정·redirect URL 필요),
-탈퇴 Edge Function 배포, 실제 계정 라이브 검증, 청소 기능(수요 확인 후 조건부).
+아직 안 된 것: 이메일 실제 발송(Resend 키·발신 도메인·Edge Function 배포·
+cron 필요, 절차는 `docs/email-notifications.md`), 청소 완료 알림 마이그레이션
+`20261219000000` 운영 적용, 인증/재설정 메일 실제 수신 검증(Supabase Auth
+이메일 설정·redirect URL 필요), 실제 계정 라이브 검증.
 
 ## 실행 방법
 
@@ -183,14 +187,19 @@ where id = (select id from auth.users where email = '마스터이메일');
 
 ## 이메일 알림을 실제로 켜려면
 
-1. Resend 등 이메일 제공자 계정과 발신 도메인 인증, API 키 발급
-2. Edge Function 배포: `supabase functions deploy send-notifications`
-3. secrets 설정: `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL`,
-   선택 `APP_URL`, `CRON_SECRET`
-4. 스케줄러(cron)로 함수 주기 호출 설정
+상세 절차(키·도메인·cron·검증)는 `docs/email-notifications.md` 참고.
 
-키가 없으면 함수는 발송하지 않고 실패 사유(`email_not_configured`)를
-기록한다. 키를 넣은 뒤 현황판에서 재발송하면 된다.
+1. Resend 계정과 발신 도메인 인증, API 키 발급 (도메인 인증 전에는
+   가입 이메일 본인에게만 발송 가능)
+2. Edge Function 배포: `supabase functions deploy send-notifications`
+   (`index.ts`와 `logic.ts` 함께)
+3. secrets 설정: `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL`,
+   `APP_URL`, `CRON_SECRET`(필수 권장)
+4. 스케줄러(cron)로 5분 간격 함수 호출 설정
+
+키가 없으면 함수는 claim하지 않고 `configured: false`로 응답하며,
+알림은 대기 상태로 쌓인다. 키를 연결하면 다음 호출에서 자동 발송된다
+(자동 메시지는 발송 시각 48시간 이내 건만).
 
 ## GitHub Pages 배포
 
