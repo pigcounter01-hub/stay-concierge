@@ -594,7 +594,7 @@ export default function MasterPanel({
             ) : (
               <ul className="grid gap-3 md:grid-cols-2">
                 {filteredProperties.map(({ operatorEmail, property }) => (
-                  <li key={property.id} className={`rounded-xl border p-4 ${propertyDetail?.property.id === property.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
+                  <li key={property.id} className={`rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm ${propertyDetail?.property.id === property.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
                     <button type="button" onClick={() => void openProperty(property.id)} className="min-h-11 text-left text-base font-extrabold break-words text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700">
                       {property.name}
                     </button>

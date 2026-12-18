@@ -166,8 +166,8 @@ export default function OperatorExtras({
   if (properties.length === 0) return null
 
   return (
-    <section className="mt-6 rounded-xl border p-4">
-      <h2 className="font-bold break-words">{t('opxTitle')}</h2>
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('opxTitle')}</h2>
       <p className="mt-1 text-sm text-neutral-600 break-words">{t('opxIntro')}</p>
       <select
         value={propertyId}

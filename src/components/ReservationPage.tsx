@@ -112,16 +112,16 @@ export default function ReservationPage({ slug }: { slug: string }) {
       {guide && active && (
         <>
           {guide.accessGuide && (
-            <section className="mt-6 rounded-xl border p-4">
-              <h2 className="font-bold break-words">{labels.accessGuide}</h2>
+            <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{labels.accessGuide}</h2>
               <p className="mt-2 leading-relaxed whitespace-pre-wrap break-words">
                 {guide.accessGuide}
               </p>
             </section>
           )}
           {guide.doorCode && (
-            <section className="mt-4 rounded-xl border p-4">
-              <h2 className="font-bold break-words">{labels.doorCode}</h2>
+            <section className="mt-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{labels.doorCode}</h2>
               <div className="mt-2 flex items-center justify-between gap-2">
                 <p className="text-2xl font-bold tracking-widest break-all">
                   {guide.doorCode}

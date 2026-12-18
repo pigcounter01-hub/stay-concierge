@@ -282,8 +282,8 @@ export default function PublicGuidePage({
                 {t('referenceLink')}
               </a>
             )}
-            <section className="mt-8 rounded-xl border p-4">
-              <h2 className="font-bold break-words">{t('resolvedQuestion')}</h2>
+            <section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('resolvedQuestion')}</h2>
               {selfHelp === 'resolved' ? (
                 <p className="mt-2 text-sm text-neutral-700 break-words">
                   {t('resolvedThanks')}
@@ -426,7 +426,7 @@ export default function PublicGuidePage({
 
       {priority.length > 0 && (
         <section id="frequent-guides" className="mt-6 scroll-mt-4">
-          <h2 className="font-bold break-words">{t('frequentGuides')}</h2>
+          <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('frequentGuides')}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2">
             {priority.map((item) => {
               const text = localizedContent(item, translations.filter((row) => row.contentId === item.id), locale)
@@ -470,7 +470,7 @@ export default function PublicGuidePage({
       )}
 
       <section id="all-guides" className="mt-8 scroll-mt-4">
-        <h2 className="font-bold break-words">{t('allGuides')}</h2>
+        <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('allGuides')}</h2>
         {guideCategories(contents).length > 1 && (
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('guideCategoryFilter')}>
             {['', ...guideCategories(contents)].map((c) => (

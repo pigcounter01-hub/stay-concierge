@@ -429,7 +429,7 @@ export default function MasterPreviewPage() {
                 <SectionCard title={<span className="flex flex-wrap items-center gap-2">{t('dashPropertiesTitle')}<Badge tone="info">{allProperties.length}</Badge></span>}>
                   <ul className="grid gap-3 md:grid-cols-2">
                     {allProperties.map(({ operator: op, property: prop }) => (
-                      <li key={prop.id} className={`rounded-xl border p-4 ${property?.id === prop.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
+                      <li key={prop.id} className={`rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm ${property?.id === prop.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
                         <button type="button" onClick={() => openProperty(op, prop)} className="min-h-11 text-left text-base font-extrabold break-words text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700">
                           {prop.name}
                         </button>
