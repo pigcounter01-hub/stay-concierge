@@ -18,7 +18,7 @@ import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
 import { APP_ENV_LABEL_KEYS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
-import { adminUrl, masterPreviewUrl, sampleUrl } from '../lib/publicGuide'
+import { sampleUrl } from '../lib/publicGuide'
 import PasswordInput from './PasswordInput'
 
 type Mode = 'login' | 'signup' | 'forgot'
@@ -345,28 +345,6 @@ export default function AuthPanel({
           {t('browseSampleHint')}
         </span>
       </a>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-          <p className="font-extrabold text-neutral-950">{t('operatorEntryTitle')}</p>
-          <p className="mt-0.5 text-sm text-neutral-700">{t('operatorEntryHint')}</p>
-        </div>
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3">
-          <p className="font-extrabold text-neutral-950">{t('adminEntryTitle')}</p>
-          <p className="mt-0.5 text-sm text-neutral-700">{t('adminEntryHint')}</p>
-          <a
-            href={adminUrl(window.location.origin)}
-            className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-bold text-white"
-          >
-            {t('adminLoginTitle')}
-          </a>
-          <a
-            href={masterPreviewUrl(window.location.origin)}
-            className="mt-2 block text-sm font-semibold text-blue-900 underline underline-offset-4"
-          >
-            {t('browseMasterPreview')}
-          </a>
-        </div>
-      </div>
       {message && (
         <p role="status" aria-live="polite" className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>
       )}

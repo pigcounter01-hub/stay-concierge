@@ -494,6 +494,7 @@ export default function MasterPanel({
               t('dashColSubscription'),
               t('dashColProperties'),
               t('dashColJoined'),
+              t('dashColOpenRequests'),
               t('dashColStatus'),
             ]}
           />
@@ -539,6 +540,19 @@ export default function MasterPanel({
                     <p className="text-[15px] font-semibold text-neutral-700">
                       <CellLabel>{t('dashColJoined')}</CellLabel>
                       {formatDate(operator.createdAt, locale)}
+                    </p>
+                    <p>
+                      <CellLabel>{t('dashColOpenRequests')}</CellLabel>
+                      {(() => {
+                        const open = allProperties
+                          .filter((item) => item.operatorEmail === operator.email)
+                          .reduce((sum, item) => sum + item.property.unprocessedRequests, 0)
+                        return open > 0 ? (
+                          <Badge tone="danger">{open}</Badge>
+                        ) : (
+                          <span className="text-[15px] font-bold text-neutral-500 tabular-nums">0</span>
+                        )
+                      })()}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       {operator.suspendedAt ? (
