@@ -1,4 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
+import Toast from './Toast'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   fetchOperatorSettings,
@@ -132,20 +133,18 @@ export default function OperatorSettings({
           {busy ? t('opsSaving') : t('opsSaveSettings')}
         </button>
       </form>
-      {message && (
-        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
-          <p>{message}</p>
-          {loadFailed && (
-            <button
-              type="button"
-              onClick={() => void reload(true)}
-              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
-            >
-              {t('retry')}
-            </button>
-          )}
-        </div>
-      )}
+      {/* 위쪽에만 뜨면 아래 목록에서 누른 결과를 못 봐 하단 토스트로 보여준다 */}
+      <Toast message={message} onClose={() => setMessage('')}>
+        {loadFailed ? (
+          <button
+            type="button"
+            onClick={() => void reload(true)}
+            className="mt-2 min-h-11 rounded-lg border border-white/40 px-3.5 py-2 font-semibold"
+          >
+            {t('retry')}
+          </button>
+        ) : undefined}
+      </Toast>
     </section>
   )
 }

@@ -2,6 +2,7 @@ export const ko = {
   language: '언어',
   loadingGuide: '안내를 불러오는 중…',
   guideLoadFailed: '안내를 불러오지 못했어요',
+  guidePartialNotice: '안내 일부를 불러오지 못했어요. 아래 기능은 그대로 이용할 수 있어요.',
   networkRetry: '네트워크를 확인하고 다시 시도해 주세요. 급한 일은 예약 플랫폼 메시지로 운영자에게 연락해 주세요.',
   retry: '다시 시도',
   guideUnavailable: '안내가 종료됐거나 아직 발행되지 않았어요',

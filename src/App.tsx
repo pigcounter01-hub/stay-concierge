@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -102,6 +103,12 @@ import {
   type CoverPhoto,
 } from './lib/boardFeatures'
 import { needsMfaStepUp } from './lib/mfa'
+import Toast from './components/Toast'
+import {
+  STICKY_SAVE_BAR_CLASS,
+  scrollToElementById,
+  scrollToFormAndFocus,
+} from './lib/formUx'
 
 const QrCode = lazy(() => import('./components/QrCode'))
 const PublicGuidePage = lazy(() => import('./components/PublicGuidePage'))
@@ -362,6 +369,11 @@ function OperatorApp() {
   // 출입 정보를 불러오지 못했으면 저장 때 빈 값으로 덮어쓰지 않는다.
   const [accessLoaded, setAccessLoaded] = useState(true)
   const [message, setMessage] = useState('')
+  // 숙소 폼 근처(하단 고정 저장 바)에 보여주는 인라인 알림.
+  // 페이지 위쪽 메시지만으로는 긴 폼 아래에서 결과를 못 본다.
+  const [propertyFormNotice, setPropertyFormNotice] = useState('')
+  const propertyFormRef = useRef<HTMLFormElement>(null)
+  const propertyNameRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [publishConfirmed, setPublishConfirmed] = useState(false)
@@ -388,6 +400,17 @@ function OperatorApp() {
     } catch {
       // 저장 못 해도 메뉴 이동 자체는 동작한다.
     }
+  }, [opMenu])
+
+  // 메뉴를 바꾸면 새 화면 맨 위부터 보여준다.
+  // (아래쪽에서 누른 뒤 스크롤이 남아 폼을 못 찾는 문제 방지)
+  const firstMenuRender = useRef(true)
+  useEffect(() => {
+    if (firstMenuRender.current) {
+      firstMenuRender.current = false
+      return
+    }
+    window.scrollTo({ top: 0 })
   }, [opMenu])
 
   const demo = !isSupabaseConfigured
@@ -568,12 +591,12 @@ function OperatorApp() {
     event.target.value = ''
     if (files.length === 0) return
     if (demo) {
-      setMessage(t('demoCoverUploadUnavailable'))
+      setPropertyFormNotice(t('demoCoverUploadUnavailable'))
       return
     }
     const room = MAX_COVER_PHOTOS - coverDrafts.length
     if (room <= 0) {
-      setMessage(t('coverPhotoLimit', { max: MAX_COVER_PHOTOS }))
+      setPropertyFormNotice(t('coverPhotoLimit', { max: MAX_COVER_PHOTOS }))
       return
     }
     const accepted: Array<CoverPhoto & { key: string; file: File }> = []
@@ -581,7 +604,7 @@ function OperatorApp() {
       const error = validateGuidePhotoFile(file, 'original', locale)
       if (error) {
         accepted.forEach((draft) => URL.revokeObjectURL(draft.url))
-        setMessage(error)
+        setPropertyFormNotice(error)
         return
       }
       accepted.push({
@@ -636,13 +659,17 @@ function OperatorApp() {
       validatePropertyBasics(basics, locale) ??
       validateReviewUrl(reviewUrl, locale)
     if (error) {
-      setMessage(error)
+      // 저장 바 근처에 보여주고, 숙소 이름 문제면 그 칸으로 데려간다.
+      setPropertyFormNotice(error)
+      if (!name.trim()) {
+        scrollToFormAndFocus(propertyFormRef.current, propertyNameRef.current)
+      }
       return
     }
     const cleanedBasics = cleanPropertyBasics(basics)
     const hasNewCoverPhoto = coverDrafts.some((draft) => draft.file)
     if (hasNewCoverPhoto && demo) {
-      setMessage(t('demoCoverUploadUnavailable'))
+      setPropertyFormNotice(t('demoCoverUploadUnavailable'))
       return
     }
     const oldCoverPhotos = editing
@@ -666,6 +693,7 @@ function OperatorApp() {
     }
     setBusy(true)
     setMessage('')
+    setPropertyFormNotice('')
     setCoverPhotoStatus(hasNewCoverPhoto ? t('savingProperty') : coverPhotoStatus)
     let saved: Property
     let templateCount: number | null = null
@@ -709,7 +737,7 @@ function OperatorApp() {
     } catch (err) {
       // 입력값과 선택한 사진은 그대로 두고 오류만 알린다.
       setCoverPhotoStatus('')
-      setMessage(t('saveFailed', { error: errorMessage(err) }))
+      setPropertyFormNotice(t('saveFailed', { error: errorMessage(err) }))
       setBusy(false)
       return
     }
@@ -789,7 +817,7 @@ function OperatorApp() {
       }
       const wasEditing = Boolean(editing)
       resetPropertyForm()
-      setMessage(
+      setPropertyFormNotice(
         (cleanupOk
           ? templateCount !== null
             ? t('propertyRegisteredWithTemplates', { count: templateCount })
@@ -803,7 +831,7 @@ function OperatorApp() {
       // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
       setEditing(saved)
       setCoverPhotoStatus(t('coverSaveFailedRetry'))
-      setMessage(t('propertySavedCoverFailed', { error: errorMessage(err) }))
+      setPropertyFormNotice(t('propertySavedCoverFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -840,9 +868,12 @@ function OperatorApp() {
           setAccessLoaded(true)
         })
         .catch((err: unknown) => {
-          setMessage(t('accessLoadFailed', { error: errorMessage(err) }))
+          setPropertyFormNotice(t('accessLoadFailed', { error: errorMessage(err) }))
         })
     }
+    // 목록에서 눌렀으면 폼(화면 위쪽)으로 데려가 저장 버튼을 찾게 한다.
+    setPropertyFormNotice('')
+    scrollToFormAndFocus(propertyFormRef.current, propertyNameRef.current)
   }
 
   async function duplicate(p: Property) {
@@ -1096,11 +1127,7 @@ function OperatorApp() {
           {t('demoModeNotice')}
         </p>
       )}
-      {message && (
-        <p role="status" aria-live="polite" className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm break-words">
-          {message}
-        </p>
-      )}
+      <Toast message={message} onClose={() => setMessage('')} />
       {loading && (
         <div className="mt-4" aria-busy="true">
           <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
@@ -1183,9 +1210,10 @@ function OperatorApp() {
 
       {opMenu === 'properties' && (
       <>
-      <form onSubmit={saveProperty} className="space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+      <form ref={propertyFormRef} onSubmit={saveProperty} className="scroll-mt-4 space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{editing ? t('propertyEdit') : t('propertyRegister')}</h2>
         <input
+          ref={propertyNameRef}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('propertyName')}
@@ -1392,10 +1420,11 @@ function OperatorApp() {
             {t('templateDraftLabel')}
           </label>
         )}
-        <div className="flex flex-wrap gap-2">
+        {/* 긴 폼에서도 저장 버튼과 결과가 항상 보이게 하단 고정 */}
+        <div className={STICKY_SAVE_BAR_CLASS}>
           <button
             disabled={busy}
-            className="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
+            className="min-h-11 rounded-lg bg-neutral-900 px-5 py-2 font-semibold text-white disabled:opacity-50"
           >
             {busy ? t('saving') : editing ? t('saveChanges') : t('register')}
           </button>
@@ -1404,10 +1433,15 @@ function OperatorApp() {
               type="button"
               onClick={resetPropertyForm}
               disabled={busy}
-              className="rounded-lg border px-4 py-2 disabled:opacity-50"
+              className="min-h-11 rounded-lg border px-4 py-2 disabled:opacity-50"
             >
               {t('cancel')}
             </button>
+          )}
+          {propertyFormNotice && (
+            <p role="status" aria-live="polite" className="min-w-0 flex-1 text-sm font-semibold break-words">
+              {propertyFormNotice}
+            </p>
           )}
         </div>
       </form>
@@ -1470,6 +1504,8 @@ function OperatorApp() {
                 onClick={() => {
                   setSelectedId(p.id)
                   setPublishConfirmed(false)
+                  // 안내 편집 영역은 목록 아래에 있어 눌러도 안 보인다.
+                  scrollToElementById('guide-editor')
                 }}
                 className="min-h-11 rounded-lg border px-3 py-1.5 font-semibold"
               >
@@ -1696,6 +1732,11 @@ function ContentEditor({
     zh: { title: '', body: '' },
   })
   const [savedTranslations, setSavedTranslations] = useState<ContentTranslation[]>([])
+  // 안내 폼 근처(하단 고정 저장 바)에 보여주는 인라인 알림.
+  const [formNotice, setFormNotice] = useState('')
+  const [titleError, setTitleError] = useState(false)
+  const guideFormRef = useRef<HTMLFormElement>(null)
+  const guideTitleRef = useRef<HTMLInputElement>(null)
 
   const contentIdsKey = contents.map((c) => c.id).join(',')
   useEffect(() => {
@@ -1736,6 +1777,7 @@ function ContentEditor({
   }
 
   function resetForm() {
+    setTitleError(false)
     setEditingId(null)
     setCategory(CATEGORIES[0])
     setTitle('')
@@ -1767,6 +1809,10 @@ function ContentEditor({
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
     clearSelectedPhoto()
+    // 목록에서 눌렀으면 폼(위쪽)으로 데려가 저장 버튼을 찾게 한다.
+    setFormNotice('')
+    setTitleError(false)
+    scrollToFormAndFocus(guideFormRef.current, guideTitleRef.current)
   }
 
   function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
@@ -1774,12 +1820,12 @@ function ContentEditor({
     event.target.value = ''
     if (!file) return
     if (demo) {
-      onMessage(t('demoPhotoUploadUnavailable'))
+      setFormNotice(t('demoPhotoUploadUnavailable'))
       return
     }
     const error = validateGuidePhotoFile(file, 'original', locale)
     if (error) {
-      onMessage(error)
+      setFormNotice(error)
       return
     }
     clearSelectedPhoto()
@@ -1821,21 +1867,24 @@ function ContentEditor({
     e.preventDefault()
     if (busy) return
     if (!title.trim()) {
-      onMessage(t('enterGuideTitle'))
+      // 버튼 반응이 없어 보이지 않게 폼 근처에 알리고 제목 칸으로 데려간다.
+      setTitleError(true)
+      setFormNotice(t('enterGuideTitle'))
+      scrollToFormAndFocus(guideFormRef.current, guideTitleRef.current)
       return
     }
     const videoError = validateVideoUrl(videoUrl, locale)
     if (videoError) {
-      onMessage(videoError)
+      setFormNotice(videoError)
       return
     }
     const linkError = validateReferenceUrl(linkUrl, locale)
     if (linkError) {
-      onMessage(linkError)
+      setFormNotice(linkError)
       return
     }
     if (selectedPhoto && demo) {
-      onMessage(t('demoPhotoUploadUnavailable'))
+      setFormNotice(t('demoPhotoUploadUnavailable'))
       return
     }
 
@@ -1876,6 +1925,7 @@ function ContentEditor({
     }
 
     setBusy(true)
+    setFormNotice('')
     setPhotoStatus(selectedPhoto ? t('savingGuide') : '')
     let baseSaved: ContentItem
     let currentContents: ContentItem[]
@@ -1886,11 +1936,12 @@ function ContentEditor({
       setEditingId(baseSaved.id)
     } catch (err) {
       setPhotoStatus('')
-      onMessage(t('guideSaveFailed', { error: errorMessage(err) }))
+      setFormNotice(t('guideSaveFailed', { error: errorMessage(err) }))
       setBusy(false)
       return
     }
 
+    let translationNotice = ''
     if (!demo) {
       try {
         const savedRows = await saveContentTranslations(
@@ -1907,7 +1958,7 @@ function ContentEditor({
           ...savedRows,
         ])
       } catch (err) {
-        onMessage(t('guideSavedTranslationFailed', { error: errorMessage(err) }))
+        translationNotice = t('guideSavedTranslationFailed', { error: errorMessage(err) })
       }
     }
 
@@ -1942,8 +1993,9 @@ function ContentEditor({
             ? await cleanupGuidePhoto(oldStoragePath)
             : true
         resetForm()
-        onMessage(
-          cleanupOk ? t('guidePhotoSaved') : t('guidePhotoSavedCleanupFailed'),
+        setFormNotice(
+          (cleanupOk ? t('guidePhotoSaved') : t('guidePhotoSavedCleanupFailed')) +
+            (translationNotice ? ` ${translationNotice}` : ''),
         )
         return
       }
@@ -1953,13 +2005,14 @@ function ContentEditor({
           ? await cleanupGuidePhoto(oldStoragePath)
           : true
       resetForm()
-      onMessage(
-        cleanupOk ? t('guideSaved') : t('guideSavedCleanupFailed'),
+      setFormNotice(
+        (cleanupOk ? t('guideSaved') : t('guideSavedCleanupFailed')) +
+          (translationNotice ? ` ${translationNotice}` : ''),
       )
     } catch (err) {
       // 안내 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
       setPhotoStatus(t('photoSaveFailedRetry'))
-      onMessage(t('guideSavedPhotoFailed', { error: errorMessage(err) }))
+      setFormNotice(t('guideSavedPhotoFailed', { error: errorMessage(err) }))
     } finally {
       setBusy(false)
     }
@@ -1994,13 +2047,13 @@ function ContentEditor({
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+    <section id="guide-editor" className="mt-6 scroll-mt-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('guideEditTitle', { name: property.name })}</h2>
       <p className="mt-1 text-sm text-neutral-600">
         {t('guideEditHint')}
       </p>
 
-      <form onSubmit={handleSave} className="mt-4 space-y-3">
+      <form ref={guideFormRef} onSubmit={handleSave} className="mt-4 scroll-mt-4 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select
             aria-label={t('guideCategoryLabel')}
@@ -2017,12 +2070,24 @@ function ContentEditor({
               <option>{category}</option>
             )}
           </select>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t('guideTitlePlaceholder')} aria-label={t('guideTitlePlaceholder')}
-            className="w-full rounded-lg border p-3"
-          />
+          <div>
+            <input
+              ref={guideTitleRef}
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value)
+                if (e.target.value.trim()) setTitleError(false)
+              }}
+              placeholder={t('guideTitlePlaceholder')} aria-label={t('guideTitlePlaceholder')}
+              aria-invalid={titleError}
+              className={`w-full rounded-lg border p-3 ${titleError ? 'border-red-600 ring-2 ring-red-200' : ''}`}
+            />
+            {titleError && (
+              <p role="alert" className="mt-1 text-sm font-semibold text-red-700 break-words">
+                {t('enterGuideTitle')}
+              </p>
+            )}
+          </div>
         </div>
         <textarea
           value={body}
@@ -2198,10 +2263,11 @@ function ContentEditor({
           <option value="private">{t('visibilityPrivate')}</option>
           <option value="public">{t('visibilityPublic')}</option>
         </select>
-        <div className="flex flex-wrap gap-2">
+        {/* 긴 폼에서도 저장 버튼과 결과가 항상 보이게 하단 고정 */}
+        <div className={STICKY_SAVE_BAR_CLASS}>
           <button
             disabled={busy}
-            className="rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
+            className="min-h-11 rounded-lg bg-neutral-900 px-5 py-2 font-semibold text-white disabled:opacity-50"
           >
             {busy ? t('saving') : editingId ? t('saveGuideEdit') : t('addGuide')}
           </button>
@@ -2210,10 +2276,15 @@ function ContentEditor({
               type="button"
               disabled={busy}
               onClick={resetForm}
-              className="rounded-lg border px-4 py-2 disabled:opacity-50"
+              className="min-h-11 rounded-lg border px-4 py-2 disabled:opacity-50"
             >
               {t('cancel')}
             </button>
+          )}
+          {formNotice && (
+            <p role="status" aria-live="polite" className="min-w-0 flex-1 text-sm font-semibold break-words">
+              {formNotice}
+            </p>
           )}
         </div>
       </form>
@@ -2248,7 +2319,7 @@ function ContentEditor({
             </div>
             <p className="mt-1 line-clamp-2 text-sm break-words text-neutral-600">{item.body}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
-              <button onClick={() => startEdit(item)} className="rounded-lg border px-3 py-1.5">
+              <button onClick={() => startEdit(item)} className="min-h-11 rounded-lg border px-3 py-1.5">
                 {t('edit')}
               </button>
               {!isPublicContent(item) && (

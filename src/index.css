@@ -30,7 +30,10 @@ html,
 body {
   margin: 0;
   max-width: 100%;
+  /* hidden은 스크롤 컨테이너를 만들어 sticky 하단 고정 바를 깨뜨린다.
+     clip은 가로 넘침만 자르고 sticky를 살린다. */
   overflow-x: hidden;
+  overflow-x: clip;
   font-family:
     "Pretendard", system-ui, -apple-system, "Segoe UI", "Malgun Gothic",
     "Apple SD Gothic Neo", sans-serif;

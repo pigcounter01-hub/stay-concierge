@@ -4,6 +4,7 @@ const zh: Record<MessageKey, string> = {
   language: '语言',
   loadingGuide: '正在加载指南…',
   guideLoadFailed: '无法加载指南',
+  guidePartialNotice: '部分指南内容未能加载。以下功能仍可正常使用。',
   networkRetry: '请检查网络后重试。如有紧急情况，请通过预订平台消息联系房东。',
   retry: '重试',
   guideUnavailable: '该指南已结束或尚未发布',

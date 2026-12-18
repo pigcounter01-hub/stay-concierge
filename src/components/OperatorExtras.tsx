@@ -1,5 +1,7 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import Toast from './Toast'
+import { scrollToFormAndFocus } from '../lib/formUx'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   createReservation,
   decideServiceRequest,
@@ -206,20 +208,18 @@ export default function OperatorExtras({
           {t('opxDemoNotice')}
         </p>
       )}
-      {message && (
-        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
-          <p>{message}</p>
-          {loadFailed && (
-            <button
-              type="button"
-              onClick={() => void reload()}
-              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
-            >
-              {t('retry')}
-            </button>
-          )}
-        </div>
-      )}
+      {/* 위쪽에만 뜨면 아래 목록에서 누른 결과를 못 봐 하단 토스트로 보여준다 */}
+      <Toast message={message} onClose={() => setMessage('')}>
+        {loadFailed ? (
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="mt-2 min-h-11 rounded-lg border border-white/40 px-3.5 py-2 font-semibold"
+          >
+            {t('retry')}
+          </button>
+        ) : undefined}
+      </Toast>
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('opxLoading')}</p>}
 
       {property && (
@@ -291,6 +291,8 @@ function PlacesSection({
   const [sortOrder, setSortOrder] = useState(0)
   const [isVisible, setIsVisible] = useState(true)
   const [showForm, setShowForm] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
   const atLimit = !canAddLocalPlace(places.length, Boolean(editingId))
 
   function reset() {
@@ -315,6 +317,10 @@ function PlacesSection({
     setWalkMinutes(place.walkMinutes === null ? '' : String(place.walkMinutes))
     setSortOrder(place.sortOrder)
     setIsVisible(place.isVisible)
+    scrollToFormAndFocus(
+      () => formRef.current,
+      () => nameRef.current,
+    )
   }
 
   async function handleSave(e: FormEvent) {
@@ -350,6 +356,10 @@ function PlacesSection({
           onClick={() => {
             reset()
             setShowForm(true)
+            scrollToFormAndFocus(
+              () => formRef.current,
+              () => nameRef.current,
+            )
           }}
           aria-label={t('opxAddPlaceAria')}
           className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
@@ -366,7 +376,7 @@ function PlacesSection({
         </p>
       )}
       {showForm && (
-      <form onSubmit={handleSave} className="mt-3 space-y-3">
+      <form ref={formRef} onSubmit={handleSave} className="mt-3 scroll-mt-4 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select
             value={category}
@@ -384,6 +394,7 @@ function PlacesSection({
             )}
           </select>
           <input
+            ref={nameRef}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('opxPlaceNamePlaceholder')}
@@ -665,6 +676,8 @@ function ServicesSection({
   const [paymentGuide, setPaymentGuide] = useState('')
   const [sortOrder, setSortOrder] = useState(0)
   const [isActive, setIsActive] = useState(true)
+  const formRef = useRef<HTMLFormElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   function reset() {
     setEditingId(null)
@@ -685,6 +698,7 @@ function ServicesSection({
     setPaymentGuide(sample.paymentGuide)
     setSortOrder((items.length + 1) * 10)
     setIsActive(true)
+    scrollToFormAndFocus(formRef.current, nameRef.current)
   }
 
   function startEdit(item: ServiceItem) {
@@ -695,6 +709,7 @@ function ServicesSection({
     setPaymentGuide(item.paymentGuide)
     setSortOrder(item.sortOrder)
     setIsActive(item.isActive)
+    scrollToFormAndFocus(formRef.current, nameRef.current)
   }
 
   async function handleSave(e: FormEvent) {
@@ -724,9 +739,10 @@ function ServicesSection({
       <summary className="min-h-11 cursor-pointer font-bold break-words">
         {t('opxServicesTitle', { itemCount: items.length, requestCount: requests.length })}
       </summary>
-      <form onSubmit={handleSave} className="mt-3 space-y-3">
+      <form ref={formRef} onSubmit={handleSave} className="mt-3 scroll-mt-4 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <input
+            ref={nameRef}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('opxServiceNamePlaceholder')}
@@ -962,6 +978,8 @@ function MessagesSection({
   const [channel, setChannel] = useState<'email' | 'sms'>('email')
   const [applyToAll, setApplyToAll] = useState(false)
   const [isActive, setIsActive] = useState(true)
+  const formRef = useRef<HTMLFormElement>(null)
+  const subjectRef = useRef<HTMLInputElement>(null)
 
   function reset() {
     setEditingId(null)
@@ -981,6 +999,7 @@ function MessagesSection({
     setChannel(template.channel)
     setApplyToAll(template.propertyId === null)
     setIsActive(template.isActive)
+    scrollToFormAndFocus(formRef.current, subjectRef.current)
   }
 
   async function handleSave(e: FormEvent) {
@@ -1011,7 +1030,7 @@ function MessagesSection({
         {t('opxMessagesTitle', { templateCount: templates.length, pendingCount: pendingCount })}
       </summary>
       <p className="mt-2 text-sm text-neutral-600 break-words">{t('opxMessagesIntro')}</p>
-      <form onSubmit={handleSave} className="mt-3 space-y-3">
+      <form ref={formRef} onSubmit={handleSave} className="mt-3 scroll-mt-4 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select
             value={kind}
@@ -1038,6 +1057,7 @@ function MessagesSection({
             <option value="sms">{t('opxSmsOption')}</option>
           </select>
           <input
+            ref={subjectRef}
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             placeholder={t('opxSubjectPlaceholder')}

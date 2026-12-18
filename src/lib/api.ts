@@ -500,6 +500,11 @@ export interface PublicGuide {
     basics: PublicPropertyBasics
   }
   contents: ContentItem[]
+  /**
+   * 안내 본문 조회만 실패한 경우 true. 숙소 기본 정보는 있으므로
+   * 퇴실·만족도·요청 같은 기능은 막지 않고 안내만 비워 둔다.
+   */
+  contentsLoadFailed?: boolean
   /** 공개 QR 안내에 나가는 와이파이 정보. 출입 안내·도어 코드는 여기 넣지 않는다. */
   wifi: WifiInfo
   localPlaces: LocalPlace[]
@@ -575,8 +580,44 @@ async function safeRows<T>(
   }
 }
 
-/** 로그인 없이 공개 안내 조회. 발행·활성 숙소의 공개+검수 항목만. */
-export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null> {
+interface PublicPropertyRow {
+  id: string
+  name: string
+  type: PropertyType
+  public_slug: string
+  cover_image_url: string
+  cover_image_urls?: string[] | null
+  checkout_items?: string[] | null
+  review_url?: string | null
+}
+
+function toPublicProperty(
+  row: PublicPropertyRow,
+  basics: PublicPropertyBasics,
+): PublicGuide['property'] {
+  const coverPhotos = normalizeCoverPhotos({
+    urls: row.cover_image_urls,
+    fallbackUrl: row.cover_image_url,
+  })
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    publicSlug: row.public_slug,
+    coverImageUrl: coverPhotos[0]?.url ?? '',
+    coverImageUrls: coverPhotos.map((photo) => photo.url),
+    checkoutItems: normalizeCheckoutItems(
+      row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
+    ),
+    reviewUrl: row.review_url ?? '',
+    basics,
+  }
+}
+
+/** 발행·활성 숙소의 기본 정보 행만 조회한다. 없으면 null, 실패하면 throw. */
+async function fetchPublicPropertyRow(
+  slug: string,
+): Promise<PublicPropertyRow | null> {
   const db = client()
   let { data: property, error } = await db
     .from('properties')
@@ -599,17 +640,35 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
   }
   if (error) throw new Error(error.message)
   if (!property) return null
+  return property as unknown as PublicPropertyRow
+}
 
-  const row = property as unknown as {
-    id: string
-    name: string
-    type: PropertyType
-    public_slug: string
-    cover_image_url: string
-    cover_image_urls?: string[] | null
-    checkout_items?: string[] | null
-    review_url?: string | null
+/**
+ * 퇴실·만족도용 최소 조회: 숙소 기본 정보(이름·퇴실 항목·후기 링크)만으로
+ * 동작하므로 안내 본문 조회 실패가 제출을 막지 않는다.
+ */
+export async function fetchCheckoutGuide(
+  slug: string,
+): Promise<PublicGuide | null> {
+  const row = await fetchPublicPropertyRow(slug)
+  if (!row) return null
+  return {
+    property: toPublicProperty(row, { ...EMPTY_PUBLIC_BASICS }),
+    contents: [],
+    contentsLoadFailed: true,
+    wifi: { ...EMPTY_WIFI },
+    localPlaces: [],
+    serviceItems: [],
+    translations: [],
   }
+}
+
+/** 로그인 없이 공개 안내 조회. 발행·활성 숙소의 공개+검수 항목만. */
+export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null> {
+  const db = client()
+  const row = await fetchPublicPropertyRow(slug)
+  if (!row) return null
+
   const { data: contents, error: contentError } = await db
     .from('content_items')
     .select(PUBLIC_CONTENT_COLUMNS)
@@ -617,8 +676,12 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
     .eq('visibility', 'public')
     .not('reviewed_at', 'is', null)
     .order('sort_order', { ascending: true })
-  if (contentError) throw new Error(contentError.message)
-  const contentItems = (contents as unknown as ContentRow[]).map(toContent)
+  // 안내 본문 조회 실패가 퇴실·만족도·요청까지 막으면 안 된다.
+  // 숙소 기본 정보는 살리고 안내만 비운 채 부분 실패로 알린다.
+  const contentsLoadFailed = Boolean(contentError)
+  const contentItems = contentError
+    ? []
+    : ((contents ?? []) as unknown as ContentRow[]).map(toContent)
 
   const [wifi, localPlaces, serviceItems, translations, basics] = await Promise.all([
     (async (): Promise<WifiInfo> => {
@@ -696,27 +759,9 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
   ])
 
   return {
-    property: {
-      id: row.id,
-      name: row.name,
-      type: row.type,
-      publicSlug: row.public_slug,
-      coverImageUrl:
-        normalizeCoverPhotos({
-          urls: row.cover_image_urls,
-          fallbackUrl: row.cover_image_url,
-        })[0]?.url ?? '',
-      coverImageUrls: normalizeCoverPhotos({
-        urls: row.cover_image_urls,
-        fallbackUrl: row.cover_image_url,
-      }).map((photo) => photo.url),
-      checkoutItems: normalizeCheckoutItems(
-        row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
-      ),
-      reviewUrl: row.review_url ?? '',
-      basics,
-    },
+    property: toPublicProperty(row, basics),
     contents: contentItems,
+    contentsLoadFailed,
     wifi,
     localPlaces,
     serviceItems,

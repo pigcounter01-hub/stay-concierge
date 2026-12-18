@@ -1,11 +1,13 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
+  fetchCheckoutGuide,
   fetchPublicGuide,
   submitCheckoutReport,
   submitFeedback,
   type PublicGuide,
 } from '../lib/api'
+import { loadGuideWithFallback } from '../lib/formUx'
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_CATEGORY_LABEL_KEYS,
@@ -27,17 +29,25 @@ import { safeExternalUrl } from '../lib/security'
 function useGuide(slug: string) {
   const { locale } = useI18n()
   const [guide, setGuide] = useState<PublicGuide | null>(null)
+  const [partial, setPartial] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
+    // 퇴실·만족도는 숙소 기본 정보만으로 동작한다.
+    // 안내 본문 조회 실패가 제출까지 막지 않게 부분 허용한다.
     const load = isSupabaseConfigured
-      ? fetchPublicGuide(slug)
-      : Promise.resolve(loadDemoGuide(slug))
+      ? loadGuideWithFallback(
+          () => fetchPublicGuide(slug),
+          () => fetchCheckoutGuide(slug),
+        )
+      : Promise.resolve({ guide: loadDemoGuide(slug), partial: false })
     load
       .then((result) => {
-        if (!cancelled) setGuide(result)
+        if (cancelled) return
+        setGuide(result.guide)
+        setPartial(result.partial)
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(friendlyErrorMessage(e, locale))
@@ -52,7 +62,7 @@ function useGuide(slug: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug])
 
-  return { guide, loading, error }
+  return { guide, partial, loading, error }
 }
 
 function GuideShell({
@@ -60,12 +70,14 @@ function GuideShell({
   loading,
   error,
   guide,
+  partial,
   children,
 }: {
   slug: string
   loading: boolean
   error: string
   guide: PublicGuide | null
+  partial?: boolean
   children: (guide: PublicGuide) => React.ReactNode
 }) {
   const { t } = useI18n()
@@ -121,6 +133,14 @@ function GuideShell({
         </a>
         <LanguageSwitcher />
       </div>
+      {partial && (
+        <p
+          role="status"
+          className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 break-words"
+        >
+          {t('guidePartialNotice')}
+        </p>
+      )}
       {children(guide)}
     </main>
   )
@@ -164,7 +184,7 @@ export function ReviewGuideBox({
 
 export function CheckoutPage({ slug }: { slug: string }) {
   const { locale, t } = useI18n()
-  const { guide, loading, error } = useGuide(slug)
+  const { guide, partial, loading, error } = useGuide(slug)
   const [checked, setChecked] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -210,7 +230,7 @@ export function CheckoutPage({ slug }: { slug: string }) {
   }
 
   return (
-    <GuideShell slug={slug} loading={loading} error={error} guide={guide}>
+    <GuideShell slug={slug} loading={loading} error={error} guide={guide} partial={partial}>
       {(current) => (
         <>
           <h1 className="mt-4 text-2xl font-bold break-words">
@@ -361,7 +381,7 @@ function ScorePicker({
 
 export function FeedbackPage({ slug }: { slug: string }) {
   const { locale, t } = useI18n()
-  const { guide, loading, error } = useGuide(slug)
+  const { guide, partial, loading, error } = useGuide(slug)
   const [overall, setOverall] = useState<number | null>(null)
   const [scores, setScores] = useState<Record<FeedbackCategoryKey, number | null>>({
     cleanliness: null,
@@ -425,7 +445,7 @@ export function FeedbackPage({ slug }: { slug: string }) {
   }
 
   return (
-    <GuideShell slug={slug} loading={loading} error={error} guide={guide}>
+    <GuideShell slug={slug} loading={loading} error={error} guide={guide} partial={partial}>
       {(current) => (
         <>
           <h1 className="mt-4 text-2xl font-bold break-words">
