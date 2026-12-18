@@ -14,6 +14,16 @@ import {
 } from '../lib/masterPreview'
 import { messageText } from '../lib/messageText'
 import { appRootUrl } from '../lib/basePath'
+import {
+  Badge,
+  CellLabel,
+  FieldRow,
+  OPERATOR_GRID,
+  SectionCard,
+  StatCard,
+  TableHead,
+} from './dashboardUi'
+import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 
 /**
  * 관리자(마스터) 대시보드 미리보기.
@@ -49,263 +59,408 @@ export default function MasterPreviewPage() {
         ? t('mpStatusProcessing')
         : t('mpStatusDone')
 
+  const toggleButton = (active: boolean) =>
+    `min-h-11 rounded-lg border px-4 py-2 text-sm font-bold ${
+      active
+        ? 'border-neutral-900 bg-neutral-900 text-white'
+        : 'border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-50'
+    }`
+
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900">
-            {t('mpBadge')}
-          </span>
-          <h1 className="mt-2 text-2xl font-bold">{t('mstTitle')}</h1>
-        </div>
-        <LanguageSwitcher />
-      </div>
-      <p role="note" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-        {t('mpNotice')}
-      </p>
-      <p className="mt-2 text-sm text-neutral-600">{t('mstIntro')}</p>
-
-      <div className="mt-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-        {[
-          t('mpStatsOperators', { count: stats.operators }),
-          t('mpStatsProperties', { count: stats.properties }),
-          t('mpStatsActive', { count: stats.activeSubscriptions }),
-          t('mpStatsUnprocessed', { count: stats.unprocessedRequests }),
-        ].map((label) => (
-          <div key={label} className="rounded-xl border p-3 font-semibold">
-            {label}
+    <main className="min-h-screen bg-neutral-50">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <Badge tone="warning">{t('mpBadge')}</Badge>
+            <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-neutral-950 sm:text-4xl">
+              {t('mstTitle')}
+            </h1>
+            <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-neutral-600">
+              {t('mstIntro')}
+            </p>
           </div>
-        ))}
-      </div>
+          <LanguageSwitcher />
+        </header>
 
-      <section className="mt-6 rounded-xl border-2 border-neutral-900 p-4">
-        <div className="flex flex-wrap gap-2">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('mstSearchPlaceholder')}
-            aria-label={t('mstSearchPlaceholder')}
-            className="min-w-0 flex-1 rounded-lg border p-2.5 text-sm"
+        <p
+          role="note"
+          className="mt-5 rounded-xl border border-amber-300 border-l-4 bg-amber-50 px-4 py-3 text-sm leading-relaxed font-semibold text-amber-950"
+        >
+          {t('mpNotice')}
+        </p>
+
+        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard label={t('dashOperators')} value={stats.operators} hint={t('dashOperatorsHint')} />
+          <StatCard label={t('dashProperties')} value={stats.properties} hint={t('dashPropertiesHint')} />
+          <StatCard label={t('dashPaid')} value={stats.activeSubscriptions} hint={t('dashPaidHint')} />
+          <StatCard
+            label={t('dashOpenRequests')}
+            value={stats.unprocessedRequests}
+            hint={t('dashOpenRequestsHint')}
+            tone={stats.unprocessedRequests > 0 ? 'danger' : 'neutral'}
           />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as '' | SubscriptionStatus)}
-            aria-label={t('mstSubscriptionAll')}
-            className="rounded-lg border p-2.5 text-sm"
-          >
-            <option value="">{t('mstSubscriptionAll')}</option>
-            <option value="TRIAL">{t('mstSubscriptionTRIAL')}</option>
-            <option value="ACTIVE">{t('mstSubscriptionACTIVE')}</option>
-            <option value="EXPIRED">{t('mstSubscriptionEXPIRED')}</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowAudit((v) => !v)}
-            className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold"
-          >
-            {t('mstAuditLog')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowErrors((v) => !v)}
-            className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold"
-          >
-            {t('mstErrorLog')}
-          </button>
         </div>
 
-        {showAudit && (
-          <div className="mt-4 rounded-lg bg-neutral-50 p-3">
-            <h2 className="font-bold">{t('mstAuditLogsTitle', { count: SAMPLE_AUDIT_LOGS.length })}</h2>
-            <ul className="mt-2 space-y-2 text-sm">
-              {SAMPLE_AUDIT_LOGS.map((log) => (
-                <li key={log.id} className="rounded-lg border bg-white p-2.5">
-                  <span className="font-semibold">
-                    {messageText(locale, `mstAuditActions${log.action}`) || log.action}
-                  </span>{' '}
-                  · {log.target}
-                  {log.reason && <span className="block text-neutral-600">{t('mstReasonLine', { reason: log.reason })}</span>}
-                  <span className="block text-neutral-500">{formatDateTime(log.createdAt, locale)}</span>
-                </li>
-              ))}
-            </ul>
+        <SectionCard
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {t('dashOperatorsTitle')}
+              <Badge tone="info">{operators.length}</Badge>
+            </span>
+          }
+          className="mt-6"
+        >
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('mstSearchPlaceholder')}
+              aria-label={t('mstSearchPlaceholder')}
+              className="min-h-11 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as '' | SubscriptionStatus)}
+              aria-label={t('mstSubscriptionAll')}
+              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
+            >
+              <option value="">{t('mstSubscriptionAll')}</option>
+              <option value="TRIAL">{t('mstSubscriptionTRIAL')}</option>
+              <option value="ACTIVE">{t('mstSubscriptionACTIVE')}</option>
+              <option value="EXPIRED">{t('mstSubscriptionEXPIRED')}</option>
+            </select>
+            <button
+              type="button"
+              aria-pressed={showAudit}
+              onClick={() => setShowAudit((v) => !v)}
+              className={toggleButton(showAudit)}
+            >
+              {t('mstAuditLog')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showErrors}
+              onClick={() => setShowErrors((v) => !v)}
+              className={toggleButton(showErrors)}
+            >
+              {t('mstErrorLog')}
+            </button>
           </div>
-        )}
 
-        {showErrors && (
-          <div className="mt-4 rounded-lg bg-neutral-50 p-3">
-            <h2 className="font-bold">{t('mstErrorLogsTitle', { count: SAMPLE_ERROR_LOGS.length })}</h2>
-            <ul className="mt-2 space-y-2 text-sm">
-              {SAMPLE_ERROR_LOGS.map((log) => (
-                <li key={log.id} className="rounded-lg border bg-white p-2.5">
-                  {log.message}
-                  <span className="block text-neutral-500">
-                    {log.path} · {formatDateTime(log.createdAt, locale)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <ul className="mt-4 space-y-2">
-          {operators.length === 0 && <li className="text-sm text-neutral-600">{t('mstNoOperators')}</li>}
-          {operators.map((item) => (
-            <li key={item.id} className="rounded-lg border p-3">
-              <button
-                type="button"
-                onClick={() => openOperator(item)}
-                className="min-h-11 text-left font-bold underline"
-              >
-                {item.email}
-              </button>
-              <p className="text-sm text-neutral-600">
-                {item.name} · {item.role === 'master' ? t('mstMaster') : t('mstOperator')} ·{' '}
-                {t('mstPropertiesBadge', {
-                  subscription: messageText(locale, `mstSubscription${item.subscription}`),
-                  count: item.properties.length,
-                  limit: item.propertyLimit,
-                })}{' '}
-                · {t('mstJoined', { date: formatDate(item.joinedAt, locale) })}
-                {item.suspended && <span className="ml-1 font-bold text-red-700">{t('mstSuspended')}</span>}
-              </p>
-              <button
-                type="button"
-                disabled
-                title={t('mpActionDisabled')}
-                className="mt-2 min-h-11 rounded-lg border px-3 py-1.5 text-sm font-semibold opacity-50"
-              >
-                {item.suspended ? t('mstUnsuspend') : t('mstSuspendOperator')} · {t('mpActionDisabled')}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {operator ? (
-        <section className="mt-6 rounded-xl border p-4">
-          <h2 className="font-bold">
-            {t('mpOperatorDetail')}: {operator.email}
-          </h2>
-          <p className="mt-1 text-sm text-neutral-600">
-            {t('mstNotifications', {
-              value: operator.notificationEmail || t('mstEmailNotSet'),
-            })}
-          </p>
-
-          <div className="mt-4 rounded-lg bg-neutral-50 p-3">
-            <h3 className="font-bold">{t('mstSubscriptionManual')}</h3>
-            <p className="mt-1 text-sm text-neutral-600">{t('mstSubscriptionHint')}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              <span className="rounded-full border bg-white px-3 py-1.5 font-semibold">
-                {messageText(locale, `mstSubscription${operator.subscription}`)}
-              </span>
-              <span>
-                {t('mstPropertyLimit')} {operator.propertyLimit}
-              </span>
-              {operator.expiresAt && (
-                <span>
-                  {t('mstExpiresAt')} {formatDate(operator.expiresAt, locale)}
-                </span>
-              )}
-              <button
-                type="button"
-                disabled
-                title={t('mpActionDisabled')}
-                className="min-h-11 rounded-lg border px-3 py-1.5 font-semibold opacity-50"
-              >
-                {t('mstSaveSubscription')} · {t('mpActionDisabled')}
-              </button>
+          {showAudit && (
+            <div className="mt-5 rounded-xl bg-neutral-50 p-4">
+              <h3 className="font-extrabold text-neutral-950">
+                {t('mstAuditLogsTitle', { count: SAMPLE_AUDIT_LOGS.length })}
+              </h3>
+              <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
+                {SAMPLE_AUDIT_LOGS.map((log) => (
+                  <li key={log.id} className="px-4 py-3 text-sm">
+                    <span className="font-bold text-neutral-950">
+                      {messageText(locale, `mstAuditActions${log.action}`) || log.action}
+                    </span>
+                    <span className="text-neutral-600"> · {log.target}</span>
+                    {log.reason && (
+                      <span className="mt-0.5 block text-neutral-700">
+                        {t('mstReasonLine', { reason: log.reason })}
+                      </span>
+                    )}
+                    <span className="mt-0.5 block text-[13px] text-neutral-500">
+                      {formatDateTime(log.createdAt, locale)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
+          )}
+
+          {showErrors && (
+            <div className="mt-5 rounded-xl bg-red-50 p-4">
+              <h3 className="font-extrabold text-red-950">
+                {t('mstErrorLogsTitle', { count: SAMPLE_ERROR_LOGS.length })}
+              </h3>
+              <ul className="mt-3 divide-y divide-red-100 rounded-xl border border-red-200 bg-white">
+                {SAMPLE_ERROR_LOGS.map((log) => (
+                  <li key={log.id} className="px-4 py-3 text-sm">
+                    <span className="font-semibold break-words text-neutral-950">{log.message}</span>
+                    <span className="mt-0.5 block text-[13px] break-all text-neutral-500">
+                      {log.path} · {formatDateTime(log.createdAt, locale)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="mt-5">
+            <TableHead
+              columns={[
+                t('dashColOperator'),
+                t('dashColSubscription'),
+                t('dashColProperties'),
+                t('dashColJoined'),
+                t('dashColStatus'),
+              ]}
+            />
+            {operators.length === 0 && (
+              <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">
+                {t('mstNoOperators')}
+              </p>
+            )}
+            <ul className="divide-y divide-neutral-200">
+              {operators.map((item) => {
+                const selected = operator?.id === item.id
+                return (
+                  <li
+                    key={item.id}
+                    className={`rounded-xl px-3 py-3 transition-colors sm:rounded-none sm:px-4 ${
+                      selected ? 'bg-blue-50 ring-1 ring-blue-300 ring-inset sm:ring-0' : 'hover:bg-neutral-50'
+                    }`}
+                  >
+                    <div className={`grid items-center gap-x-3 gap-y-2 ${OPERATOR_GRID}`}>
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => openOperator(item)}
+                          aria-current={selected || undefined}
+                          className="min-h-11 text-left text-[15px] font-extrabold break-all text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700"
+                        >
+                          {item.email}
+                        </button>
+                        <p className="text-sm font-semibold text-neutral-600">
+                          {item.name} · {item.role === 'master' ? t('mstMaster') : t('mstOperator')}
+                        </p>
+                      </div>
+                      <p>
+                        <CellLabel>{t('dashColSubscription')}</CellLabel>
+                        <Badge tone={subscriptionTone(item.subscription)}>
+                          {messageText(locale, `mstSubscription${item.subscription}`)}
+                        </Badge>
+                      </p>
+                      <p className="text-[15px] font-bold text-neutral-900 tabular-nums">
+                        <CellLabel>{t('dashColProperties')}</CellLabel>
+                        {item.properties.length}
+                        <span className="font-semibold text-neutral-500"> / {item.propertyLimit}</span>
+                      </p>
+                      <p className="text-[15px] font-semibold text-neutral-700">
+                        <CellLabel>{t('dashColJoined')}</CellLabel>
+                        {formatDate(item.joinedAt, locale)}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.suspended ? (
+                          <Badge tone="danger">{t('mstSuspended')}</Badge>
+                        ) : (
+                          <Badge tone="success">{t('dashNormal')}</Badge>
+                        )}
+                        <button
+                          type="button"
+                          disabled
+                          title={t('mpActionDisabled')}
+                          className="min-h-11 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-bold text-neutral-500 opacity-60"
+                        >
+                          {item.suspended ? t('mstUnsuspend') : t('mstSuspendOperator')}
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
           </div>
+        </SectionCard>
 
-          <h3 className="mt-4 font-bold">{t('mstPropertiesTitle', { count: operator.properties.length })}</h3>
-          {operator.properties.length === 0 && (
-            <p className="mt-1 text-sm text-neutral-600">{t('mstNoProperties')}</p>
-          )}
-          <ul className="mt-2 space-y-2">
-            {operator.properties.map((item) => (
-              <li key={item.id} className="rounded-lg border p-3">
-                <button
-                  type="button"
-                  onClick={() => setProperty(item)}
-                  className="min-h-11 text-left font-bold underline"
-                >
-                  {item.name}
-                </button>
-                <p className="text-sm text-neutral-600">
-                  {messageText(locale, `mstPropertyTypes${item.type}`) || item.type} ·{' '}
-                  {item.published ? t('mstPublished') : t('mstUnpublished')} ·{' '}
-                  {item.active ? t('mstActive') : t('mstInactive')} ·{' '}
-                  {t('mstUnprocessed', { count: unprocessedCount(item) })}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {operator.properties.length > 0 && !property && (
-            <p className="mt-2 text-sm text-neutral-600">{t('mpSelectProperty')}</p>
-          )}
-        </section>
-      ) : (
-        <p className="mt-6 text-sm text-neutral-600">{t('mpSelectOperator')}</p>
-      )}
+        {operator ? (
+          <SectionCard
+            title={
+              <span className="break-all">
+                {t('mpOperatorDetail')}: {operator.email}
+              </span>
+            }
+            className="mt-6"
+          >
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <dl>
+                  <FieldRow label={t('dashRole')}>
+                    {operator.role === 'master' ? t('mstMaster') : t('mstOperator')}
+                  </FieldRow>
+                  <FieldRow label={t('dashColJoined')}>{formatDate(operator.joinedAt, locale)}</FieldRow>
+                  <FieldRow label={t('dashNotificationEmail')}>
+                    {operator.notificationEmail || t('mstEmailNotSet')}
+                  </FieldRow>
+                  <FieldRow label={t('dashColStatus')}>
+                    {operator.suspended ? (
+                      <Badge tone="danger">{t('mstSuspended')}</Badge>
+                    ) : (
+                      <Badge tone="success">{t('dashNormal')}</Badge>
+                    )}
+                  </FieldRow>
+                </dl>
 
-      {property && (
-        <section className="mt-6 rounded-xl border p-4">
-          <h2 className="font-bold">
-            {t('mpPropertyDetail')}: {t('mstPropertyMasterView', { name: property.name })}
-          </h2>
+                <div className="mt-5 rounded-xl bg-neutral-50 p-4">
+                  <h3 className="font-extrabold text-neutral-950">{t('mstSubscriptionManual')}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-neutral-600">{t('mstSubscriptionHint')}</p>
+                  <dl className="mt-2">
+                    <FieldRow label={t('dashSubscriptionStatus')}>
+                      <Badge tone={subscriptionTone(operator.subscription)}>
+                        {messageText(locale, `mstSubscription${operator.subscription}`)}
+                      </Badge>
+                    </FieldRow>
+                    <FieldRow label={t('mstPropertyLimit')}>{operator.propertyLimit}</FieldRow>
+                    {operator.expiresAt && (
+                      <FieldRow label={t('mstExpiresAt')}>{formatDate(operator.expiresAt, locale)}</FieldRow>
+                    )}
+                  </dl>
+                  <button
+                    type="button"
+                    disabled
+                    title={t('mpActionDisabled')}
+                    className="mt-3 min-h-11 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-500 opacity-60"
+                  >
+                    {t('mstSaveSubscription')} · {t('mpActionDisabled')}
+                  </button>
+                </div>
+              </div>
 
-          <h3 className="mt-4 font-bold">{t('mstContentsTitle', { count: property.guides.length })}</h3>
-          <ul className="mt-2 space-y-2">
-            {property.guides.map((guide) => (
-              <li key={guide.id} className="rounded-lg border p-3 text-sm">
-                <span className="font-semibold">{guide.title}</span>{' '}
-                <span className="text-neutral-600">
-                  ({messageText(locale, `mstCategories${guide.category}`) || guide.category})
-                </span>
-                <span className="block text-neutral-600">
-                  {guide.visibility === 'public' ? t('mstPublicSetting') : t('mstHidden')} ·{' '}
-                  {guide.reviewed ? t('mstReviewed') : t('mstNotReviewed')}
-                </span>
-                <button
-                  type="button"
-                  disabled
-                  title={t('mpActionDisabled')}
-                  className="mt-2 min-h-11 rounded-lg border px-3 py-1.5 font-semibold opacity-50"
-                >
-                  {t('mstEdit')} · {t('mpActionDisabled')}
-                </button>
-              </li>
-            ))}
-          </ul>
+              <div>
+                <h3 className="flex flex-wrap items-center gap-2 font-extrabold text-neutral-950">
+                  {t('dashProperties')}
+                  <Badge tone="info">{operator.properties.length}</Badge>
+                </h3>
+                {operator.properties.length === 0 && (
+                  <p className="mt-3 rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-center text-[15px] font-semibold text-neutral-600">
+                    {t('mstNoProperties')}
+                  </p>
+                )}
+                <ul className="mt-3 space-y-3">
+                  {operator.properties.map((item) => {
+                    const selected = property?.id === item.id
+                    const open = unprocessedCount(item)
+                    return (
+                      <li
+                        key={item.id}
+                        className={`rounded-xl border p-4 ${
+                          selected ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setProperty(item)}
+                          aria-current={selected || undefined}
+                          className="min-h-11 text-left text-base font-extrabold break-words text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700"
+                        >
+                          {item.name}
+                        </button>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <Badge tone="neutral">
+                            {messageText(locale, `mstPropertyTypes${item.type}`) || item.type}
+                          </Badge>
+                          <Badge tone={item.published ? 'success' : 'warning'}>
+                            {item.published ? t('mstPublished') : t('mstUnpublished')}
+                          </Badge>
+                          <Badge tone={item.active ? 'info' : 'neutral'}>
+                            {item.active ? t('mstActive') : t('mstInactive')}
+                          </Badge>
+                          {open > 0 && <Badge tone="danger">{t('mstUnprocessed', { count: open })}</Badge>}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {operator.properties.length > 0 && !property && (
+                  <p className="mt-3 text-sm font-semibold text-neutral-600">{t('mpSelectProperty')}</p>
+                )}
+              </div>
+            </div>
+          </SectionCard>
+        ) : (
+          <p className="mt-6 rounded-2xl border border-dashed border-neutral-300 bg-white px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">
+            {t('mpSelectOperator')}
+          </p>
+        )}
 
-          <h3 className="mt-4 font-bold">
-            {t('mstRecentRequestsTitle', { count: property.requests.length })}
-          </h3>
-          {property.requests.length === 0 && (
-            <p className="mt-1 text-sm text-neutral-600">{t('mstNoRequests')}</p>
-          )}
-          <ul className="mt-2 space-y-2">
-            {property.requests.map((request) => (
-              <li key={request.id} className="rounded-lg border p-3 text-sm">
-                <span className="font-semibold">{request.title}</span>{' '}
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-semibold">
-                  {requestStatusLabel(request.status)}
-                </span>
-                <span className="block text-neutral-500">
-                  {messageText(locale, `mstRequestTypes${request.type}`) || request.type} ·{' '}
-                  {formatDateTime(request.createdAt, locale)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+        {property && (
+          <SectionCard
+            title={
+              <span className="break-words">
+                {t('mpPropertyDetail')}: {t('mstPropertyMasterView', { name: property.name })}
+              </span>
+            }
+            className="mt-6"
+          >
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <h3 className="flex flex-wrap items-center gap-2 font-extrabold text-neutral-950">
+                  {t('mstContentsTitle', { count: property.guides.length })}
+                </h3>
+                <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200">
+                  {property.guides.map((guide) => (
+                    <li key={guide.id} className="px-4 py-3">
+                      <p className="text-[15px] font-bold break-words text-neutral-950">
+                        {guide.title}
+                        <span className="ml-2 text-sm font-semibold text-neutral-500">
+                          {messageText(locale, `mstCategories${guide.category}`) || guide.category}
+                        </span>
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <Badge tone={guide.visibility === 'public' ? 'success' : 'neutral'}>
+                          {guide.visibility === 'public' ? t('mstPublicSetting') : t('mstHidden')}
+                        </Badge>
+                        <Badge tone={guide.reviewed ? 'info' : 'warning'}>
+                          {guide.reviewed ? t('mstReviewed') : t('mstNotReviewed')}
+                        </Badge>
+                        <button
+                          type="button"
+                          disabled
+                          title={t('mpActionDisabled')}
+                          className="ml-auto min-h-11 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-bold text-neutral-500 opacity-60"
+                        >
+                          {t('mstEdit')}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-      <a href={appRootUrl(window.location.origin)} className="mt-6 inline-flex min-h-11 items-center font-semibold underline">
-        {t('backToLogin')}
-      </a>
+              <div>
+                <h3 className="font-extrabold text-neutral-950">
+                  {t('mstRecentRequestsTitle', { count: property.requests.length })}
+                </h3>
+                {property.requests.length === 0 && (
+                  <p className="mt-3 rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-center text-[15px] font-semibold text-neutral-600">
+                    {t('mstNoRequests')}
+                  </p>
+                )}
+                <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200">
+                  {property.requests.map((request) => (
+                    <li key={request.id} className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[15px] font-bold break-words text-neutral-950">
+                          {request.title}
+                        </span>
+                        <Badge tone={requestTone(request.status)}>
+                          {requestStatusLabel(request.status)}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-sm font-semibold text-neutral-600">
+                        {messageText(locale, `mstRequestTypes${request.type}`) || request.type} ·{' '}
+                        {formatDateTime(request.createdAt, locale)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </SectionCard>
+        )}
+
+        <a
+          href={appRootUrl(window.location.origin)}
+          className="mt-8 inline-flex min-h-11 items-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-bold text-neutral-900 hover:bg-neutral-50"
+        >
+          {t('backToLogin')}
+        </a>
+      </div>
     </main>
   )
 }
