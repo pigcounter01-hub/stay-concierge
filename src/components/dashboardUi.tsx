@@ -122,7 +122,7 @@ export function TableHead({ columns }: { columns: string[] }) {
     <div
       aria-hidden="true"
       className="hidden gap-3 border-b-2 border-neutral-200 px-4 pb-2 text-[13px] font-extrabold tracking-wide text-neutral-500 uppercase sm:grid"
-      style={{ gridTemplateColumns: 'minmax(0,2.2fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,1fr) minmax(0,1.2fr)' }}
+      style={{ gridTemplateColumns: 'minmax(0,2fr) minmax(0,0.9fr) minmax(0,0.7fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,1.1fr)' }}
     >
       {columns.map((column) => (
         <span key={column}>{column}</span>
@@ -132,7 +132,7 @@ export function TableHead({ columns }: { columns: string[] }) {
 }
 
 export const OPERATOR_GRID =
-  'sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]'
+  'sm:grid-cols-[minmax(0,2fr)_minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.1fr)]'
 
 export function CellLabel({ children }: { children: ReactNode }) {
   return <span className="mr-2 text-[13px] font-bold text-neutral-500 sm:hidden">{children}</span>

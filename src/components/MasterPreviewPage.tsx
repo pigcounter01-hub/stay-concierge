@@ -325,7 +325,7 @@ export default function MasterPreviewPage() {
                     </select>
                   </div>
                   <div className="mt-5">
-                    <TableHead columns={[t('dashColOperator'), t('dashColSubscription'), t('dashColProperties'), t('dashColJoined'), t('dashColStatus')]} />
+                    <TableHead columns={[t('dashColOperator'), t('dashColSubscription'), t('dashColProperties'), t('dashColJoined'), t('dashColOpenRequests'), t('dashColStatus')]} />
                     {operators.length === 0 && (
                       <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">
                         {t('mstNoOperators')}
@@ -357,6 +357,13 @@ export default function MasterPreviewPage() {
                               <p className="text-[15px] font-semibold text-neutral-700">
                                 <CellLabel>{t('dashColJoined')}</CellLabel>
                                 {formatDate(item.joinedAt, locale)}
+                              </p>
+                              <p>
+                                <CellLabel>{t('dashColOpenRequests')}</CellLabel>
+                                {(() => {
+                                  const open = item.properties.reduce((sum, prop) => sum + unprocessedCount(prop), 0)
+                                  return open > 0 ? <Badge tone="danger">{open}</Badge> : <span className="text-[15px] font-bold text-neutral-500 tabular-nums">0</span>
+                                })()}
                               </p>
                               <div className="flex flex-wrap items-center gap-2">
                                 {item.suspended ? <Badge tone="danger">{t('mstSuspended')}</Badge> : <Badge tone="success">{t('dashNormal')}</Badge>}

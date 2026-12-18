@@ -17,7 +17,7 @@ import {
   saveDemoAccess,
 } from './lib/demoGuide'
 import AuthPanel from './components/AuthPanel'
-import OperatorShell, { type OperatorMenu } from './components/OperatorShell'
+import OperatorShell, { OPERATOR_MENU_LABEL_KEYS, type OperatorMenu } from './components/OperatorShell'
 import { Badge, SectionCard, StatCard } from './components/dashboardUi'
 import { formatDateTime } from './lib/format'
 import { requestTone } from './lib/dashboardTone'
@@ -61,7 +61,7 @@ import {
   type Property,
   type PropertyType,
 } from './lib/properties'
-import { adminUrl, guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
+import { guideContentUrl, guideUrl, isPublicContent, parseRoute } from './lib/publicGuide'
 import type { Role } from './lib/master'
 import { appEnv, isSupabaseConfigured, supabase } from './lib/supabase'
 import { APP_ENV_LABEL_KEYS } from './lib/env'
@@ -997,7 +997,7 @@ function OperatorApp() {
           <p className="text-sm font-semibold text-neutral-500">
             Stay Concierge LITE · {t(APP_ENV_LABEL_KEYS[appEnv])}
           </p>
-          <h1 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('myProperties')}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t(OPERATOR_MENU_LABEL_KEYS[opMenu])}</h1>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <LanguageSwitcher />
@@ -1040,7 +1040,7 @@ function OperatorApp() {
       <OperatorShell
         menu={opMenu}
         onMenu={setOpMenu}
-        title={t('myProperties')}
+        title={t(OPERATOR_MENU_LABEL_KEYS[opMenu])}
         counts={{
           requests: summaryRequests.filter((r) => r.status !== 'completed').length,
           checkout: checkoutPending,
@@ -1433,18 +1433,6 @@ function OperatorApp() {
         }}
       />
 
-      {role === 'master' && !demo && (
-        <section className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4">
-          <h2 className="font-extrabold text-neutral-950">{t('adminEntryTitle')}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-neutral-700">{t('adminEntryHint')}</p>
-          <a
-            href={adminUrl(window.location.origin)}
-            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white"
-          >
-            {t('adminGoDashboard')}
-          </a>
-        </section>
-      )}
 
       </>
       )}
