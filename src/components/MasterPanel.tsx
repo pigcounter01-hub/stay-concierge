@@ -1,5 +1,7 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import Toast from './Toast'
+import NewAlertToast from './NewAlertToast'
+import { useNewAlerts } from './useNewAlerts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   masterGetOperator,
@@ -84,14 +86,26 @@ function localizedSubscriptionError(
  * 읽기 전용이 기본이고, 수정은 사유 입력 후에만 서버 RPC로 가능하다.
  * 모든 열람·수정은 서버가 audit_logs에 기록한다.
  */
+const MENU_LABEL_KEYS = {
+  summary: 'dashMenuSummary',
+  operators: 'dashMenuOperators',
+  properties: 'dashMenuProperties',
+  requests: 'dashMenuRequests',
+  subscriptions: 'dashMenuSubscriptions',
+  audit: 'dashMenuAudit',
+  errors: 'dashMenuErrors',
+} as const
+
 export default function MasterPanel({
   role,
   aal,
   demo,
+  userId = '',
 }: {
   role: Role | null
   aal: string | null
   demo: boolean
+  userId?: string
 }) {
   const access = demo ? 'not_master' : masterAccess(role, aal)
   const [operators, setOperators] = useState<OperatorSummary[]>([])
@@ -168,9 +182,55 @@ export default function MasterPanel({
   useEffect(() => {
     void reloadOperators()
     void reloadLists()
+    // 오류 로그도 처음부터 불러와 새 오류 강조 기준점을 잡는다.
+    if (access === 'allowed') {
+      masterListErrorLogs(50)
+        .then(setErrorLogs)
+        .catch(() => {})
+    }
     // 검색 입력마다 다시 부르지 않고 처음 열릴 때만 자동 조회한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [access])
+
+  // 새 운영자·요청·오류를 60초마다 확인해 메뉴를 강조한다.
+  useEffect(() => {
+    if (access !== 'allowed') return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      void reloadLists()
+      masterListOperators('', '')
+        .then(setOperators)
+        .catch(() => {})
+      masterListErrorLogs(50)
+        .then(setErrorLogs)
+        .catch(() => {})
+    }, 60000)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access])
+
+  const alertItems = useMemo(
+    () => ({
+      summary: [],
+      operators,
+      properties: allProperties.map((item) => item.property),
+      requests: allRequests.map((item) => item.request),
+      subscriptions: [],
+      audit: auditLogs ?? [],
+      errors: errorLogs ?? [],
+    }),
+    [operators, allProperties, allRequests, auditLogs, errorLogs],
+  )
+  const {
+    newCounts: masterNewCounts,
+    alert: masterAlert,
+    dismissAlert: dismissMasterAlert,
+  } = useNewAlerts({
+    scope: userId ? `admin:${userId}` : '',
+    itemsBySection: alertItems,
+    activeSection: menu,
+    enabled: access === 'allowed' && Boolean(userId),
+  })
 
   if (access === 'not_master') return null
 
@@ -321,6 +381,12 @@ export default function MasterPanel({
       <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('mstTitle')}</h2>
       <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">{t('mstIntro')}</p>
       <Toast message={message} onClose={() => setMessage('')} />
+      <NewAlertToast
+        alert={masterAlert}
+        menuLabel={(section) => t(MENU_LABEL_KEYS[section])}
+        onOpen={selectMenu}
+        onDismiss={dismissMasterAlert}
+      />
       {loadError && (
         <p role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[15px] font-semibold text-red-950">
           {loadError}
@@ -344,6 +410,7 @@ export default function MasterPanel({
         menu={menu}
         onMenu={selectMenu}
         title={t('mstTitle')}
+        newCounts={masterNewCounts}
         counts={{
           operators: operators.length,
           properties: allProperties.length,

@@ -1,5 +1,7 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { loadSeenState, saveSeenState } from '../lib/newAlerts'
+import { notifyBrowser } from './useNewAlerts'
 import {
   fetchGuestRequestStatus,
   submitGuestRequest,
@@ -211,43 +213,36 @@ export function MyRequestPage({ slug }: { slug: string }) {
   const [status, setStatus] = useState<GuestRequestStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [seenAt, setSeenAt] = useState('')
+  const notifiedCountRef = useRef(0)
+
+  const loadStatus = useCallback(async (): Promise<GuestRequestStatus | null> => {
+    if (!isTokenFormat(token)) throw new Error(t('invalidRequestLink'))
+    if (isSupabaseConfigured) return fetchGuestRequestStatus(token)
+    const demo = loadDemoRequests().find((r) => r.token === token && r.slug === slug)
+    if (!demo) return null
+    return {
+      id: demo.id,
+      type: demo.type,
+      body: demo.body,
+      status: demo.status,
+      createdAt: demo.createdAt,
+      updatedAt: demo.updatedAt,
+      expiresAt: '',
+      propertyName: demo.propertyName,
+      propertySlug: demo.slug,
+      events: demo.events,
+      attachmentCount: demo.attachmentCount,
+    } satisfies GuestRequestStatus
+  }, [slug, token, t])
 
   useEffect(() => {
     let cancelled = false
-    if (!isTokenFormat(token)) {
-      setLoading(false)
-      setError(t('invalidRequestLink'))
-      return
-    }
-    const load = isSupabaseConfigured
-      ? fetchGuestRequestStatus(token)
-      : Promise.resolve(
-          (() => {
-            const demo = loadDemoRequests().find((r) => r.token === token && r.slug === slug)
-            if (!demo) return null
-            return {
-              id: demo.id,
-              type: demo.type,
-              body: demo.body,
-              status: demo.status,
-              createdAt: demo.createdAt,
-              updatedAt: demo.updatedAt,
-              expiresAt: '',
-              propertyName: demo.propertyName,
-              propertySlug: demo.slug,
-              events: demo.events,
-              attachmentCount: demo.attachmentCount,
-            } satisfies GuestRequestStatus
-          })(),
-        )
-    load
+    loadStatus()
       .then((result) => {
         if (cancelled) return
-        if (!result) {
-          setError(t('requestNotFound'))
-        } else {
-          setStatus(result)
-        }
+        if (!result) setError(t('requestNotFound'))
+        else setStatus(result)
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(friendlyErrorMessage(e, locale))
@@ -258,7 +253,46 @@ export function MyRequestPage({ slug }: { slug: string }) {
     return () => {
       cancelled = true
     }
-  }, [slug, token, locale, t])
+  }, [loadStatus, locale, t])
+
+  // 운영자 답변·상태 변경을 30초마다 확인한다.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      loadStatus()
+        .then((result) => {
+          if (result) setStatus(result)
+        })
+        .catch(() => {})
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [loadStatus])
+
+  // 확인 기준점은 요청별로 저장한다(토큰 원문은 저장하지 않는다).
+  useEffect(() => {
+    if (!status) return
+    setSeenAt(loadSeenState(`guest-request:${status.id}`).events ?? '')
+  }, [status?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const operatorEvents = status?.events.filter((e) => e.actorType === 'operator') ?? []
+  const newEventCount = seenAt
+    ? operatorEvents.filter((e) => Date.parse(e.createdAt) > Date.parse(seenAt)).length
+    : operatorEvents.length
+
+  useEffect(() => {
+    if (newEventCount > notifiedCountRef.current && notifiedCountRef.current > 0) {
+      notifyBrowser(t('guestNewReply', { count: newEventCount }), status?.propertyName ?? '')
+    }
+    notifiedCountRef.current = Math.max(notifiedCountRef.current, newEventCount)
+  }, [newEventCount, status?.propertyName, t])
+
+  function markChecked() {
+    if (!status) return
+    const now = new Date().toISOString()
+    saveSeenState(`guest-request:${status.id}`, { events: now })
+    setSeenAt(now)
+    notifiedCountRef.current = 0
+  }
 
   if (loading) {
     return (
@@ -296,6 +330,14 @@ export function MyRequestPage({ slug }: { slug: string }) {
         </span>
         <span className="rounded-full bg-neutral-100 px-3 py-1 text-sm">{REQUEST_TYPE_LABEL_KEYS[status.type as RequestType] ? t(REQUEST_TYPE_LABEL_KEYS[status.type as RequestType]) : status.type}</span>
       </div>
+      {newEventCount > 0 && (
+        <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[15px] font-bold text-amber-950">
+          <span className="min-w-0 flex-1">{t('guestNewReply', { count: newEventCount })}</span>
+          <button type="button" onClick={markChecked} className="min-h-11 shrink-0 rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-bold text-white">
+            {t('guestNewReplyCheck')}
+          </button>
+        </div>
+      )}
       <p className="mt-3 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm whitespace-pre-wrap break-words">{status.body}</p>
       <p className="mt-2 text-sm text-neutral-600">
         {t('submittedAt', { date: formatDateTime(status.createdAt, locale) })}
@@ -306,8 +348,15 @@ export function MyRequestPage({ slug }: { slug: string }) {
       <section className="mt-6">
         <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('requestHistory')}</h2>
         <ul className="mt-3 space-y-2">
-          {status.events.map((event, index) => (
-            <li key={index} className="rounded-xl border p-3">
+          {status.events.map((event, index) => {
+            const isNew =
+              event.actorType === 'operator' &&
+              (!seenAt || Date.parse(event.createdAt) > Date.parse(seenAt))
+            return (
+            <li
+              key={index}
+              className={`rounded-xl border p-3 transition-colors ${isNew ? 'border-amber-300 bg-amber-50' : ''}`}
+            >
               <p className="text-sm font-semibold">
                 {event.actorType === 'operator' ? t('actorOperator') : t('actorSubmitted')} ·{' '}
                 {t(STATUS_LABEL_KEYS[event.status])}
@@ -317,9 +366,15 @@ export function MyRequestPage({ slug }: { slug: string }) {
               )}
               <p className="mt-1 text-xs text-neutral-500">
                 {formatDateTime(event.createdAt, locale)}
+                {isNew && (
+                  <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                    {t('newAlertBadge', { count: 1 })}
+                  </span>
+                )}
               </p>
             </li>
-          ))}
+            )
+          })}
         </ul>
       </section>
       <button

@@ -1085,6 +1085,14 @@ const zh: Record<MessageKey, string> = {
   notifyEmailInvalid: "邮箱格式不正确。",
   notifyErrNotConfigured: "邮件发送尚未设置。请设置后重新发送。",
   notifyErrNoRecipient: "通知邮箱未设置或已关闭。",
+  newAlertBadge: "新 {count}",
+  newAlertAria: "{count} 条新提醒",
+  newAlertToast: "{menu} 有 {count} 条新提醒。打开菜单即视为已确认。",
+  newAlertOpen: "打开查看",
+  browserNotifyEnable: "开启浏览器通知",
+  browserNotifyOn: "浏览器通知已开启",
+  guestNewReply: "有 {count} 条运营者新回复或状态变更",
+  guestNewReplyCheck: "知道了",
 }
 
 

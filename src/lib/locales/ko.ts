@@ -1083,6 +1083,14 @@ export const ko = {
   notifyEmailInvalid: "이메일 형식이 올바르지 않습니다.",
   notifyErrNotConfigured: "이메일 발송 설정이 아직 안 됐어요. 설정 후 재발송해 주세요.",
   notifyErrNoRecipient: "알림 이메일이 설정되지 않았거나 꺼져 있어요.",
+  newAlertBadge: "새 {count}",
+  newAlertAria: "새 알림 {count}건",
+  newAlertToast: "{menu}에 새 알림 {count}건이 있어요. 메뉴를 열면 확인 처리됩니다.",
+  newAlertOpen: "열어보기",
+  browserNotifyEnable: "브라우저 알림 켜기",
+  browserNotifyOn: "브라우저 알림이 켜져 있어요",
+  guestNewReply: "운영자 새 답변·상태 변경 {count}건이 있어요",
+  guestNewReplyCheck: "확인했어요",
 } as const
 
 export type MessageKey = keyof typeof ko

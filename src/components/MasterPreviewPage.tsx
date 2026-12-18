@@ -44,6 +44,16 @@ import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 export default function MasterPreviewPage() {
   const { locale, t } = useI18n()
   const [menu, setMenu] = useState<MasterMenu>('summary')
+  // 새 알림 강조 미리보기: 메뉴를 열면 원래색으로 돌아간다.
+  const [sampleNew, setSampleNew] = useState<Partial<Record<MasterMenu, number>>>({
+    operators: 1,
+    requests: 2,
+    errors: 1,
+  })
+  function selectPreviewMenu(next: MasterMenu) {
+    setMenu(next)
+    setSampleNew((prev) => ({ ...prev, [next]: 0 }))
+  }
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | SubscriptionStatus>('')
   const [requestFilter, setRequestFilter] = useState('')
@@ -148,7 +158,8 @@ export default function MasterPreviewPage() {
         <div className="mt-6">
           <MasterShell
             menu={menu}
-            onMenu={setMenu}
+            onMenu={selectPreviewMenu}
+            newCounts={sampleNew}
             title={t('mstTitle')}
             counts={{
               operators: stats.operators,

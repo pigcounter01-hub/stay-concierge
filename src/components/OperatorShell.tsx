@@ -52,12 +52,15 @@ export default function OperatorShell({
   menu,
   onMenu,
   counts,
+  newCounts,
   title,
   children,
 }: {
   menu: OperatorMenu
   onMenu: (menu: OperatorMenu) => void
   counts?: Partial<Record<OperatorMenu, number>>
+  /** 확인 전 새 항목 수. 있으면 메뉴 색이 바뀌고, 열면 원래색으로 돌아간다. */
+  newCounts?: Partial<Record<OperatorMenu, number>>
   title: string
   children: ReactNode
 }) {
@@ -73,20 +76,34 @@ export default function OperatorShell({
           {OPERATOR_MENUS.map((item) => {
             const active = menu === item
             const count = counts?.[item]
+            const newCount = newCounts?.[item] ?? 0
+            const hasNew = newCount > 0 && !active
             return (
               <button
                 key={item}
                 type="button"
                 onClick={() => onMenu(item)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-bold ${
+                aria-label={
+                  hasNew
+                    ? `${t(OPERATOR_MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
+                    : undefined
+                }
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-bold transition-colors ${
                   active
                     ? 'bg-neutral-900 text-white shadow-sm'
-                    : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
+                    : hasNew
+                      ? 'bg-amber-100 text-amber-950 ring-1 ring-amber-300 hover:bg-amber-200'
+                      : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
                 }`}
               >
                 <MenuIcon menu={item} className="h-5 w-5 shrink-0" />
                 <span className="min-w-0 flex-1 leading-snug">{t(OPERATOR_MENU_LABEL_KEYS[item])}</span>
+                {hasNew && (
+                  <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[13px] font-extrabold text-white tabular-nums">
+                    {t('newAlertBadge', { count: newCount })}
+                  </span>
+                )}
                 {typeof count === 'number' && count > 0 && (
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[13px] font-extrabold tabular-nums ${
@@ -113,22 +130,40 @@ export default function OperatorShell({
           {OPERATOR_MENUS.map((item) => {
             const active = menu === item
             const count = counts?.[item]
+            const newCount = newCounts?.[item] ?? 0
+            const hasNew = newCount > 0 && !active
             return (
               <button
                 key={item}
                 type="button"
                 onClick={() => onMenu(item)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10.5px] font-bold ${
-                  active ? 'text-neutral-950' : 'text-neutral-500'
+                aria-label={
+                  hasNew
+                    ? `${t(OPERATOR_MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
+                    : undefined
+                }
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10.5px] font-bold transition-colors ${
+                  active
+                    ? 'text-neutral-950'
+                    : hasNew
+                      ? 'bg-amber-100 text-amber-950'
+                      : 'text-neutral-500'
                 }`}
               >
                 <span className="relative">
                   <MenuIcon menu={item} className="h-6 w-6" />
-                  {typeof count === 'number' && count > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold text-white tabular-nums">
-                      {count > 99 ? '99+' : count}
+                  {hasNew ? (
+                    <span className="absolute -top-1.5 -right-3.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold text-white tabular-nums">
+                      {t('newAlertBadge', { count: newCount > 99 ? '99+' : newCount })}
                     </span>
+                  ) : (
+                    typeof count === 'number' &&
+                    count > 0 && (
+                      <span className="absolute -top-1.5 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold text-white tabular-nums">
+                        {count > 99 ? '99+' : count}
+                      </span>
+                    )
                   )}
                 </span>
                 <span className="w-full text-center leading-tight break-keep">

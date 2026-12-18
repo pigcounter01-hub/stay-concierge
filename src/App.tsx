@@ -67,6 +67,8 @@ import {
   fetchMyProfile,
   fetchMyRequests,
   fetchMyProperties,
+  fetchServiceRequests,
+  type ServiceRequest,
   insertContents,
   insertProperty,
   saveContent,
@@ -104,6 +106,9 @@ import {
 } from './lib/boardFeatures'
 import { needsMfaStepUp } from './lib/mfa'
 import Toast from './components/Toast'
+import NewAlertToast from './components/NewAlertToast'
+import { useNewAlerts } from './components/useNewAlerts'
+import type { CheckoutReport, Feedback } from './lib/checkout'
 import {
   STICKY_SAVE_BAR_CLASS,
   scrollToElementById,
@@ -389,6 +394,9 @@ function OperatorApp() {
     }
   })
   const [summaryRequests, setSummaryRequests] = useState<GuestRequest[]>([])
+  const [summaryCheckouts, setSummaryCheckouts] = useState<CheckoutReport[]>([])
+  const [summaryFeedback, setSummaryFeedback] = useState<Feedback[]>([])
+  const [summaryServiceRequests, setSummaryServiceRequests] = useState<ServiceRequest[]>([])
   const [checkoutPending, setCheckoutPending] = useState(0)
   const [feedbackAverage, setFeedbackAverage] = useState<number | null>(null)
   const [propertiesError, setPropertiesError] = useState('')
@@ -510,12 +518,16 @@ function OperatorApp() {
     if (demo || !userId || !mineIdsKey) return
     const ids = mineIdsKey.split(',')
     try {
-      const [requests, checkouts, feedback] = await Promise.all([
+      const [requests, checkouts, feedback, serviceRequests] = await Promise.all([
         fetchMyRequests(ids),
         fetchMyCheckoutReports(ids),
         fetchMyFeedback(ids),
+        fetchServiceRequests(ids),
       ])
       setSummaryRequests(requests)
+      setSummaryCheckouts(checkouts)
+      setSummaryFeedback(feedback)
+      setSummaryServiceRequests(serviceRequests)
       setCheckoutPending(checkouts.filter((c) => c.status === 'reported').length)
       setFeedbackAverage(
         feedback.length
@@ -531,6 +543,38 @@ function OperatorApp() {
   useEffect(() => {
     void reloadSummary()
   }, [reloadSummary])
+
+  // 새 도움 요청·퇴실·부가서비스 신청을 30초마다 확인해 메뉴를 강조한다.
+  // 화면이 숨겨져 있으면 쉬어 과부하를 막는다.
+  useEffect(() => {
+    if (demo || !userId) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void reloadSummary()
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [demo, userId, reloadSummary])
+
+  const alertItems = useMemo(
+    () => ({
+      summary: [],
+      properties: [],
+      requests: summaryRequests,
+      checkout: [...summaryCheckouts, ...summaryFeedback],
+      extras: summaryServiceRequests,
+      settings: [],
+    }),
+    [summaryRequests, summaryCheckouts, summaryFeedback, summaryServiceRequests],
+  )
+  const {
+    newCounts: opNewCounts,
+    alert: opAlert,
+    dismissAlert: dismissOpAlert,
+  } = useNewAlerts({
+    scope: userId ? `operator:${userId}` : '',
+    itemsBySection: alertItems,
+    activeSection: opMenu,
+    enabled: Boolean(userId) && !demo,
+  })
 
   const selected = mine.find((p) => p.id === selectedId) ?? null
   const selectedContents = useMemo(
@@ -1128,6 +1172,12 @@ function OperatorApp() {
         </p>
       )}
       <Toast message={message} onClose={() => setMessage('')} />
+      <NewAlertToast
+        alert={opAlert}
+        menuLabel={(section) => t(OPERATOR_MENU_LABEL_KEYS[section])}
+        onOpen={setOpMenu}
+        onDismiss={dismissOpAlert}
+      />
       {loading && (
         <div className="mt-4" aria-busy="true">
           <div className="h-20 animate-pulse rounded-xl bg-neutral-100" />
@@ -1144,6 +1194,7 @@ function OperatorApp() {
           requests: summaryRequests.filter((r) => r.status !== 'completed').length,
           checkout: checkoutPending,
         }}
+        newCounts={opNewCounts}
       >
       {showsBackToSummary(opMenu) && (
         <BackToSummaryButton onClick={() => setOpMenu('summary')} />
