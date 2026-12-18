@@ -42,11 +42,13 @@ export function StatCard({
   value,
   hint,
   tone = 'neutral',
+  onClick,
 }: {
   label: string
   value: ReactNode
   hint?: string
   tone?: Tone
+  onClick?: () => void
 }) {
   const accent =
     tone === 'danger'
@@ -54,15 +56,27 @@ export function StatCard({
       : tone === 'warning'
         ? 'border-amber-300 bg-amber-50'
         : 'border-neutral-200 bg-white'
-  return (
-    <div className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${accent}`}>
+  const body = (
+    <>
       <p className="text-sm font-bold text-neutral-600">{label}</p>
       <p className="mt-1 text-3xl leading-none font-extrabold tracking-tight text-neutral-950 tabular-nums sm:text-4xl">
         {value}
       </p>
       {hint && <p className="mt-2 text-sm text-neutral-600">{hint}</p>}
-    </div>
+    </>
   )
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={`rounded-2xl border p-4 text-left shadow-sm transition-colors hover:border-neutral-400 sm:p-5 ${accent}`}
+      >
+        {body}
+      </button>
+    )
+  }
+  return <div className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${accent}`}>{body}</div>
 }
 
 export function SectionCard({

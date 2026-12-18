@@ -1,5 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   masterGetOperator,
   masterGetProperty,
@@ -33,9 +33,19 @@ import {
   CellLabel,
   FieldRow,
   OPERATOR_GRID,
+  SectionCard,
   StatCard,
   TableHead,
 } from './dashboardUi'
+import MasterShell from './MasterShell'
+import {
+  expiringSoon,
+  groupBySubscription,
+  recentOperators,
+  subscriptionDistribution,
+  type MasterMenu,
+} from '../lib/masterDashboard'
+import type { GuestRequest } from '../lib/requests'
 import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 
 const errorMessage = friendlyErrorMessage
@@ -81,6 +91,28 @@ export default function MasterPanel({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
+  const [menu, setMenu] = useState<MasterMenu>('summary')
+  const [requestFilter, setRequestFilter] = useState('')
+  const [now] = useState(() => new Date())
+  // 전체 숙소·요청 목록 RPC가 없어, 열람한 운영자·숙소에서 모은 데이터로 구성한다.
+  const [collectedProperties, setCollectedProperties] = useState<
+    { operatorEmail: string; property: MasterPropertyDetail['property'] }[]
+  >([])
+  const [collectedRequests, setCollectedRequests] = useState<
+    { propertyName: string; request: GuestRequest }[]
+  >([])
+
+
+
+  const summary = useMemo(() => {
+    const distribution = subscriptionDistribution(operators)
+    const expiring = expiringSoon(operators, now)
+    const suspendedCount = operators.filter((operator) => operator.suspendedAt).length
+    const openRequests = collectedRequests.filter(
+      ({ request }) => request.status !== 'completed',
+    ).length
+    return { distribution, expiring, suspendedCount, openRequests }
+  }, [operators, collectedRequests, now])
 
   const reloadOperators = useCallback(async () => {
     if (access !== 'allowed') return
@@ -118,11 +150,20 @@ export default function MasterPanel({
   }
 
   async function openOperator(operatorId: string) {
+    setMenu('operators')
     setBusy(true)
     setMessage('')
     setPropertyDetail(null)
     try {
-      setDetail(await masterGetOperator(operatorId, reason.trim()))
+      const loaded = await masterGetOperator(operatorId, reason.trim())
+      setDetail(loaded)
+      setCollectedProperties((prev) => {
+        const map = new Map(prev.map((item) => [item.property.id, item]))
+        for (const property of loaded.properties) {
+          map.set(property.id, { operatorEmail: loaded.operator.email, property })
+        }
+        return [...map.values()]
+      })
     } catch (e) {
       setMessage(t('mstLoadOperatorFailed', { message: errorMessage(e, locale) }))
     } finally {
@@ -131,10 +172,30 @@ export default function MasterPanel({
   }
 
   async function openProperty(propertyId: string) {
+    setMenu('properties')
     setBusy(true)
     setMessage('')
     try {
-      setPropertyDetail(await masterGetProperty(propertyId, reason.trim()))
+      const loaded = await masterGetProperty(propertyId, reason.trim())
+      setPropertyDetail(loaded)
+      setCollectedProperties((prev) => {
+        const map = new Map(prev.map((item) => [item.property.id, item]))
+        const existing = map.get(loaded.property.id)
+        map.set(loaded.property.id, {
+          operatorEmail: existing?.operatorEmail ?? '',
+          property: loaded.property,
+        })
+        return [...map.values()]
+      })
+      setCollectedRequests((prev) => {
+        const map = new Map(prev.map((item) => [item.request.id, item]))
+        for (const request of loaded.requests) {
+          map.set(request.id, { propertyName: loaded.property.name, request })
+        }
+        return [...map.values()].sort((a, b) =>
+          b.request.createdAt.localeCompare(a.request.createdAt),
+        )
+      })
     } catch (e) {
       setMessage(t('mstLoadPropertyFailed', { message: errorMessage(e, locale) }))
     } finally {
@@ -189,6 +250,12 @@ export default function MasterPanel({
     }
   }
 
+  function selectMenu(next: MasterMenu) {
+    setMenu(next)
+    if (next === 'audit' && auditLogs === null) void loadAuditLogs()
+    if (next === 'errors' && errorLogs === null) void loadErrorLogs()
+  }
+
   return (
     <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6">
       <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('mstTitle')}</h2>
@@ -198,24 +265,118 @@ export default function MasterPanel({
           {message}
         </p>
       )}
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label={t('dashOperators')} value={operators.length} />
-        <StatCard
-          label={t('dashProperties')}
-          value={operators.reduce((sum, operator) => sum + operator.propertyCount, 0)}
-        />
-        <StatCard
-          label={t('dashPaid')}
-          value={operators.filter((operator) => operator.subscriptionStatus === 'ACTIVE').length}
-        />
-        <StatCard
-          label={t('mstSuspended')}
-          value={operators.filter((operator) => operator.suspendedAt).length}
-          tone={operators.some((operator) => operator.suspendedAt) ? 'danger' : 'neutral'}
-        />
-      </div>
+      <div className="mt-5">
+      <MasterShell
+        menu={menu}
+        onMenu={selectMenu}
+        title={t('mstTitle')}
+        counts={{
+          operators: operators.length,
+          properties: operators.reduce((sum, operator) => sum + operator.propertyCount, 0),
+          requests: summary.openRequests,
+          errors: errorLogs?.length ?? 0,
+        }}
+      >
+      {menu === 'summary' && (
+        <div className="space-y-6">
+          <div>
+            <h3 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('dashSummaryTitle')}</h3>
+            <p className="mt-1 text-[15px] text-neutral-600">{t('dashSummaryHint')}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+            <StatCard label={t('dashOperators')} value={operators.length} hint={t('dashOperatorsHint')} onClick={() => selectMenu('operators')} />
+            <StatCard label={t('dashProperties')} value={operators.reduce((sum, operator) => sum + operator.propertyCount, 0)} hint={t('dashPropertiesHint')} onClick={() => selectMenu('properties')} />
+            <StatCard label={t('dashPaid')} value={summary.distribution.ACTIVE} hint={t('dashPaidHint')} onClick={() => selectMenu('subscriptions')} />
+            <StatCard label={t('dashOpenRequests')} value={summary.openRequests} hint={t('dashLoadedBasis')} tone={summary.openRequests > 0 ? 'danger' : 'neutral'} onClick={() => selectMenu('requests')} />
+            <StatCard label={t('mstSuspended')} value={summary.suspendedCount} hint={t('dashSuspendedHint')} tone={summary.suspendedCount > 0 ? 'danger' : 'neutral'} onClick={() => selectMenu('operators')} />
+          </div>
+          <SectionCard title={t('dashAttention')}>
+            {summary.openRequests + summary.expiring.length + summary.distribution.EXPIRED + summary.suspendedCount === 0 ? (
+              <p className="text-[15px] font-semibold text-neutral-600">{t('dashAttentionNone')}</p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {summary.openRequests > 0 && (
+                  <li><button type="button" onClick={() => selectMenu('requests')} className="min-h-11 rounded-full border border-red-300 bg-red-50 px-4 py-2 text-sm font-extrabold text-red-900 hover:bg-red-100">{t('dashAttentionOpen', { count: summary.openRequests })}</button></li>
+                )}
+                {summary.expiring.length > 0 && (
+                  <li><button type="button" onClick={() => selectMenu('subscriptions')} className="min-h-11 rounded-full border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-extrabold text-amber-900 hover:bg-amber-100">{t('dashAttentionExpiring', { count: summary.expiring.length })}</button></li>
+                )}
+                {summary.distribution.EXPIRED > 0 && (
+                  <li><button type="button" onClick={() => selectMenu('subscriptions')} className="min-h-11 rounded-full border border-red-300 bg-red-50 px-4 py-2 text-sm font-extrabold text-red-900 hover:bg-red-100">{t('dashAttentionExpired', { count: summary.distribution.EXPIRED })}</button></li>
+                )}
+                {summary.suspendedCount > 0 && (
+                  <li><button type="button" onClick={() => selectMenu('operators')} className="min-h-11 rounded-full border border-red-300 bg-red-50 px-4 py-2 text-sm font-extrabold text-red-900 hover:bg-red-100">{t('dashAttentionSuspended', { count: summary.suspendedCount })}</button></li>
+                )}
+              </ul>
+            )}
+          </SectionCard>
+          <div className="grid gap-6 xl:grid-cols-2">
+            <SectionCard
+              title={t('dashRecentRequests')}
+              action={<button type="button" onClick={() => selectMenu('requests')} className="min-h-11 text-sm font-extrabold text-blue-900 underline underline-offset-4">{t('dashViewAll')}</button>}
+            >
+              {collectedRequests.length === 0 ? (
+                <p className="text-[15px] font-semibold text-neutral-600">{t('dashNoRequestsLoaded')}</p>
+              ) : (
+                <ul className="divide-y divide-neutral-200">
+                  {collectedRequests.slice(0, 5).map(({ propertyName, request }) => (
+                    <li key={request.id} className="py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block truncate text-[15px] font-extrabold text-neutral-950">{request.body}</span>
+                          <span className="mt-0.5 block text-sm font-semibold text-neutral-600">{propertyName} · {formatDateTime(request.createdAt, locale)}</span>
+                        </span>
+                        <Badge tone={requestTone(request.status)}>{messageText(locale, `mstStatus${request.status}`)}</Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SectionCard>
+            <div className="space-y-6">
+              <SectionCard
+                title={t('dashRecentOperators')}
+                action={<button type="button" onClick={() => selectMenu('operators')} className="min-h-11 text-sm font-extrabold text-blue-900 underline underline-offset-4">{t('dashViewAll')}</button>}
+              >
+                <ul className="divide-y divide-neutral-200">
+                  {recentOperators(operators).map((operator) => (
+                    <li key={operator.id} className="py-3">
+                      <button type="button" onClick={() => void openOperator(operator.id)} className="flex w-full flex-wrap items-center justify-between gap-2 text-left">
+                        <span className="min-w-0">
+                          <span className="block truncate text-[15px] font-extrabold text-neutral-950">{operator.email || operator.displayName || operator.id}</span>
+                          <span className="mt-0.5 block text-sm font-semibold text-neutral-600">{formatDate(operator.createdAt, locale)}</span>
+                        </span>
+                        <Badge tone={subscriptionTone(operator.subscriptionStatus)}>{messageText(locale, `mstSubscription${operator.subscriptionStatus}`)}</Badge>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </SectionCard>
+              <SectionCard
+                title={t('dashSubscriptionDist')}
+                action={<button type="button" onClick={() => selectMenu('subscriptions')} className="min-h-11 text-sm font-extrabold text-blue-900 underline underline-offset-4">{t('dashViewAll')}</button>}
+              >
+                <ul className="space-y-3">
+                  {(['TRIAL', 'ACTIVE', 'EXPIRED'] as SubscriptionStatus[]).map((status) => (
+                    <li key={status} className="flex items-center gap-3">
+                      <Badge tone={subscriptionTone(status)}>{messageText(locale, `mstSubscription${status}`)}</Badge>
+                      <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-neutral-100">
+                        <span className="block h-full rounded-full bg-neutral-800" style={{ width: `${operators.length ? (summary.distribution[status] / operators.length) * 100 : 0}%` }} />
+                      </span>
+                      <span className="w-8 text-right text-[15px] font-extrabold tabular-nums">{summary.distribution[status]}</span>
+                    </li>
+                  ))}
+                </ul>
+              </SectionCard>
+            </div>
+          </div>
+        </div>
+      )}
 
-      <div className="mt-6 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]">
+      {menu === 'operators' && (
+        <div>
+
+      <div className="mt-6 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -238,20 +399,6 @@ export default function MasterPanel({
           className="min-h-11 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
         >
           {t('mstSearch')}
-        </button>
-        <button
-          onClick={() => void loadAuditLogs()}
-          disabled={busy}
-          className="min-h-11 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
-        >
-          {t('mstAuditLog')}
-        </button>
-        <button
-          onClick={() => void loadErrorLogs()}
-          disabled={busy}
-          className="min-h-11 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
-        >
-          {t('mstErrorLog')}
         </button>
       </div>
       <label className="mt-4 block text-sm">
@@ -358,8 +505,37 @@ export default function MasterPanel({
           onReload={() => void openOperator(detail.operator.id)}
         />
       )}
+        </div>
+      )}
 
-      {propertyDetail && (
+      {menu === 'properties' && (
+        <div className="space-y-6">
+          <SectionCard title={<span className="flex flex-wrap items-center gap-2">{t('dashPropertiesTitle')}<Badge tone="info">{collectedProperties.length}</Badge></span>}>
+            {collectedProperties.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">{t('dashNoPropertiesLoaded')}</p>
+            ) : (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {collectedProperties.map(({ operatorEmail, property }) => (
+                  <li key={property.id} className={`rounded-xl border p-4 ${propertyDetail?.property.id === property.id ? 'border-blue-400 bg-blue-50' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
+                    <button type="button" onClick={() => void openProperty(property.id)} className="min-h-11 text-left text-base font-extrabold break-words text-blue-900 underline decoration-blue-300 decoration-2 underline-offset-4 hover:decoration-blue-700">
+                      {property.name}
+                    </button>
+                    {operatorEmail && <p className="mt-1 text-sm font-semibold break-all text-neutral-600">{operatorEmail}</p>}
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <Badge tone="neutral">{messageText(locale, `mstPropertyTypes${property.type}`) ?? property.type}</Badge>
+                      <Badge tone={property.published ? 'success' : 'warning'}>{property.published ? t('mstPublished') : t('mstUnpublished')}</Badge>
+                      <Badge tone={property.isActive ? 'info' : 'neutral'}>{property.isActive ? t('mstActive') : t('mstInactive')}</Badge>
+                      {property.unprocessedRequests > 0 && <Badge tone="danger">{t('mstUnprocessed', { count: property.unprocessedRequests })}</Badge>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SectionCard>
+        </div>
+      )}
+
+      {menu === 'properties' && propertyDetail && (
         <PropertyDetail
           detail={propertyDetail}
           reason={reason}
@@ -371,8 +547,80 @@ export default function MasterPanel({
         />
       )}
 
-      {errorLogs && (
-        <div className="mt-8 rounded-xl bg-red-50 p-4">
+      {menu === 'requests' && (
+        <SectionCard title={<span className="flex flex-wrap items-center gap-2">{t('dashRequestsTitle')}<Badge tone="info">{collectedRequests.length}</Badge></span>}>
+          <select
+            value={requestFilter}
+            onChange={(e) => setRequestFilter(e.target.value)}
+            aria-label={t('dashRequestStatusAll')}
+            className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
+          >
+            <option value="">{t('dashRequestStatusAll')}</option>
+            <option value="received">{messageText(locale, 'mstStatusReceived')}</option>
+            <option value="in_progress">{messageText(locale, 'mstStatusIn_progress')}</option>
+            <option value="completed">{messageText(locale, 'mstStatusCompleted')}</option>
+          </select>
+          {collectedRequests.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-[15px] font-semibold text-neutral-600">{t('dashNoRequestsLoaded')}</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-neutral-200">
+              {collectedRequests
+                .filter(({ request }) => !requestFilter || request.status === requestFilter)
+                .map(({ propertyName, request }) => (
+                  <li key={request.id} className="py-3">
+                    <button type="button" onClick={() => void openProperty(request.propertyId)} className="flex w-full flex-wrap items-center justify-between gap-2 text-left">
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-extrabold break-words text-neutral-950">{request.body}</span>
+                        <span className="mt-0.5 block text-sm font-semibold text-neutral-600">
+                          {propertyName} · {messageText(locale, `mstRequestTypes${request.type}`) ?? request.type} · {formatDateTime(request.createdAt, locale)}
+                        </span>
+                      </span>
+                      <Badge tone={requestTone(request.status)}>{messageText(locale, `mstStatus${request.status}`)}</Badge>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </SectionCard>
+      )}
+
+      {menu === 'subscriptions' && (
+        <div className="space-y-6">
+          <h3 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('dashSubscriptionsTitle')}</h3>
+          {(['ACTIVE', 'TRIAL', 'EXPIRED'] as SubscriptionStatus[]).map((status) => {
+            const group = groupBySubscription(operators)[status]
+            return (
+              <SectionCard
+                key={status}
+                title={<span className="flex flex-wrap items-center gap-2"><Badge tone={subscriptionTone(status)}>{messageText(locale, `mstSubscription${status}`)}</Badge><Badge tone="info">{group.length}</Badge></span>}
+              >
+                {group.length === 0 ? (
+                  <p className="text-[15px] font-semibold text-neutral-600">{t('mstNoOperators')}</p>
+                ) : (
+                  <ul className="divide-y divide-neutral-200">
+                    {group.map((operator) => (
+                      <li key={operator.id} className="py-3">
+                        <button type="button" onClick={() => void openOperator(operator.id)} className="flex w-full flex-wrap items-center justify-between gap-2 text-left">
+                          <span className="min-w-0">
+                            <span className="block truncate text-[15px] font-extrabold text-neutral-950">{operator.email || operator.displayName || operator.id}</span>
+                            <span className="mt-0.5 block text-sm font-semibold text-neutral-600">{t('dashProperties')} {operator.propertyCount} / {operator.propertyLimit}</span>
+                          </span>
+                          {operator.subscriptionExpiresAt && (
+                            <span className="text-sm font-bold text-neutral-700">{t('dashExpiresAt')} {formatDate(operator.subscriptionExpiresAt, locale)}</span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SectionCard>
+            )
+          })}
+        </div>
+      )}
+
+      {menu === 'errors' && errorLogs && (
+        <div className="rounded-xl bg-red-50 p-4">
           <h3 className="text-lg font-extrabold text-red-950">{t('mstErrorLogsTitle', { count: errorLogs.length })}</h3>
           <ul className="mt-3 divide-y divide-red-100 rounded-xl border border-red-200 bg-white">
             {errorLogs.length === 0 && (
@@ -394,8 +642,8 @@ export default function MasterPanel({
         </div>
       )}
 
-      {auditLogs && (
-        <div className="mt-8 rounded-xl bg-neutral-50 p-4">
+      {menu === 'audit' && auditLogs && (
+        <div className="rounded-xl bg-neutral-50 p-4">
           <h3 className="text-lg font-extrabold text-neutral-950">{t('mstAuditLogsTitle', { count: auditLogs.length })}</h3>
           <ul className="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
             {auditLogs.length === 0 && (
@@ -422,6 +670,8 @@ export default function MasterPanel({
           </ul>
         </div>
       )}
+      </MasterShell>
+      </div>
     </section>
   )
 }
