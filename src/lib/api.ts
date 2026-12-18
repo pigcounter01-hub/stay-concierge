@@ -16,6 +16,7 @@ import {
   validateGuidePhotoFile,
 } from './guidePhoto'
 import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
+import { parseLogCounts, type LogCounts, type LogKind } from './logPurge'
 
 function client() {
   if (!supabase) throw new Error('Supabase가 연결되지 않았습니다.')
@@ -1389,6 +1390,94 @@ export async function masterListErrorLogs(limit = 50): Promise<ErrorLog[]> {
     path: (row.path as string) ?? '',
     createdAt: row.created_at as string,
   }))
+}
+
+/** 관리자 로그 건수: 삭제 확인 모달의 예정 건수 표시용. MFA 세션만 서버가 허용한다. */
+export async function masterLogCounts(): Promise<LogCounts> {
+  const { data, error } = await client().rpc('master_log_counts')
+  if (error) throw new Error(error.message)
+  return parseLogCounts(data)
+}
+
+/**
+ * 관리자 로그 정리. olderThanDays 0은 전체 삭제(오류 로그만 서버가 허용).
+ * 삭제 행위는 서버가 감사 로그에 남긴다.
+ */
+export async function masterPurgeLogs(
+  kind: LogKind,
+  olderThanDays: number,
+): Promise<number> {
+  const { data, error } = await client().rpc('master_purge_logs', {
+    p_kind: kind,
+    p_older_than_days: olderThanDays,
+  })
+  if (error) throw new Error(error.message)
+  const row = (data ?? {}) as Record<string, unknown>
+  return Number(row.deleted ?? 0)
+}
+
+export interface MasterPropertyListItem {
+  operatorEmail: string
+  property: MasterProperty
+}
+
+/** 관리자 전체 숙소 목록. 상세 열람은 masterGetProperty가 감사 로그를 남긴다. */
+export async function masterListProperties(
+  search = '',
+  limit = 200,
+): Promise<MasterPropertyListItem[]> {
+  const { data, error } = await client().rpc('master_list_properties', {
+    p_search: search,
+    p_limit: limit,
+  })
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    operatorEmail: (row.operator_email as string) ?? '',
+    property: toMasterProperty(row),
+  }))
+}
+
+export interface MasterRequestListItem {
+  propertyName: string
+  operatorEmail: string
+  request: GuestRequest
+}
+
+export interface MasterRequestList {
+  openCount: number
+  totalCount: number
+  requests: MasterRequestListItem[]
+}
+
+/** 관리자 전체 도움 요청 목록 + 전체 기준 미처리 수. */
+export async function masterListRequests(
+  status: '' | RequestStatus = '',
+  limit = 200,
+): Promise<MasterRequestList> {
+  const { data, error } = await client().rpc('master_list_requests', {
+    p_status: status,
+    p_limit: limit,
+  })
+  if (error) throw new Error(error.message)
+  const root = (data ?? {}) as Record<string, unknown>
+  const rows = (root.requests as Array<Record<string, unknown>>) ?? []
+  return {
+    openCount: Number(root.open_count ?? 0),
+    totalCount: Number(root.total_count ?? 0),
+    requests: rows.map((row) => ({
+      propertyName: (row.property_name as string) ?? '',
+      operatorEmail: (row.operator_email as string) ?? '',
+      request: {
+        id: row.id as string,
+        propertyId: row.property_id as string,
+        type: row.type as RequestType,
+        body: row.body as string,
+        status: row.status as RequestStatus,
+        createdAt: row.created_at as string,
+        updatedAt: row.updated_at as string,
+      },
+    })),
+  }
 }
 
 // --- 경쟁사 기능: 와이파이·주변 장소·예약·부가서비스·메시지·번역 ---

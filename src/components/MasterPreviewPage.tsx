@@ -5,6 +5,7 @@ import type { SubscriptionStatus } from '../lib/master'
 import {
   SAMPLE_AUDIT_LOGS,
   SAMPLE_ERROR_LOGS,
+  SAMPLE_LOG_COUNTS,
   SAMPLE_OPERATORS,
   filterPreviewOperators,
   previewStats,
@@ -31,6 +32,7 @@ import {
   TableHead,
 } from './dashboardUi'
 import MasterShell from './MasterShell'
+import LogPurgePanel from './LogPurgePanel'
 import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 
 /**
@@ -557,6 +559,8 @@ export default function MasterPreviewPage() {
             )}
 
             {menu === 'audit' && (
+              <div className="space-y-6">
+              <LogPurgePanel kind="audit" counts={SAMPLE_LOG_COUNTS} preview />
               <SectionCard title={t('mstAuditLogsTitle', { count: SAMPLE_AUDIT_LOGS.length })}>
                 <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
                   {SAMPLE_AUDIT_LOGS.map((log) => (
@@ -569,9 +573,13 @@ export default function MasterPreviewPage() {
                   ))}
                 </ul>
               </SectionCard>
+              </div>
             )}
 
             {menu === 'errors' && (
+              <div className="space-y-6">
+              <LogPurgePanel kind="error" counts={SAMPLE_LOG_COUNTS} preview />
+              <LogPurgePanel kind="notification" counts={SAMPLE_LOG_COUNTS} preview />
               <SectionCard title={t('mstErrorLogsTitle', { count: SAMPLE_ERROR_LOGS.length })}>
                 <ul className="divide-y divide-red-100 rounded-xl border border-red-200">
                   {SAMPLE_ERROR_LOGS.map((log) => (
@@ -584,6 +592,7 @@ export default function MasterPreviewPage() {
                   ))}
                 </ul>
               </SectionCard>
+              </div>
             )}
           </MasterShell>
         </div>

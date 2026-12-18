@@ -50,6 +50,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   notification_retry: '알림 재발송',
   operator_suspend: '운영자 정지',
   operator_unsuspend: '운영자 정지 해제',
+  log_purge: '로그 정리',
 }
 
 /**
