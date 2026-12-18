@@ -17,6 +17,13 @@ import {
 } from './guidePhoto'
 import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
 import { parseLogCounts, type LogCounts, type LogKind } from './logPurge'
+import {
+  cleanPropertyBasics,
+  EMPTY_PUBLIC_BASICS,
+  normalizePropertyBasics,
+  type PropertyBasics,
+  type PublicPropertyBasics,
+} from './propertyBasics'
 
 function client() {
   if (!supabase) throw new Error('Supabase가 연결되지 않았습니다.')
@@ -39,6 +46,20 @@ interface PropertyRow {
   created_at: string
   checkout_items?: string[] | null
   review_url?: string | null
+  operator_name?: string | null
+  address_area?: string | null
+  address_detail?: string | null
+  unit_info?: string | null
+  operator_phone?: string | null
+  operator_email?: string | null
+  // 관리자 목록 RPC는 인증 이메일(operator_email)과 구분해 숙소 연락 이메일을
+  // contact_email로 돌려준다.
+  contact_email?: string | null
+  check_in_time?: string | null
+  check_out_time?: string | null
+  max_guests?: number | null
+  show_address_public?: boolean | null
+  show_contact_public?: boolean | null
 }
 
 interface ContentRow {
@@ -58,7 +79,7 @@ interface ContentRow {
 }
 
 const PROPERTY_COLUMNS =
-  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url'
+  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public'
 const CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at'
 
@@ -70,6 +91,39 @@ export const PUBLIC_PROPERTY_COLUMNS =
   'id,name,type,public_slug,cover_image_url,cover_image_urls,published,is_active,created_at,updated_at,checkout_items,review_url'
 export const PUBLIC_CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,video_url,visibility,sort_order,reviewed_at,created_at,updated_at'
+
+function basicsFromRow(row: Partial<PropertyRow>): PropertyBasics {
+  return normalizePropertyBasics({
+    operatorName: row.operator_name ?? '',
+    addressArea: row.address_area ?? '',
+    addressDetail: row.address_detail ?? '',
+    unitInfo: row.unit_info ?? '',
+    operatorPhone: row.operator_phone ?? '',
+    operatorEmail: row.contact_email ?? row.operator_email ?? '',
+    checkInTime: row.check_in_time ?? '',
+    checkOutTime: row.check_out_time ?? '',
+    maxGuests: row.max_guests ?? null,
+    showAddressPublic: Boolean(row.show_address_public),
+    showContactPublic: Boolean(row.show_contact_public),
+  })
+}
+
+function basicsPayload(property: Property) {
+  const basics = cleanPropertyBasics(normalizePropertyBasics(property.basics))
+  return {
+    operator_name: basics.operatorName,
+    address_area: basics.addressArea,
+    address_detail: basics.addressDetail,
+    unit_info: basics.unitInfo,
+    operator_phone: basics.operatorPhone,
+    operator_email: basics.operatorEmail,
+    check_in_time: basics.checkInTime,
+    check_out_time: basics.checkOutTime,
+    max_guests: basics.maxGuests,
+    show_address_public: basics.showAddressPublic,
+    show_contact_public: basics.showContactPublic,
+  }
+}
 
 function toProperty(row: PropertyRow): Property {
   const photos = normalizeCoverPhotos({
@@ -96,6 +150,7 @@ function toProperty(row: PropertyRow): Property {
       row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
     ),
     reviewUrl: row.review_url ?? '',
+    basics: basicsFromRow(row),
   }
 }
 
@@ -177,6 +232,7 @@ export async function insertProperty(property: Property): Promise<Property> {
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
       review_url: property.reviewUrl.trim(),
+      ...basicsPayload(property),
     })
     .select(PROPERTY_COLUMNS)
     .single()
@@ -196,6 +252,7 @@ export async function updateProperty(property: Property): Promise<Property> {
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
       review_url: property.reviewUrl.trim(),
+      ...basicsPayload(property),
     })
     .eq('id', property.id)
     .eq('owner_id', property.ownerId)
@@ -439,6 +496,8 @@ export interface PublicGuide {
     coverImageUrls: string[]
     checkoutItems: string[]
     reviewUrl: string
+    /** 공개 선택된 기본 정보만. 비공개 주소·연락처는 빈 값이다. */
+    basics: PublicPropertyBasics
   }
   contents: ContentItem[]
   /** 공개 QR 안내에 나가는 와이파이 정보. 출입 안내·도어 코드는 여기 넣지 않는다. */
@@ -561,7 +620,7 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
   if (contentError) throw new Error(contentError.message)
   const contentItems = (contents as unknown as ContentRow[]).map(toContent)
 
-  const [wifi, localPlaces, serviceItems, translations] = await Promise.all([
+  const [wifi, localPlaces, serviceItems, translations, basics] = await Promise.all([
     (async (): Promise<WifiInfo> => {
       try {
         const { data, error: wifiError } = await db
@@ -610,6 +669,30 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
           toTranslation,
         )
       : Promise.resolve([] as ContentTranslation[]),
+    // 공개 기본 정보는 RPC가 공개 선택된 값만 골라 돌려준다.
+    // 마이그레이션 전이면 빈 값으로 두고 안내 본체는 계속 연다.
+    (async (): Promise<PublicPropertyBasics> => {
+      try {
+        const { data, error: basicsError } = await db.rpc(
+          'get_public_property_basics',
+          { p_slug: slug },
+        )
+        if (basicsError || !data) return { ...EMPTY_PUBLIC_BASICS }
+        const row = data as Record<string, unknown>
+        return {
+          operatorName: (row.operator_name as string) ?? '',
+          address: (row.address as string) ?? '',
+          operatorPhone: (row.operator_phone as string) ?? '',
+          operatorEmail: (row.operator_email as string) ?? '',
+          checkInTime: (row.check_in_time as string) ?? '',
+          checkOutTime: (row.check_out_time as string) ?? '',
+          maxGuests:
+            typeof row.max_guests === 'number' ? row.max_guests : null,
+        }
+      } catch {
+        return { ...EMPTY_PUBLIC_BASICS }
+      }
+    })(),
   ])
 
   return {
@@ -631,6 +714,7 @@ export async function fetchPublicGuide(slug: string): Promise<PublicGuide | null
         row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
       ),
       reviewUrl: row.review_url ?? '',
+      basics,
     },
     contents: contentItems,
     wifi,
@@ -1040,6 +1124,7 @@ function toMasterProperty(row: Record<string, unknown>): MasterProperty {
         : [...DEFAULT_CHECKOUT_ITEMS],
     ),
     reviewUrl: (row.review_url as string) ?? '',
+    basics: basicsFromRow(row as Partial<PropertyRow>),
     unprocessedRequests: Number(row.unprocessed_requests ?? 0),
   }
 }
@@ -1127,8 +1212,10 @@ export async function masterUpdateProperty(input: {
   coverImageUrl: string
   published: boolean
   isActive: boolean
+  basics: PropertyBasics
   reason: string
 }): Promise<void> {
+  const basics = cleanPropertyBasics(normalizePropertyBasics(input.basics))
   const { error } = await client().rpc('master_update_property', {
     p_property_id: input.propertyId,
     p_name: input.name,
@@ -1137,6 +1224,17 @@ export async function masterUpdateProperty(input: {
     p_cover_image_url: input.coverImageUrl,
     p_published: input.published,
     p_is_active: input.isActive,
+    p_operator_name: basics.operatorName,
+    p_address_area: basics.addressArea,
+    p_address_detail: basics.addressDetail,
+    p_unit_info: basics.unitInfo,
+    p_operator_phone: basics.operatorPhone,
+    p_operator_email: basics.operatorEmail,
+    p_check_in_time: basics.checkInTime,
+    p_check_out_time: basics.checkOutTime,
+    p_max_guests: basics.maxGuests,
+    p_show_address_public: basics.showAddressPublic,
+    p_show_contact_public: basics.showContactPublic,
     p_reason: input.reason,
   })
   if (error) throw new Error(error.message)

@@ -448,6 +448,12 @@ export default function MasterPreviewPage() {
                 </SectionCard>
                 {property && operator && (
                   <SectionCard title={<span className="break-words">{t('mpPropertyDetail')}: {t('mstPropertyMasterView', { name: property.name })}</span>}>
+                    <dl className="mb-6 grid gap-2 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-[15px] sm:grid-cols-2">
+                      <div className="flex flex-wrap gap-x-2"><dt className="font-bold text-neutral-950">{t('publicOperator')}</dt><dd className="text-neutral-700">{property.operatorName} · {property.operatorPhone}</dd></div>
+                      <div className="flex flex-wrap gap-x-2"><dt className="font-bold text-neutral-950">{t('publicAddressLabel')}</dt><dd className="text-neutral-700 break-words">{property.address}</dd></div>
+                      <div className="flex flex-wrap gap-x-2"><dt className="font-bold text-neutral-950">{t('checkInTime')} / {t('checkOutTime')}</dt><dd className="text-neutral-700">{t('publicCheckInOut', { checkIn: property.checkInTime, checkOut: property.checkOutTime })}</dd></div>
+                      <div className="flex flex-wrap gap-x-2"><dt className="font-bold text-neutral-950">{t('maxGuests')}</dt><dd className="text-neutral-700">{t('publicMaxGuests', { count: property.maxGuests })}</dd></div>
+                    </dl>
                     <div className="grid gap-6 lg:grid-cols-2">
                       <div>
                         <h3 className="font-extrabold text-neutral-950">{t('mstContentsTitle', { count: property.guides.length })}</h3>

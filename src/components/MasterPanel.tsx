@@ -44,6 +44,12 @@ import {
   TableHead,
 } from './dashboardUi'
 import MasterShell from './MasterShell'
+import PropertyBasicsFields from './PropertyBasicsFields'
+import {
+  normalizePropertyBasics,
+  validatePropertyBasics,
+  type PropertyBasics,
+} from '../lib/propertyBasics'
 import LogPurgePanel from './LogPurgePanel'
 import type { LogCounts, LogKind } from '../lib/logPurge'
 import {
@@ -993,6 +999,9 @@ function PropertyDetail({
   const [name, setName] = useState(property.name)
   const [type, setType] = useState<PropertyType>(property.type)
   const [contactGuide, setContactGuide] = useState(property.contactGuide)
+  const [basics, setBasics] = useState<PropertyBasics>(() =>
+    normalizePropertyBasics(property.basics),
+  )
   const [published, setPublished] = useState(property.published)
   const [isActive, setIsActive] = useState(property.isActive)
   const [editingContentId, setEditingContentId] = useState<string | null>(null)
@@ -1008,6 +1017,11 @@ function PropertyDetail({
       onMessage(reasonError)
       return
     }
+    const basicsError = validatePropertyBasics(basics, locale)
+    if (basicsError) {
+      onMessage(basicsError)
+      return
+    }
     setBusy(true)
     try {
       await masterUpdateProperty({
@@ -1018,6 +1032,7 @@ function PropertyDetail({
         coverImageUrl: property.coverImageUrl,
         published,
         isActive,
+        basics,
         reason: reason.trim(),
       })
       onMessage(t('mstPropertySaved'))
@@ -1105,6 +1120,7 @@ function PropertyDetail({
           className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
           placeholder={t('mstContactGuidePlaceholder')}
         />
+        <PropertyBasicsFields value={basics} onChange={setBasics} disabled={busy} />
         <ReasonInput reason={reason} onReasonChange={onReasonChange} />
         <button
           onClick={() => void saveProperty()}
