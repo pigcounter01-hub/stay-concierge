@@ -2,11 +2,17 @@ import { friendlyErrorMessage } from '../lib/friendlyError'
 import Toast from './Toast'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
+  fetchNotificationDeliveryStatus,
   fetchOperatorSettings,
   saveOperatorSettings,
   type OperatorSettings as Settings,
 } from '../lib/api'
-import { validateNotificationEmail } from '../lib/notifications'
+import {
+  summarizeNotificationDelivery,
+  validateNotificationEmail,
+  type NotificationDeliverySummary,
+} from '../lib/notifications'
+import { formatDateTime } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 
 const DEMO_SETTINGS_KEY = 'stay-concierge-demo-settings'
@@ -31,6 +37,9 @@ export default function OperatorSettings({
   const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [delivery, setDelivery] = useState<NotificationDeliverySummary | null>(null)
+  const [scheduled, setScheduled] = useState<{ due: number; failed: number } | null>(null)
+  const [deliveryFailed, setDeliveryFailed] = useState(false)
 
   const reload = useCallback(async (showLoading = false) => {
     if (demo) {
@@ -48,6 +57,14 @@ export default function OperatorSettings({
       setLoading(true)
       setLoadFailed(false)
     }
+    // 발송 연결 상태는 설정 조회와 따로 불러 실패해도 설정을 막지 않는다.
+    void fetchNotificationDeliveryStatus()
+      .then((status) => {
+        setDelivery(summarizeNotificationDelivery(status.logs, Date.now()))
+        setScheduled({ due: status.scheduledDuePending, failed: status.scheduledFailed })
+        setDeliveryFailed(false)
+      })
+      .catch(() => setDeliveryFailed(true))
     try {
       setSettings(await fetchOperatorSettings(userId))
       setLoadFailed(false)
@@ -133,6 +150,55 @@ export default function OperatorSettings({
           {busy ? t('opsSaving') : t('opsSaveSettings')}
         </button>
       </form>
+      {!demo && (
+        <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+          <h3 className="text-sm font-extrabold text-neutral-950">
+            {t('opsDeliveryTitle')}
+          </h3>
+          {deliveryFailed ? (
+            <p className="mt-1 text-sm text-neutral-600">{t('opsDeliveryLoadFailed')}</p>
+          ) : delivery ? (
+            <>
+              <p
+                className={`mt-1 text-sm ${
+                  delivery.state === 'stalled' || delivery.state === 'failing'
+                    ? 'font-semibold text-amber-800'
+                    : 'text-neutral-600'
+                }`}
+              >
+                {delivery.state === 'connected'
+                  ? t('opsDeliveryConnected', {
+                      time: delivery.lastSentAt
+                        ? formatDateTime(delivery.lastSentAt, locale)
+                        : '',
+                    })
+                  : delivery.state === 'stalled'
+                    ? t('opsDeliveryStalled', { count: delivery.pendingCount })
+                    : delivery.state === 'failing'
+                      ? t('opsDeliveryFailing', { count: delivery.failedCount })
+                      : t('opsDeliveryUnknown')}
+              </p>
+              <p className="mt-1 text-sm text-neutral-600">
+                {t('opsDeliveryCounts', {
+                  pending: delivery.pendingCount,
+                  failed: delivery.failedCount,
+                  sent: delivery.sentCount,
+                })}
+              </p>
+              {scheduled && (
+                <p className="mt-1 text-sm text-neutral-600">
+                  {t('opsDeliveryScheduled', {
+                    due: scheduled.due,
+                    failed: scheduled.failed,
+                  })}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-1 text-sm text-neutral-600">{t('opsLoading')}</p>
+          )}
+        </div>
+      )}
       {/* 위쪽에만 뜨면 아래 목록에서 누른 결과를 못 봐 하단 토스트로 보여준다 */}
       <Toast message={message} onClose={() => setMessage('')}>
         {loadFailed ? (

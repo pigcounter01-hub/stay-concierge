@@ -1073,7 +1073,7 @@ export async function fetchNotificationLogs(
     filters.push(`checkout_report_id.in.(${checkoutReportIds.join(',')})`)
   const { data, error } = await client()
     .from('notification_logs')
-    .select('id,request_id,checkout_report_id,event_type,channel,status,attempts,error_message,created_at,updated_at')
+    .select('id,request_id,checkout_report_id,service_request_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at')
     .or(filters.join(','))
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
@@ -1081,14 +1081,68 @@ export async function fetchNotificationLogs(
     id: row.id as string,
     requestId: (row.request_id as string | null) ?? null,
     checkoutReportId: (row.checkout_report_id as string | null) ?? null,
+    serviceRequestId: (row.service_request_id as string | null) ?? null,
     eventType: row.event_type as string,
     channel: row.channel as NotificationLog['channel'],
     status: row.status as NotificationLog['status'],
     attempts: Number(row.attempts ?? 0),
     errorMessage: (row.error_message as string | null) ?? null,
+    sentAt: (row.sent_at as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }))
+}
+
+/**
+ * 알림 설정 화면용 발송 상태 재료. RLS로 본인 숙소 알림만 조회된다.
+ * 제공자 키는 클라이언트가 볼 수 없으므로, 최근 기록(성공·대기·실패)과
+ * 발송 시각이 지난 자동 메시지 대기 건수로 연결 상태를 추정해 보여준다.
+ */
+export async function fetchNotificationDeliveryStatus(): Promise<{
+  logs: NotificationLog[]
+  scheduledDuePending: number
+  scheduledFailed: number
+}> {
+  const db = client()
+  const [logsResult, dueResult, failedResult] = await Promise.all([
+    db
+      .from('notification_logs')
+      .select(
+        'id,request_id,checkout_report_id,service_request_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at',
+      )
+      .order('created_at', { ascending: false })
+      .limit(200),
+    db
+      .from('scheduled_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .lte('send_at', new Date().toISOString()),
+    db
+      .from('scheduled_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'failed'),
+  ])
+  if (logsResult.error) throw new Error(logsResult.error.message)
+  if (dueResult.error) throw new Error(dueResult.error.message)
+  if (failedResult.error) throw new Error(failedResult.error.message)
+  return {
+    logs: (logsResult.data as Array<Record<string, unknown>>).map((row) => ({
+      id: row.id as string,
+      requestId: (row.request_id as string | null) ?? null,
+      checkoutReportId: (row.checkout_report_id as string | null) ?? null,
+      serviceRequestId: (row.service_request_id as string | null) ?? null,
+      eventType: row.event_type as string,
+      channel: row.channel as NotificationLog['channel'],
+      status: row.status as NotificationLog['status'],
+      attempts: Number(row.attempts ?? 0),
+      errorMessage: (row.error_message as string | null) ?? null,
+      sentAt: (row.sent_at as string | null) ?? null,
+      createdAt: row.created_at as string,
+      updatedAt: row.updated_at as string,
+    })),
+    scheduledDuePending: dueResult.count ?? 0,
+    scheduledFailed: failedResult.count ?? 0,
+  }
 }
 
 export async function retryNotification(
