@@ -9,6 +9,7 @@ export const OPERATOR_MENU_LABEL_KEYS = {
   properties: 'opMenuProperties',
   requests: 'opMenuRequests',
   checkout: 'opMenuCheckout',
+  cleaning: 'opMenuCleaning',
   extras: 'opMenuExtras',
   settings: 'opMenuSettings',
 } as const
@@ -20,6 +21,8 @@ const MENU_ICONS: Record<OperatorMenu, string> = {
     'M4 21V5a2 2 0 012-2h8a2 2 0 012 2v16M2 21h20M16 9h3a1 1 0 011 1v11M8 7h2m-2 4h2m-2 4h2',
   requests: 'M21 12a8 8 0 01-8 8H4l-1 1V12a8 8 0 018-8h2a8 8 0 018 8zM8 11h8M8 15h5',
   checkout: 'M9 12l2 2 4-4m5 2a9 9 0 11-18 0 9 9 0 0118 0z',
+  cleaning:
+    'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15zM5 15l.6 1.6L7.2 17.2l-1.6.6L5 19.4l-.6-1.6L2.8 17.2l1.6-.6L5 15z',
   extras:
     'M12 21s-7-5.3-7-11a7 7 0 1114 0c0 5.7-7 11-7 11zm0-8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
   settings:
@@ -126,7 +129,7 @@ export default function OperatorShell({
         aria-label={title}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-6">
+        <div className="mx-auto grid max-w-xl grid-cols-7">
           {OPERATOR_MENUS.map((item) => {
             const active = menu === item
             const count = counts?.[item]
@@ -143,7 +146,7 @@ export default function OperatorShell({
                     ? `${t(OPERATOR_MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
                     : undefined
                 }
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10.5px] font-bold transition-colors ${
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-bold transition-colors ${
                   active
                     ? 'text-neutral-950'
                     : hasNew

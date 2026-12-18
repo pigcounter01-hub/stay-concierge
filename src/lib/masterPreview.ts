@@ -1,4 +1,5 @@
 import type { SubscriptionStatus } from './master'
+import type { CleaningStatus } from './cleaning'
 import type { LogCounts } from './logPurge'
 
 /**
@@ -256,3 +257,63 @@ export const SAMPLE_LOG_COUNTS: LogCounts = {
   notificationSentTotal: 260,
   notificationSentOlder90: 88,
 }
+
+export interface PreviewCleaningJob {
+  id: string
+  propertyName: string
+  operatorEmail: string
+  assigneeName: string
+  scheduledAt: string
+  status: CleaningStatus
+  checkedCount: number
+  checklistTotal: number
+  photoCount: number
+}
+
+/** 청소 샘플: 담당자 연락처는 관리자 미리보기에도 넣지 않는다(운영자만 조회). */
+export const SAMPLE_CLEANING_JOBS: PreviewCleaningJob[] = [
+  {
+    id: 'clean-1',
+    propertyName: '샘플 한강 레지던스',
+    operatorEmail: 'operator-a@example.com',
+    assigneeName: '샘플 담당자 김청소',
+    scheduledAt: '2026-12-18T11:00:00+09:00',
+    status: 'submitted',
+    checkedCount: 8,
+    checklistTotal: 8,
+    photoCount: 6,
+  },
+  {
+    id: 'clean-2',
+    propertyName: '샘플 홍대 오피스텔',
+    operatorEmail: 'operator-a@example.com',
+    assigneeName: '샘플 담당자 이청소',
+    scheduledAt: '2026-12-18T13:30:00+09:00',
+    status: 'in_progress',
+    checkedCount: 3,
+    checklistTotal: 8,
+    photoCount: 2,
+  },
+  {
+    id: 'clean-3',
+    propertyName: '샘플 한강 레지던스',
+    operatorEmail: 'operator-a@example.com',
+    assigneeName: '샘플 담당자 김청소',
+    scheduledAt: '2026-12-19T11:00:00+09:00',
+    status: 'scheduled',
+    checkedCount: 0,
+    checklistTotal: 8,
+    photoCount: 0,
+  },
+  {
+    id: 'clean-4',
+    propertyName: '샘플 홍대 오피스텔',
+    operatorEmail: 'operator-a@example.com',
+    assigneeName: '샘플 담당자 박청소',
+    scheduledAt: '2026-12-17T11:00:00+09:00',
+    status: 'confirmed',
+    checkedCount: 8,
+    checklistTotal: 8,
+    photoCount: 4,
+  },
+]

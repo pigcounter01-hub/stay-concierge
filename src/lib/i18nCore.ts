@@ -13,7 +13,8 @@ export type Messages = Record<MessageKey, string>
  * - 게스트 공개 안내(/g/...)만 외국인 대상이라 브라우저 언어를 자동 감지한다.
  */
 export function isGuestPath(pathname: string | undefined): boolean {
-  return /(^|\/)g\/[^/]+/.test(pathname ?? '')
+  // 게스트 안내(/g/...)와 청소 담당자 링크(/cleaning)는 브라우저 언어를 따른다.
+  return /(^|\/)g\/[^/]+/.test(pathname ?? '') || /(^|\/)cleaning\/?$/.test(pathname ?? '')
 }
 
 export function detectLocale(

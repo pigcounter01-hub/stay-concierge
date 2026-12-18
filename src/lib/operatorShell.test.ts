@@ -21,6 +21,7 @@ describe('운영자 화면 관리자 분리', () => {
       'properties',
       'requests',
       'checkout',
+      'cleaning',
       'extras',
       'settings',
     ])

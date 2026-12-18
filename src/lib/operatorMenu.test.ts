@@ -15,16 +15,17 @@ const extrasSource = readFileSync(
 )
 
 describe('운영자 메뉴 빈 상태 판정', () => {
-  it('숙소 필요 메뉴는 도움 요청·퇴실·장소뿐이다', () => {
+  it('숙소 필요 메뉴는 도움 요청·퇴실·청소·장소뿐이다', () => {
     expect(OPERATOR_MENUS.filter(menuNeedsProperty)).toEqual([
       'requests',
       'checkout',
+      'cleaning',
       'extras',
     ])
   })
 
   it('숙소 0개면 숙소 필요 메뉴는 등록 안내를 보여준다', () => {
-    for (const menu of ['requests', 'checkout', 'extras'] as const) {
+    for (const menu of ['requests', 'checkout', 'cleaning', 'extras'] as const) {
       expect(
         operatorMenuView({ menu, propertyCount: 0, loading: false, loadError: false }),
       ).toBe('no-property')
@@ -67,6 +68,7 @@ describe('운영자 메뉴 빈 상태 판정', () => {
       'properties',
       'requests',
       'checkout',
+      'cleaning',
       'extras',
       'settings',
     ])
@@ -74,6 +76,7 @@ describe('운영자 메뉴 빈 상태 판정', () => {
 
   it('새로고침 후 메뉴 유지: 아는 값만 받고 나머지는 요약', () => {
     expect(parseOperatorMenu('extras')).toBe('extras')
+    expect(parseOperatorMenu('cleaning')).toBe('cleaning')
     expect(parseOperatorMenu('requests')).toBe('requests')
     expect(parseOperatorMenu(null)).toBe('summary')
     expect(parseOperatorMenu(undefined)).toBe('summary')
@@ -92,6 +95,7 @@ describe('운영자 빈 페이지 회귀 방지', () => {
     expect(appSource).toContain('operatorMenuView({')
     expect(appSource).toContain("menuStateNotice ?? <OperatorRequests")
     expect(appSource).toContain("menuStateNotice ?? <OperatorCheckout")
+    expect(appSource).toContain('menuStateNotice ?? <OperatorCleaning')
     expect(appSource).toContain('menuStateNotice ?? (')
     expect(appSource).toContain("onRegister={() => setOpMenu('properties')}")
   })

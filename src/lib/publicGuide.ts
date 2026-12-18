@@ -38,6 +38,7 @@ export type Route =
   | { kind: 'stay'; slug: string }
   | { kind: 'services'; slug: string }
   | { kind: 'myService'; slug: string }
+  | { kind: 'cleaning' }
 
 export function parseRoute(pathname: string, basePath: string = BASE_PATH): Route {
   const parts = stripBasePath(pathname, basePath).split('/').filter(Boolean).map(decodeURIComponent)
@@ -79,6 +80,10 @@ export function parseRoute(pathname: string, basePath: string = BASE_PATH): Rout
   }
   if (parts[0] === 'g' && parts[1] && parts[2] === 'my-service' && parts.length === 3) {
     return { kind: 'myService', slug: parts[1] }
+  }
+  // 청소 담당자 전용 링크. 토큰은 해시에 있어 경로에는 업무 식별자가 없다.
+  if (parts[0] === 'cleaning' && parts.length === 1) {
+    return { kind: 'cleaning' }
   }
   return { kind: 'operator' }
 }
