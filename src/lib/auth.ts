@@ -46,6 +46,25 @@ export function validatePasswordResetRequest(
   return validateEmail(email, locale)
 }
 
+/**
+ * 이미 가입된 이메일로 다시 가입했는지 판정한다.
+ * 이메일 인증이 켜진 Supabase는 중복 가입을 오류 대신
+ * identities가 빈 배열인 가짜 사용자로 돌려준다(공식 동작).
+ * 인증이 꺼진 프로젝트에서는 user_already_exists 오류가 온다.
+ */
+export function isDuplicateSignup(
+  data: { user?: { identities?: unknown[] | null } | null } | null | undefined,
+  error?: { code?: string; message?: string } | null,
+): boolean {
+  if (error) {
+    if (error.code === 'user_already_exists' || error.code === 'email_exists') return true
+    const message = (error.message ?? '').toLowerCase()
+    if (message.includes('already registered') || message.includes('already exists')) return true
+  }
+  const identities = data?.user?.identities
+  return Array.isArray(identities) && identities.length === 0
+}
+
 /** 재설정 링크로 돌아온 뒤 새 비밀번호 입력 검증. */
 export function validateNewPassword(
   password: string,

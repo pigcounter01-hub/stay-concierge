@@ -1,8 +1,9 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   PRIVACY_VERSION,
   TERMS_VERSION,
+  isDuplicateSignup,
   isEmailNotConfirmedError,
   isExpiredLinkError,
   validateConsent,
@@ -23,6 +24,7 @@ import PasswordInput from './PasswordInput'
 
 type Mode = 'login' | 'signup' | 'forgot'
 type LegalView = 'terms' | 'privacy' | null
+type AuthNotice = 'duplicate' | 'unverified' | 'loginFailed' | 'resetSent' | null
 
 /**
  * 운영자 로그인/가입/비밀번호 재설정 화면.
@@ -53,10 +55,18 @@ export default function AuthPanel({
   const [message, setMessage] = useState(initialMessage)
   const [busy, setBusy] = useState(false)
   const [showResend, setShowResend] = useState(false)
+  const [notice, setNotice] = useState<AuthNotice>(null)
   const { locale, t } = useI18n()
 
   // GitHub Pages처럼 하위 경로 배포에서도 앱 루트로 돌아오게 base를 포함한다.
   const origin = appRootUrl(window.location.origin)
+
+  function switchMode(next: Mode) {
+    setMode(next)
+    setPassword('')
+    setMessage('')
+    setNotice(null)
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -85,11 +95,11 @@ export default function AuthPanel({
       )
       setBusy(false)
       // 가입 여부와 무관하게 같은 안내를 보여 이메일 존재 여부를 노출하지 않는다.
-      setMessage(
-        resetError
-          ? t('resetEmailFailed', { error: friendlyErrorMessage(resetError, locale) })
-          : t('resetEmailSent'),
-      )
+      if (resetError) {
+        setMessage(t('resetEmailFailed', { error: friendlyErrorMessage(resetError, locale) }))
+      } else {
+        setNotice('resetSent')
+      }
       return
     }
 
@@ -126,6 +136,12 @@ export default function AuthPanel({
         },
       })
       setBusy(false)
+      setPassword('')
+      if (isDuplicateSignup(data, error)) {
+        setShowResend(false)
+        setNotice('duplicate')
+        return
+      }
       if (error) {
         setMessage(t('signupFailed', { error: friendlyErrorMessage(error, locale) }))
         return
@@ -148,11 +164,12 @@ export default function AuthPanel({
     })
     setBusy(false)
     if (error) {
+      setPassword('')
       if (isEmailNotConfirmedError(error)) {
         setShowResend(true)
-        setMessage(t('emailNotVerifiedYet'))
+        setNotice('unverified')
       } else {
-        setMessage(t('loginFailed', { error: friendlyErrorMessage(error, locale) }))
+        setNotice('loginFailed')
       }
     }
   }
@@ -218,6 +235,7 @@ export default function AuthPanel({
         />
         {mode !== 'forgot' && (
           <PasswordInput
+            key={mode}
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -295,10 +313,7 @@ export default function AuthPanel({
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {mode !== 'signup' && (
           <button
-            onClick={() => {
-              setMode('signup')
-              setMessage('')
-            }}
+            onClick={() => switchMode('signup')}
             className="underline"
           >
             {t('noAccountSignUp')}
@@ -306,10 +321,7 @@ export default function AuthPanel({
         )}
         {mode !== 'login' && (
           <button
-            onClick={() => {
-              setMode('login')
-              setMessage('')
-            }}
+            onClick={() => switchMode('login')}
             className="underline"
           >
             {t('hasAccountSignIn')}
@@ -317,10 +329,7 @@ export default function AuthPanel({
         )}
         {mode !== 'forgot' && (
           <button
-            onClick={() => {
-              setMode('forgot')
-              setMessage('')
-            }}
+            onClick={() => switchMode('forgot')}
             className="underline"
           >
             {t('forgotPassword')}
@@ -349,6 +358,18 @@ export default function AuthPanel({
         <p role="status" aria-live="polite" className="mt-4 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>
       )}
 
+      {notice && (
+        <AuthNoticeModal
+          notice={notice}
+          onClose={() => setNotice(null)}
+          onLogin={() => switchMode('login')}
+          onForgot={() => switchMode('forgot')}
+          onResend={() => {
+            setNotice(null)
+            void handleResend()
+          }}
+        />
+      )}
       {legalView && (
         <LegalModal view={legalView} onClose={() => setLegalView(null)} />
       )}
@@ -432,6 +453,109 @@ function RecoveryForm({ onDone }: { onDone: () => void }) {
         {done ? t('goLogin') : t('cancelToLogin')}
       </button>
     </main>
+  )
+}
+
+/** 중복 가입·미인증·로그인 실패 등을 팝업으로 명확히 안내한다. */
+function AuthNoticeModal({
+  notice,
+  onClose,
+  onLogin,
+  onForgot,
+  onResend,
+}: {
+  notice: Exclude<AuthNotice, null>
+  onClose: () => void
+  onLogin: () => void
+  onForgot: () => void
+  onResend: () => void
+}) {
+  const { t } = useI18n()
+  const firstButtonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    firstButtonRef.current?.focus()
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const title =
+    notice === 'duplicate'
+      ? t('duplicateEmailTitle')
+      : notice === 'unverified'
+        ? t('unverifiedTitle')
+        : notice === 'loginFailed'
+          ? t('loginFailedTitle')
+          : t('resetSentTitle')
+  const body =
+    notice === 'duplicate'
+      ? t('duplicateEmailBody')
+      : notice === 'unverified'
+        ? t('emailNotVerifiedYet')
+        : notice === 'loginFailed'
+          ? t('loginFailedBody')
+          : t('resetEmailSent')
+
+  return (
+    <div
+      className="fixed inset-0 z-20 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-5"
+      onClick={onClose}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="auth-notice-title"
+        aria-describedby="auth-notice-body"
+        className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="auth-notice-title" className="text-lg font-bold">
+          {title}
+        </h2>
+        <p id="auth-notice-body" className="mt-2 text-sm leading-6 text-neutral-700">
+          {body}
+        </p>
+        <div className="mt-5 flex flex-col gap-2">
+          {notice === 'duplicate' && (
+            <button
+              ref={firstButtonRef}
+              onClick={onLogin}
+              className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white"
+            >
+              {t('goLogin')}
+            </button>
+          )}
+          {notice === 'unverified' && (
+            <button
+              ref={firstButtonRef}
+              onClick={onResend}
+              className="min-h-11 w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white"
+            >
+              {t('resendVerifyEmail')}
+            </button>
+          )}
+          {(notice === 'duplicate' || notice === 'loginFailed') && (
+            <button
+              ref={notice === 'loginFailed' ? firstButtonRef : undefined}
+              onClick={onForgot}
+              className="min-h-11 w-full rounded-lg border p-3 font-semibold"
+            >
+              {t('findPassword')}
+            </button>
+          )}
+          <button
+            ref={notice === 'resetSent' ? firstButtonRef : undefined}
+            onClick={onClose}
+            className="min-h-11 w-full rounded-lg border p-3 font-semibold"
+          >
+            {t('close')}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
