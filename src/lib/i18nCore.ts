@@ -6,13 +6,25 @@ export const LOCALE_STORAGE_KEY = 'stay-concierge-locale'
 export type MessageParams = Record<string, string | number | null | undefined>
 export type Messages = Record<MessageKey, string>
 
+/**
+ * 기본 언어 정책:
+ * - 저장된 선택이 항상 우선한다.
+ * - 첫 방문: 운영자·관리자·로그인 화면은 한국어 기본(한국 운영자 대상).
+ * - 게스트 공개 안내(/g/...)만 외국인 대상이라 브라우저 언어를 자동 감지한다.
+ */
+export function isGuestPath(pathname: string | undefined): boolean {
+  return /(^|\/)g\/[^/]+/.test(pathname ?? '')
+}
+
 export function detectLocale(
   stored: string | null,
   navigatorLanguage: string | undefined,
+  pathname?: string,
 ): Locale {
   if (stored === 'ko' || stored === 'en' || stored === 'ja' || stored === 'zh') {
     return stored
   }
+  if (!isGuestPath(pathname)) return 'ko'
   const lang = navigatorLanguage?.toLowerCase() ?? ''
   if (lang.startsWith('ko')) return 'ko'
   if (lang.startsWith('ja')) return 'ja'
@@ -24,6 +36,7 @@ export function initialLocale(): Locale {
   return detectLocale(
     typeof localStorage === 'undefined' ? null : localStorage.getItem(LOCALE_STORAGE_KEY),
     typeof navigator === 'undefined' ? undefined : navigator.language,
+    typeof window === 'undefined' ? undefined : window.location.pathname,
   )
 }
 
