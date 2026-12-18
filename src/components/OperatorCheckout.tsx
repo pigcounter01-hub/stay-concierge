@@ -48,6 +48,7 @@ export default function OperatorCheckout({
   const [feedback, setFeedback] = useState<Feedback[]>([])
   const [notifications, setNotifications] = useState<NotificationLog[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({})
@@ -86,6 +87,7 @@ export default function OperatorCheckout({
       return
     }
     setLoading(true)
+    setLoadFailed(false)
     try {
       const [reportRows, feedbackRows] = await Promise.all([
         fetchMyCheckoutReports(propertyIds),
@@ -106,6 +108,7 @@ export default function OperatorCheckout({
         setNotifications([])
       }
     } catch (e) {
+      setLoadFailed(true)
       setMessage(t('opcLoadFailed', { message: errorMessage(e, locale) }))
     } finally {
       setLoading(false)
@@ -137,6 +140,7 @@ export default function OperatorCheckout({
     }
     setBusy(true)
     setMessage('')
+    setLoadFailed(false)
     try {
       if (demo) {
         updateDemoCheckoutReport(report.id, status, reason)
@@ -191,7 +195,20 @@ export default function OperatorCheckout({
           </span>
         </p>
       )}
-      {message && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
+      {message && (
+        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
+          <p>{message}</p>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
+            >
+              {t('retry')}
+            </button>
+          )}
+        </div>
+      )}
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('opcLoading')}</p>}
 
       <h3 className="mt-5 font-bold break-words">{t('opcCheckoutBoardTitle')}</h3>
@@ -341,6 +358,7 @@ export default function OperatorCheckout({
           {t('opcEmptyFeedback')}
         </p>
       )}
+      {feedback.length > 0 && (
       <div className="mt-3 overflow-hidden rounded-xl border">
         <div
           aria-hidden="true"
@@ -394,6 +412,7 @@ export default function OperatorCheckout({
           ))}
         </ul>
       </div>
+      )}
     </section>
   )
 }

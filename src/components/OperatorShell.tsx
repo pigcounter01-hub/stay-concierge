@@ -1,22 +1,8 @@
 import type { ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
+import { OPERATOR_MENUS, type OperatorMenu } from '../lib/operatorMenu'
 
-export type OperatorMenu =
-  | 'summary'
-  | 'properties'
-  | 'requests'
-  | 'checkout'
-  | 'extras'
-  | 'settings'
-
-export const OPERATOR_MENUS: OperatorMenu[] = [
-  'summary',
-  'properties',
-  'requests',
-  'checkout',
-  'extras',
-  'settings',
-]
+export { OPERATOR_MENUS, type OperatorMenu }
 
 export const OPERATOR_MENU_LABEL_KEYS = {
   summary: 'opMenuSummary',

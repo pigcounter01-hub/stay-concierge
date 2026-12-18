@@ -36,6 +36,7 @@ import { messageText } from '../lib/messageText'
 import type { Property } from '../lib/properties'
 import { stayUrl } from '../lib/publicGuide'
 import { CopyButton } from './GuestExtras'
+import { NoPropertyNotice } from './OperatorMenuState'
 
 const errorMessage = friendlyErrorMessage
 
@@ -75,14 +76,17 @@ export default function OperatorExtras({
   properties,
   demo,
   selectedId,
+  onRegisterProperty,
 }: {
   properties: Property[]
   demo: boolean
   selectedId?: string | null
+  onRegisterProperty?: () => void
 }) {
   const { locale, t } = useI18n()
   const [propertyId, setPropertyId] = useState<string>('')
   const [message, setMessage] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -99,9 +103,12 @@ export default function OperatorExtras({
     else if (!propertyId && properties[0]) setPropertyId(properties[0].id)
   }, [selectedId, properties, propertyId])
 
-  const property = properties.find((p) => p.id === propertyId) ?? null
+  // 선택한 숙소가 지워졌으면 첫 숙소로 보정해 빈 섹션이 되지 않게 한다.
+  const property = properties.find((p) => p.id === propertyId) ?? properties[0] ?? null
+  const effectivePropertyId = property?.id ?? ''
 
   const reload = useCallback(async () => {
+    const propertyId = effectivePropertyId
     if (demo || !propertyId) {
       setPlaces([])
       setReservations([])
@@ -112,6 +119,7 @@ export default function OperatorExtras({
       return
     }
     setLoading(true)
+    setLoadFailed(false)
     const ownerId = properties.find((p) => p.id === propertyId)?.ownerId ?? ''
     // 한 테이블이 아직 없어도 나머지 섹션은 보여준다.
     const results = await Promise.allSettled([
@@ -140,10 +148,11 @@ export default function OperatorExtras({
       }
     })
     if (failures.length) {
+      setLoadFailed(true)
       setMessage(t('opxLoadPartialFailed', { detail: failures[0] }))
     }
     setLoading(false)
-  }, [demo, propertyId, properties, locale, t])
+  }, [demo, effectivePropertyId, properties, locale, t])
 
   useEffect(() => {
     void reload()
@@ -153,6 +162,7 @@ export default function OperatorExtras({
     if (busy) return
     setBusy(true)
     setMessage('')
+    setLoadFailed(false)
     try {
       await action()
       setMessage(done)
@@ -163,14 +173,24 @@ export default function OperatorExtras({
     }
   }
 
-  if (properties.length === 0) return null
+  // 숙소 0개여도 빈 페이지가 되지 않게 등록 안내를 보여준다.
+  if (properties.length === 0) {
+    return (
+      <div className="mt-6">
+        <NoPropertyNotice
+          menuLabel={t('opMenuExtras')}
+          onRegister={onRegisterProperty}
+        />
+      </div>
+    )
+  }
 
   return (
     <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('opxTitle')}</h2>
       <p className="mt-1 text-sm text-neutral-600 break-words">{t('opxIntro')}</p>
       <select
-        value={propertyId}
+        value={effectivePropertyId}
         onChange={(e) => setPropertyId(e.target.value)}
         aria-label={t('opxSelectProperty')}
         className={`${inputClass} mt-3`}
@@ -187,7 +207,18 @@ export default function OperatorExtras({
         </p>
       )}
       {message && (
-        <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">{message}</p>
+        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
+          <p>{message}</p>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
+            >
+              {t('retry')}
+            </button>
+          )}
+        </div>
       )}
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('opxLoading')}</p>}
 

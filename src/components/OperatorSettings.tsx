@@ -1,5 +1,5 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   fetchOperatorSettings,
   saveOperatorSettings,
@@ -27,10 +27,11 @@ export default function OperatorSettings({
     emailNotificationsEnabled: true,
   })
   const [loading, setLoading] = useState(!demo)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
-  useEffect(() => {
+  const reload = useCallback(async (showLoading = false) => {
     if (demo) {
       try {
         const saved = JSON.parse(
@@ -42,25 +43,27 @@ export default function OperatorSettings({
       }
       return
     }
-    let cancelled = false
-    fetchOperatorSettings(userId)
-      .then((rows) => {
-        if (!cancelled) setSettings(rows)
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setMessage(t('opsLoadFailed', { message: errorMessage(e, locale) }))
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
+    if (showLoading) {
+      setLoading(true)
+      setLoadFailed(false)
+    }
+    try {
+      setSettings(await fetchOperatorSettings(userId))
+      setLoadFailed(false)
+      setMessage('')
+    } catch (e) {
+      setLoadFailed(true)
+      setMessage(t('opsLoadFailed', { message: errorMessage(e, locale) }))
+    } finally {
+      setLoading(false)
     }
     // labels는 locale에 따라 바뀌지만 재조회할 필요는 없다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo, userId])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
 
   async function handleSave(e: FormEvent) {
     e.preventDefault()
@@ -78,6 +81,7 @@ export default function OperatorSettings({
     }
     setBusy(true)
     setMessage('')
+    setLoadFailed(false)
     try {
       const saved = demo
         ? settings
@@ -128,7 +132,20 @@ export default function OperatorSettings({
           {busy ? t('opsSaving') : t('opsSaveSettings')}
         </button>
       </form>
-      {message && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm">{message}</p>}
+      {message && (
+        <div className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-words">
+          <p>{message}</p>
+          {loadFailed && (
+            <button
+              type="button"
+              onClick={() => void reload(true)}
+              className="mt-2 min-h-11 rounded-lg border bg-white px-3.5 py-2 font-semibold"
+            >
+              {t('retry')}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   )
 }
