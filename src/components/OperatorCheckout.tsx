@@ -318,6 +318,7 @@ export default function OperatorCheckout({
                       }))
                     }
                     placeholder={t('opcCancelReasonPlaceholder')}
+                    aria-label={t('opcCancelReasonPlaceholder')}
                     className="min-w-0 flex-1 rounded-lg border p-2 text-sm"
                   />
                   <button

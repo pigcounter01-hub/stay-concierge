@@ -25,6 +25,7 @@ export function priorityContents(items: ContentItem[]): ContentItem[] {
 
 export type Route =
   | { kind: 'operator' }
+  | { kind: 'notFound' }
   | { kind: 'sample' }
   | { kind: 'masterPreview' }
   | { kind: 'admin' }
@@ -41,7 +42,18 @@ export type Route =
   | { kind: 'cleaning' }
 
 export function parseRoute(pathname: string, basePath: string = BASE_PATH): Route {
-  const parts = stripBasePath(pathname, basePath).split('/').filter(Boolean).map(decodeURIComponent)
+  // 잘못된 % 인코딩이 섞인 주소에서 decodeURIComponent가 던져 흰 화면이 되지 않게 한다.
+  const parts = stripBasePath(pathname, basePath)
+    .split('/')
+    .filter(Boolean)
+    .map((part) => {
+      try {
+        return decodeURIComponent(part)
+      } catch {
+        return part
+      }
+    })
+  if (parts.length === 0) return { kind: 'operator' }
   if (parts[0] === 'sample' && parts.length === 1) {
     return { kind: 'sample' }
   }
@@ -85,7 +97,8 @@ export function parseRoute(pathname: string, basePath: string = BASE_PATH): Rout
   if (parts[0] === 'cleaning' && parts.length === 1) {
     return { kind: 'cleaning' }
   }
-  return { kind: 'operator' }
+  // 알 수 없는 경로는 운영자 로그인으로 보내지 않고 찾을 수 없음을 알린다.
+  return { kind: 'notFound' }
 }
 
 export function guideUrl(origin: string, slug: string, basePath: string = BASE_PATH): string {

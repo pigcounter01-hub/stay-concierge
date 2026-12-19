@@ -31,7 +31,12 @@ export default function QrCode({ url, label, fileName }: Props) {
 
   function printQr() {
     const win = window.open('', '_blank')
-    if (!win) return
+    if (!win) {
+      // 팝업이 막히면 무반응으로 두지 않고 PNG 다운로드 대안을 알린다.
+      setError(t('qrPrintBlocked'))
+      return
+    }
+    setError('')
     // label에는 숙소명·안내 제목 같은 사용자 입력이 들어가므로 반드시 이스케이프한다.
     const safeLabel = escapeHtml(label)
     win.document.write(
@@ -40,6 +45,7 @@ export default function QrCode({ url, label, fileName }: Props) {
         `<p>${escapeHtml(url)}</p><script>window.onload=()=>window.print()</script></body></html>`,
     )
     win.document.close()
+    win.opener = null
   }
 
   return (
@@ -48,7 +54,12 @@ export default function QrCode({ url, label, fileName }: Props) {
       {dataUrl ? (
         <img src={dataUrl} alt={`${label} QR`} className="h-36 w-36" />
       ) : (
-        <p className="py-8 text-sm text-neutral-500">{error || t('qrCreating')}</p>
+        <p className="py-8 text-sm text-neutral-600">{t('qrCreating')}</p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-red-800 break-words">
+          {error}
+        </p>
       )}
       <p className="max-w-full text-xs break-all text-neutral-500">{url}</p>
       <div className="flex flex-wrap justify-center gap-2 text-sm">

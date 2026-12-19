@@ -28,11 +28,13 @@ import {
   NoPropertyNotice,
 } from './components/OperatorMenuState'
 import {
+  menuFromHistoryState,
   OPERATOR_MENU_STORAGE_KEY,
   operatorMenuView,
   parseOperatorMenu,
   showsBackToSummary,
 } from './lib/operatorMenu'
+import { appRootUrl } from './lib/basePath'
 import { Badge, SectionCard, StatCard } from './components/dashboardUi'
 import { formatDateTime } from './lib/format'
 import { requestTone } from './lib/dashboardTone'
@@ -169,7 +171,12 @@ function InstallButton() {
   if (!promptEvent) return null
   return (
     <button
-      onClick={() => void promptEvent.prompt()}
+      type="button"
+      onClick={() => {
+        const event = promptEvent
+        setPromptEvent(null)
+        void event.prompt().catch(() => undefined)
+      }}
       className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold"
     >
       {t('installApp')}
@@ -267,12 +274,37 @@ export default function App() {
     page = <CleaningTaskPage />
   } else if (route.kind === 'services' || route.kind === 'myService') {
     page = <GuestExtrasPages kind={route.kind} slug={route.slug} />
-  } else page = <OperatorApp />
+  } else if (route.kind === 'notFound') page = <NotFoundPage />
+  else page = <OperatorApp />
   return (
     <>
       <OfflineBanner />
       <Suspense fallback={<PageFallback />}>{page}</Suspense>
     </>
+  )
+}
+
+function NotFoundPage() {
+  const { t } = useI18n()
+  return (
+    <main className="mx-auto max-w-xl px-4 py-10">
+      <div className="flex items-center justify-between gap-3">
+        <LogoSymbol className="h-6 w-auto text-black" />
+        <LanguageSwitcher />
+      </div>
+      <h1 className="mt-8 text-2xl font-extrabold tracking-tight text-neutral-950 break-words">
+        {t('pageNotFoundTitle')}
+      </h1>
+      <p className="mt-2 text-sm leading-relaxed text-neutral-700 break-words">
+        {t('pageNotFoundBody')}
+      </p>
+      <a
+        href={appRootUrl(window.location.origin)}
+        className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+      >
+        {t('goToHome')}
+      </a>
+    </main>
   )
 }
 
@@ -307,9 +339,13 @@ function OnboardingChecklist({
   published: boolean
 }) {
   const { t, locale } = useI18n()
-  const [dismissed, setDismissed] = useState(
-    () => localStorage.getItem('stay-concierge-onboarding-dismissed') === '1',
-  )
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('stay-concierge-onboarding-dismissed') === '1'
+    } catch {
+      return false
+    }
+  })
   const steps = onboardingSteps({ propertyCount, publicGuideCount, published }, locale)
   const progress = onboardingProgress(steps)
   if (dismissed || progress.complete) return null
@@ -320,7 +356,11 @@ function OnboardingChecklist({
         <button
           type="button"
           onClick={() => {
-            localStorage.setItem('stay-concierge-onboarding-dismissed', '1')
+            try {
+              localStorage.setItem('stay-concierge-onboarding-dismissed', '1')
+            } catch {
+              // 저장소가 막혀 있어도 닫기는 동작한다.
+            }
             setDismissed(true)
           }}
           className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-neutral-600"
@@ -427,6 +467,34 @@ function OperatorApp() {
       return
     }
     window.scrollTo({ top: 0 })
+  }, [opMenu])
+
+  // 브라우저 뒤로/앞으로가 운영자 메뉴 이동을 따라가게 한다.
+  // URL은 바꾸지 않아 인증 해시·새로고침 메뉴 유지와 충돌하지 않는다.
+  const menuFromHistory = useRef(false)
+  const firstHistorySync = useRef(true)
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      menuFromHistory.current = true
+      setOpMenu(menuFromHistoryState(event.state))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+  useEffect(() => {
+    if (menuFromHistory.current) {
+      menuFromHistory.current = false
+      firstHistorySync.current = false
+      return
+    }
+    if (firstHistorySync.current) {
+      firstHistorySync.current = false
+      window.history.replaceState({ opMenu }, '')
+      return
+    }
+    if (menuFromHistoryState(window.history.state) !== opMenu) {
+      window.history.pushState({ opMenu }, '')
+    }
   }, [opMenu])
 
   const demo = !isSupabaseConfigured
@@ -1386,6 +1454,7 @@ function OperatorApp() {
                   <img
                     src={draft.url}
                     alt={t('coverPhotoPreviewAlt', { index: index + 1 })}
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none'
                     }}

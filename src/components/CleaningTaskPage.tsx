@@ -421,7 +421,9 @@ export default function CleaningTaskPage() {
                     <span key={preview.photoId} className="relative block">
                       <img
                         src={preview.url}
-                        alt={preview.name}
+                        alt={kind === 'before' ? t('clnPhotoBefore') : t('clnPhotoAfter')}
+                        loading="lazy"
+                        decoding="async"
                         className="aspect-square w-full rounded-xl border border-neutral-200 object-cover"
                       />
                       {editable && (

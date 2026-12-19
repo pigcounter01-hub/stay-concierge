@@ -102,7 +102,8 @@ textarea:focus {
 
 input::placeholder,
 textarea::placeholder {
-  color: #98a2b3;
+  /* 흰 배경 대비 4.5:1 이상 */
+  color: #667085;
 }
 
 :focus-visible {

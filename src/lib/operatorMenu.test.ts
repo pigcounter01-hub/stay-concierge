@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   OPERATOR_MENUS,
+  menuFromHistoryState,
   menuNeedsProperty,
   operatorMenuView,
   parseOperatorMenu,
@@ -115,5 +116,15 @@ describe('운영자 빈 페이지 회귀 방지', () => {
       "onClick={() => setOpMenu('requests')} className=\"min-h-11 text-sm font-extrabold",
     )
     expect(appSource).toContain("t('dashViewAll')")
+  })
+})
+
+describe('브라우저 뒤로/앞으로 메뉴 복원', () => {
+  it('히스토리 상태의 메뉴를 꺼내고, 모르는 값은 요약으로', () => {
+    expect(menuFromHistoryState({ opMenu: 'requests' })).toBe('requests')
+    expect(menuFromHistoryState({ opMenu: 'nope' })).toBe('summary')
+    expect(menuFromHistoryState(null)).toBe('summary')
+    expect(menuFromHistoryState('requests')).toBe('summary')
+    expect(menuFromHistoryState({})).toBe('summary')
   })
 })

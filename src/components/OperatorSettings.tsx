@@ -127,6 +127,7 @@ export default function OperatorSettings({
             setSettings((prev) => ({ ...prev, notificationEmail: e.target.value }))
           }
           placeholder={t('opsEmailPlaceholder')}
+          aria-label={t('opsEmailPlaceholder')}
           className="w-full rounded-lg border p-3"
         />
         <label className="flex items-start gap-2 text-sm">

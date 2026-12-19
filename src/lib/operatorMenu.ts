@@ -75,3 +75,11 @@ export function parseOperatorMenu(value: string | null | undefined): OperatorMen
     ? (value as OperatorMenu)
     : 'summary'
 }
+
+/** 브라우저 뒤로/앞으로(popstate) 상태에 담긴 메뉴를 꺼낸다. */
+export function menuFromHistoryState(state: unknown): OperatorMenu {
+  if (state && typeof state === 'object' && 'opMenu' in state) {
+    return parseOperatorMenu(String((state as { opMenu?: unknown }).opMenu ?? ''))
+  }
+  return 'summary'
+}

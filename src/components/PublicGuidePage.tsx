@@ -16,7 +16,7 @@ import { appRootUrl } from '../lib/basePath'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import Logo from './Logo'
 import { localizedContent } from '../lib/competitor'
-import { safeExternalUrl } from '../lib/security'
+import { safeExternalUrl, safeImageUrl, safeMailtoHref } from '../lib/security'
 import { hasPublicBasics } from '../lib/propertyBasics'
 import {
   GuideSearch,
@@ -36,7 +36,8 @@ function GuideImage({
 }) {
   const { t } = useI18n()
   const [failed, setFailed] = useState(false)
-  if (failed) {
+  const safeSrc = safeImageUrl(src)
+  if (failed || !safeSrc) {
     return (
       <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700 break-words">
         {t('photoLoadFailed')}
@@ -45,9 +46,10 @@ function GuideImage({
   }
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className={className}
     />
@@ -59,7 +61,9 @@ function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
   const { t } = useI18n()
   const [index, setIndex] = useState(0)
   const [failed, setFailed] = useState<Set<string>>(new Set())
-  const visible = urls.filter((url) => !failed.has(url))
+  const visible = urls
+    .map((url) => safeImageUrl(url))
+    .filter((url): url is string => Boolean(url) && !failed.has(url as string))
   if (visible.length === 0) {
     return urls.length > 0 ? (
       <p className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700 break-words">
@@ -500,12 +504,18 @@ export default function PublicGuidePage({
               <div className="flex flex-wrap items-center gap-x-2">
                 <dt className="font-bold text-neutral-950">{t('publicEmail')}</dt>
                 <dd className="min-w-0">
-                  <a
-                    href={`mailto:${property.basics.operatorEmail}`}
-                    className="inline-flex min-h-11 items-center font-semibold break-all text-blue-900 underline underline-offset-4"
-                  >
-                    {property.basics.operatorEmail}
-                  </a>
+                  {safeMailtoHref(property.basics.operatorEmail) ? (
+                    <a
+                      href={safeMailtoHref(property.basics.operatorEmail) ?? undefined}
+                      className="inline-flex min-h-11 items-center font-semibold break-all text-blue-900 underline underline-offset-4"
+                    >
+                      {property.basics.operatorEmail}
+                    </a>
+                  ) : (
+                    <span className="inline-flex min-h-11 items-center font-semibold break-all">
+                      {property.basics.operatorEmail}
+                    </span>
+                  )}
                 </dd>
               </div>
             )}

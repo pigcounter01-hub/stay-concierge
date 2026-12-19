@@ -522,10 +522,12 @@ export default function MasterPanel({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('mstSearchPlaceholder')}
+          aria-label={t('mstSearchPlaceholder')}
           className="min-h-11 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
         />
         <select
           value={statusFilter}
+          aria-label={t('mstSubscriptionAll')}
           onChange={(e) => setStatusFilter(e.target.value as '' | SubscriptionStatus)}
           className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
         >
@@ -941,6 +943,7 @@ function OperatorDetail({
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <select
             value={status}
+            aria-label={t('mstSubscriptionManual')}
             onChange={(e) => setStatus(e.target.value as SubscriptionStatus)}
             className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
           >
@@ -1035,6 +1038,7 @@ function ReasonInput({
       value={reason}
       onChange={(e) => onReasonChange(e.target.value)}
       placeholder={t('mstReasonPlaceholder')}
+      aria-label={t('mstReasonPlaceholder')}
       maxLength={500}
       className="mt-3 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
     />
@@ -1145,6 +1149,7 @@ function PropertyDetail({
         <h4 className="font-extrabold text-neutral-950">{t('mstEditPropertyTitle')}</h4>
         <input
           value={name}
+          aria-label={t('mstPropertyNamePlaceholder')}
           onChange={(e) => setName(e.target.value)}
           className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
           placeholder={t('mstPropertyNamePlaceholder')}
@@ -1152,6 +1157,7 @@ function PropertyDetail({
         <div className="flex flex-wrap gap-2">
           <select
             value={type}
+            aria-label={t('propertyType')}
             onChange={(e) => setType(e.target.value as PropertyType)}
             className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-[15px] font-semibold"
           >
@@ -1180,6 +1186,7 @@ function PropertyDetail({
         </div>
         <input
           value={contactGuide}
+          aria-label={t('mstContactGuidePlaceholder')}
           onChange={(e) => setContactGuide(e.target.value)}
           className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
           placeholder={t('mstContactGuidePlaceholder')}
@@ -1222,16 +1229,19 @@ function PropertyDetail({
               <div className="mt-2 space-y-2">
                 <input
                   value={contentTitle}
+                  aria-label={t('guideTitlePlaceholder')}
                   onChange={(e) => setContentTitle(e.target.value)}
                   className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
                 />
                 <textarea
                   value={contentBody}
+                  aria-label={t('guideBodyPlaceholder')}
                   onChange={(e) => setContentBody(e.target.value)}
                   rows={3}
                   className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-[15px]"
                 />
                 <select
+                  aria-label={t('mstPublicSetting')}
                   value={contentVisibility}
                   onChange={(e) =>
                     setContentVisibility(e.target.value as 'public' | 'private')
