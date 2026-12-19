@@ -499,6 +499,7 @@ export function ServicesPage({ slug }: { slug: string }) {
         <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{labels.done}</h2>
           <p className="mt-2 text-sm text-neutral-600 break-words">{labels.doneHint}</p>
+          <p className="mt-1 text-sm text-neutral-600 break-words">{t('serviceLinkValidHint')}</p>
           <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm break-all">{doneUrl}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <CopyButton value={doneUrl} label={labels.myService} />
@@ -676,6 +677,13 @@ export function MyServicePage({ slug }: { slug: string }) {
           {status.createdAt && (
             <p className="mt-3 text-xs text-neutral-600 break-words">
               {formatDateTime(status.createdAt, locale)}
+            </p>
+          )}
+          {status.expiresAt && (
+            <p className="mt-1 text-xs text-neutral-600 break-words">
+              {t('serviceLinkExpiresAt', {
+                dateTime: formatDateTime(status.expiresAt, locale),
+              })}
             </p>
           )}
         </section>
