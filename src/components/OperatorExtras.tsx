@@ -15,6 +15,7 @@ import {
   fetchServiceItems,
   fetchServiceRequests,
   revokeReservation,
+  revokeServiceRequest,
   saveLocalPlace,
   saveMessageTemplate,
   saveServiceItem,
@@ -678,6 +679,8 @@ function ServicesSection({
   const [isActive, setIsActive] = useState(true)
   const formRef = useRef<HTMLFormElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  // 확인 링크 만료 판정 기준 시각 (렌더 중 Date.now() 호출 방지)
+  const [now] = useState(() => Date.now())
 
   function reset() {
     setEditingId(null)
@@ -913,9 +916,44 @@ function ServicesSection({
             {request.note && (
               <p className="mt-1 text-sm whitespace-pre-wrap break-words">{request.note}</p>
             )}
-            <p className="mt-1 text-xs text-neutral-500 break-words">
+            <p className="mt-1 text-xs text-neutral-600 break-words">
               {t('opxRequestReceivedAt', { dateTime: formatDateTime(request.createdAt, locale) })}
             </p>
+            {request.revokedAt ? (
+              <p className="mt-1 text-xs font-semibold text-red-700 break-words">
+                {t('opxServiceLinkRevoked')}
+              </p>
+            ) : request.expiresAt &&
+              Date.parse(request.expiresAt) <= now ? (
+              <p className="mt-1 text-xs font-semibold text-neutral-600 break-words">
+                {t('opxServiceLinkExpired')}
+              </p>
+            ) : request.expiresAt ? (
+              <p className="mt-1 text-xs text-neutral-600 break-words">
+                {t('opxServiceLinkExpiresAt', {
+                  dateTime: formatDateTime(request.expiresAt, locale),
+                })}
+              </p>
+            ) : null}
+            {!request.revokedAt &&
+              !(request.expiresAt && Date.parse(request.expiresAt) <= now) && (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    disabled={busy || demo}
+                    onClick={() => {
+                      if (!window.confirm(t('opxRevokeServiceLinkConfirm'))) return
+                      void run(async () => {
+                        await revokeServiceRequest(request.id)
+                        await reload()
+                      }, t('opxServiceLinkRevokedDone'))
+                    }}
+                    className={`${buttonClass} text-red-700`}
+                  >
+                    {t('opxRevokeServiceLink')}
+                  </button>
+                </div>
+              )}
             {request.status === 'pending' && (
               <div className="mt-3">
                 <div className="flex flex-wrap gap-2">

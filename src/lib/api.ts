@@ -1822,9 +1822,15 @@ export interface ServiceRequest {
   status: ServiceRequestStatus
   createdAt: string
   decidedAt: string | null
+  /** 확인 링크 만료 시각. 마이그레이션 적용 전 조회에서는 null */
+  expiresAt: string | null
+  /** 확인 링크 폐기 시각. 폐기되지 않았으면 null */
+  revokedAt: string | null
 }
 
 const SERVICE_REQUEST_COLUMNS =
+  'id,property_id,service_item_id,guest_label,note,status,created_at,decided_at,expires_at,revoked_at'
+const SERVICE_REQUEST_COLUMNS_LEGACY =
   'id,property_id,service_item_id,guest_label,note,status,created_at,decided_at'
 
 function toServiceRequest(row: Record<string, unknown>): ServiceRequest {
@@ -1837,6 +1843,8 @@ function toServiceRequest(row: Record<string, unknown>): ServiceRequest {
     status: (row.status as ServiceRequestStatus) ?? 'pending',
     createdAt: (row.created_at as string) ?? '',
     decidedAt: (row.decided_at as string | null) ?? null,
+    expiresAt: (row.expires_at as string | null) ?? null,
+    revokedAt: (row.revoked_at as string | null) ?? null,
   }
 }
 
@@ -1886,6 +1894,8 @@ export interface ServiceRequestStatusView {
   note: string
   createdAt: string
   decidedAt: string | null
+  /** 확인 링크 만료 시각. 마이그레이션 적용 전 조회에서는 null */
+  expiresAt: string | null
   propertyName: string
   propertySlug: string
   serviceName: string
@@ -1912,6 +1922,7 @@ export async function fetchServiceRequestStatus(
     note: (row.note as string) ?? '',
     createdAt: (row.created_at as string) ?? '',
     decidedAt: (row.decided_at as string | null) ?? null,
+    expiresAt: (row.expires_at as string | null) ?? null,
     propertyName: (row.property_name as string) ?? '',
     propertySlug: (row.property_slug as string) ?? slug,
     serviceName: (row.service_item_name as string) ?? '',
@@ -1925,14 +1936,28 @@ export async function fetchServiceRequests(
   propertyIds: string[],
 ): Promise<ServiceRequest[]> {
   if (propertyIds.length === 0) return []
-  const { data, error } = await client()
-    .from('service_requests')
-    .select(SERVICE_REQUEST_COLUMNS)
-    .in('property_id', propertyIds)
-    .order('created_at', { ascending: false })
-    .limit(200)
+  const query = (columns: string) =>
+    client()
+      .from('service_requests')
+      .select(columns)
+      .in('property_id', propertyIds)
+      .order('created_at', { ascending: false })
+      .limit(200)
+  let { data, error } = await query(SERVICE_REQUEST_COLUMNS)
+  if (error) {
+    // 만료·폐기 마이그레이션(20261219020000) 적용 전이면 링크 상태만 빠지고 목록은 보인다.
+    ;({ data, error } = await query(SERVICE_REQUEST_COLUMNS_LEGACY))
+  }
   if (error) throw new Error(error.message)
   return (data as unknown as Array<Record<string, unknown>>).map(toServiceRequest)
+}
+
+/** 운영자: 본인 숙소 신청의 확인 링크를 폐기한다. 서버 RPC가 소유권을 검증한다. */
+export async function revokeServiceRequest(requestId: string): Promise<void> {
+  const { error } = await client().rpc('revoke_service_request', {
+    p_id: requestId,
+  })
+  if (error) throw new Error(error.message)
 }
 
 /** 운영자 승인·거절: 서버 RPC가 소유권과 상태 전이(대기 중만)를 검증한다. */
