@@ -177,4 +177,66 @@ begin
 end;
 $$;
 
+-- 자격 완화(080000)가 빠뜨린 노쇼 쓰기 제한을 복원하고 안내 문구를 새 기준으로 맞춘다.
+create or replace function public.community_assert_verified()
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception '로그인이 필요합니다.';
+  end if;
+  if public.is_operator_suspended(v_uid) then
+    raise exception '정지된 계정은 커뮤니티를 이용할 수 없습니다.';
+  end if;
+  if not public.community_is_verified(v_uid) then
+    raise exception '숙소를 등록하고 기본 정보(운영자 이름·주소·핸드폰)를 입력한 운영자만 이용할 수 있습니다.';
+  end if;
+  if (
+    select count(*) from public.community_noshow_reports
+    where reported_id = v_uid
+  ) >= 3 then
+    raise exception '노쇼가 3회 이상 누적되어 커뮤니티 글쓰기·지원이 제한됐어요. 관리자에게 문의해 주세요.';
+  end if;
+  return v_uid;
+end;
+$$;
+
+revoke execute on function public.community_assert_verified()
+  from public, anon, authenticated;
+
+create or replace function public.community_assert_viewer()
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception '로그인이 필요합니다.';
+  end if;
+  if public.is_master_aal2() then
+    return v_uid;
+  end if;
+  if public.is_operator_suspended(v_uid) then
+    raise exception '정지된 계정은 커뮤니티를 이용할 수 없습니다.';
+  end if;
+  if not public.community_is_verified(v_uid) then
+    raise exception '숙소를 등록하고 기본 정보(운영자 이름·주소·핸드폰)를 입력한 운영자만 이용할 수 있습니다.';
+  end if;
+  return v_uid;
+end;
+$$;
+
+revoke execute on function public.community_assert_viewer()
+  from public, anon, authenticated;
+
 commit;

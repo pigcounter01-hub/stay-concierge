@@ -151,6 +151,9 @@ describe('지점 마이그레이션', () => {
     expect(fn).toContain('operator_name')
     expect(fn).toContain('address_area')
     expect(fn).toContain('operator_phone')
+    // 자격 완화가 빠뜨린 노쇼 쓰기 제한 복원 + 옛 안내 문구 제거
+    expect(migration).toContain('community_noshow_reports')
+    expect(migration).not.toContain('숙소를 1개 이상 발행한')
   })
 
   it('분할본이 250줄 이하이고 순서가 적혀 있다', () => {
