@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { CLEANING_LIST_LIMIT } from './listLimit'
 import {
   CLEANING_PHOTOS_BUCKET,
   normalizeChecklist,
@@ -82,7 +83,7 @@ export async function fetchCleaningJobs(propertyIds: string[]): Promise<Cleaning
     .select(JOB_COLUMNS)
     .in('property_id', propertyIds)
     .order('scheduled_at', { ascending: false })
-    .limit(500)
+    .limit(CLEANING_LIST_LIMIT)
   if (error) throw new Error(error.message)
   return (data as CleaningJobRow[]).map(toJob)
 }

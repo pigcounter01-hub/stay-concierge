@@ -1262,6 +1262,16 @@ const en: Record<MessageKey, string> = {
   clnTaskProgress: "Checklist {done}/{total}",
   mpCleaningTitle: "Cleaning jobs (sample)",
   mpCleaningHint: "Sample of cleaning jobs assigned by operators and their submission status.",
+  listTruncatedNotice: 'Showing only the latest {count}. There may be more.',
+  propertyLimitReached: 'You have reached your property limit ({limit}), so you cannot add a new property. Existing properties keep working.',
+  propertyLimitUsage: '{count} properties / limit {limit}',
+  clearSearch: 'Clear search',
+  logoAria: 'Stay Concierge',
+  validateCancelReasonMin: 'Please enter a cancellation reason of at least 2 characters.',
+  validateCancelReasonMax: 'Cancellation reason must be 500 characters or fewer.',
+  reservationTooFar: 'Reservations can only be registered within 10 years from today.',
+  validateCheckoutItemNotAllowed: 'Only checkout items registered for this property can be selected.',
+  backgroundLoadFailed: 'Some information could not be refreshed. What you see may be from the previous load.',
 }
 
 

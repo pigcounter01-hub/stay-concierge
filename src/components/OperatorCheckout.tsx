@@ -32,6 +32,8 @@ import { checkAndMarkCooldown } from '../lib/rateLimit'
 import { boardSummary } from '../lib/boardFeatures'
 import { useI18n } from '../lib/i18n'
 import { messageText } from '../lib/messageText'
+import ListTruncatedNotice from './ListNotice'
+import { CHECKOUT_LIST_LIMIT, LIST_LIMIT } from '../lib/listLimit'
 
 const errorMessage = friendlyErrorMessage
 
@@ -129,7 +131,7 @@ export default function OperatorCheckout({
     if (busy || !canTransitionCheckout(report.status, status)) return
     const reason = (cancelReasons[report.id] ?? '').trim()
     if (status === 'cancelled') {
-      const error = validateCheckoutCancel(reason)
+      const error = validateCheckoutCancel(reason, locale)
       if (error) {
         setMessage(
           reason.length > 500
@@ -209,6 +211,8 @@ export default function OperatorCheckout({
         ) : undefined}
       </Toast>
       {loading && <p className="mt-3 text-sm text-neutral-600">{t('opcLoading')}</p>}
+      <ListTruncatedNotice count={reports.length} limit={CHECKOUT_LIST_LIMIT} />
+      <ListTruncatedNotice count={feedback.length} limit={LIST_LIMIT} />
 
       <h3 className="mt-5 font-bold break-words">{t('opcCheckoutBoardTitle')}</h3>
       <p className="mt-1 text-sm text-neutral-600">{t('opcCheckoutNotice')}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchPublicGuide, recordSelfHelp, type PublicGuide } from '../lib/api'
 import { requestFormUrl, requestTypeForCategory } from '../lib/requests'
 import {
@@ -18,6 +18,9 @@ import Logo from './Logo'
 import { localizedContent } from '../lib/competitor'
 import { safeExternalUrl, safeImageUrl, safeMailtoHref } from '../lib/security'
 import { hasPublicBasics } from '../lib/propertyBasics'
+import { guideCategoryLabel } from '../lib/categories'
+import { withLoadTimeout } from '../lib/loadTimeout'
+import { LoadingSpinner } from './ListNotice'
 import {
   GuideSearch,
   LocalPlacesSection,
@@ -151,6 +154,22 @@ export default function PublicGuidePage({
   const [error, setError] = useState(false)
   const [selfHelp, setSelfHelp] = useState<'resolved' | 'unresolved' | ''>('')
   const [category, setCategory] = useState('')
+  // 샘플은 /g/sample/... 로 이탈하지 않고 같은 화면 안에서 상세를 연다.
+  // 언어 상태가 그대로 유지되고, 돌아올 때 스크롤 위치를 복원한다.
+  const [sampleContentId, setSampleContentId] = useState<string | null>(null)
+  const sampleScrollY = useRef(0)
+  const effectiveContentId = sample ? (sampleContentId ?? undefined) : contentId
+
+  function openSampleContent(id: string) {
+    sampleScrollY.current = window.scrollY
+    setSelfHelp('')
+    setSampleContentId(id)
+    window.scrollTo({ top: 0 })
+  }
+  function closeSampleContent() {
+    setSampleContentId(null)
+    requestAnimationFrame(() => window.scrollTo({ top: sampleScrollY.current }))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -161,7 +180,7 @@ export default function PublicGuidePage({
       : isSupabaseConfigured
         ? fetchPublicGuide(slug)
         : Promise.resolve(loadDemoGuide(slug))
-    load
+    withLoadTimeout(load)
       .then((result) => {
         if (!cancelled) setGuide(result)
       })
@@ -176,13 +195,22 @@ export default function PublicGuidePage({
     }
   }, [slug, sample])
 
+  useEffect(() => {
+    if (!guide) return
+    const previous = document.title
+    document.title = `${guide.property.name} · Stay Concierge`
+    return () => {
+      document.title = previous
+    }
+  }, [guide])
+
   if (loading) {
     return (
       <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
-        <p className="mt-4 text-sm text-neutral-600">{t('loadingGuide')}</p>
+        <LoadingSpinner label={t('loadingGuide')} />
       </main>
     )
   }
@@ -220,30 +248,48 @@ export default function PublicGuidePage({
 
   const { property, contents, wifi, localPlaces, serviceItems, translations } = guide
   const origin = window.location.origin
-  const selected = contentId ? contents.find((c) => c.id === contentId) : undefined
+  const selected = effectiveContentId ? contents.find((c) => c.id === effectiveContentId) : undefined
   const selectedText = selected
     ? localizedContent(selected, translations.filter((row) => row.contentId === selected.id), locale)
     : null
 
-  if (contentId) {
+  if (effectiveContentId) {
     return (
       <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
         <div className="flex items-center justify-between gap-3">
-          <a
-            href={guideUrl(origin, slug)}
-            aria-label={t('backToGuide')}
-            className="inline-flex min-h-11 items-center text-sm underline break-words"
-          >
-            {locale === 'ko'
-              ? `← ${property.name} ${t('backToGuide')}`
-              : `← ${t('backToGuide')} · ${property.name}`}
-          </a>
+          {sample ? (
+            <button
+              type="button"
+              onClick={closeSampleContent}
+              aria-label={t('backToGuide')}
+              className="inline-flex min-h-11 items-center text-sm underline break-words"
+            >
+              {locale === 'ko'
+                ? `← ${property.name} ${t('backToGuide')}`
+                : `← ${t('backToGuide')} · ${property.name}`}
+            </button>
+          ) : (
+            <a
+              href={guideUrl(origin, slug)}
+              aria-label={t('backToGuide')}
+              className="inline-flex min-h-11 items-center text-sm underline break-words"
+            >
+              {locale === 'ko'
+                ? `← ${property.name} ${t('backToGuide')}`
+                : `← ${t('backToGuide')} · ${property.name}`}
+            </a>
+          )}
           <LanguageSwitcher />
         </div>
+        {sample && (
+          <p role="note" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 break-words">
+            {t('sampleNotice')}
+          </p>
+        )}
         {selected ? (
           <article className="mt-4">
             <p className="text-sm font-semibold text-neutral-500 break-words">
-              {selected.category}
+              {guideCategoryLabel(selected.category, t)}
             </p>
             <h1 className="mt-1 text-2xl font-bold break-words">
               {selectedText?.title ?? selected.title}
@@ -312,6 +358,11 @@ export default function PublicGuidePage({
                   >
                     {t('resolved')}
                   </button>
+                  {sample ? (
+                    <span className="inline-flex min-h-11 items-center rounded-lg border border-dashed px-4 py-2 font-semibold text-neutral-600 break-words" aria-disabled="true">
+                      {t('sampleActionDisabled')}
+                    </span>
+                  ) : (
                   <a
                     href={requestFormUrl(
                       origin,
@@ -333,6 +384,7 @@ export default function PublicGuidePage({
                   >
                     {t('unresolvedRequest')}
                   </a>
+                  )}
                 </div>
               )}
               <p className="mt-3 text-xs text-neutral-500 break-words">{t('emergency')}</p>
@@ -525,7 +577,7 @@ export default function PublicGuidePage({
 
       <WifiCard wifi={wifi} />
 
-      <GuideSearch slug={slug} contents={contents} translations={translations} sample={sample} />
+      <GuideSearch slug={slug} contents={contents} translations={translations} sample={sample} onSelectSample={sample ? openSampleContent : undefined} />
 
       {priority.length > 0 && (
         <section id="frequent-guides" className="mt-6 scroll-mt-4">
@@ -536,12 +588,13 @@ export default function PublicGuidePage({
               return (
                 <a
                   key={item.id}
-                  href={guideContentUrl(origin, slug, item.id)}
+                  href={sample ? '#sample-guide' : guideContentUrl(origin, slug, item.id)}
+                  onClick={sample ? (e) => { e.preventDefault(); openSampleContent(item.id) } : undefined}
                   aria-label={text.title}
                   className="min-h-11 rounded-xl border p-3 break-words"
                 >
                   <span className="text-xs font-semibold text-neutral-500 break-words">
-                    {item.category}
+                    {guideCategoryLabel(item.category, t)}
                   </span>
                   <span className="mt-1 block font-semibold break-words">{text.title}</span>
                 </a>
@@ -586,7 +639,7 @@ export default function PublicGuidePage({
                   category === c ? 'bg-neutral-900 text-white' : ''
                 }`}
               >
-                {c || t('allCategories')}
+                {c ? guideCategoryLabel(c, t) : t('allCategories')}
               </button>
             ))}
           </div>
@@ -607,12 +660,13 @@ export default function PublicGuidePage({
               return (
                 <li key={item.id}>
                   <a
-                    href={guideContentUrl(origin, slug, item.id)}
+                    href={sample ? '#sample-guide' : guideContentUrl(origin, slug, item.id)}
+                    onClick={sample ? (e) => { e.preventDefault(); openSampleContent(item.id) } : undefined}
                     aria-label={text.title}
                     className="block min-h-11 rounded-xl border p-3 break-words"
                   >
                     <span className="text-xs font-semibold text-neutral-500 break-words">
-                      {item.category}
+                      {guideCategoryLabel(item.category, t)}
                     </span>
                     <span className="mt-0.5 block font-semibold break-words">
                       {text.title}

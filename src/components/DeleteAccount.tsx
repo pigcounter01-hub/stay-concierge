@@ -1,7 +1,13 @@
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import { useState, type FormEvent } from 'react'
 import { DELETE_CONFIRMATION_TEXT, validateDeleteConfirmation } from '../lib/auth'
-import { DEMO_CONTENTS_KEY, DEMO_PROPERTIES_KEY } from '../lib/demoGuide'
+import {
+  DEMO_ACCESS_KEY,
+  DEMO_CONTENTS_KEY,
+  DEMO_PROPERTIES_KEY,
+} from '../lib/demoGuide'
+import { DEMO_REQUESTS_KEY } from '../lib/demoRequests'
+import { DEMO_CHECKOUT_KEY, DEMO_FEEDBACK_KEY } from '../lib/demoCheckout'
 import type { Role } from '../lib/master'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
@@ -43,8 +49,18 @@ export default function DeleteAccount({
     }
     if (demo) {
       // 데모 모드에는 서버 계정이 없어 브라우저에 저장된 데모 데이터만 지운다.
-      localStorage.removeItem(DEMO_PROPERTIES_KEY)
-      localStorage.removeItem(DEMO_CONTENTS_KEY)
+      for (const key of [
+        DEMO_PROPERTIES_KEY,
+        DEMO_CONTENTS_KEY,
+        DEMO_ACCESS_KEY,
+        DEMO_REQUESTS_KEY,
+        DEMO_CHECKOUT_KEY,
+        DEMO_FEEDBACK_KEY,
+        'stay-concierge-demo-settings',
+        'stay-concierge-onboarding-dismissed',
+      ]) {
+        localStorage.removeItem(key)
+      }
       onDeleted()
       return
     }

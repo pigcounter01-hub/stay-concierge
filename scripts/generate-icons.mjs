@@ -120,14 +120,14 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc])
 }
 
-function encodePng(size, rgba) {
+function encodePng(size, rgba, height = size) {
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(size, 0)
-  ihdr.writeUInt32BE(size, 4)
+  ihdr.writeUInt32BE(height, 4)
   ihdr[8] = 8 // bit depth
   ihdr[9] = 6 // RGBA
-  const raw = Buffer.alloc(size * (size * 4 + 1))
-  for (let y = 0; y < size; y++) {
+  const raw = Buffer.alloc(height * (size * 4 + 1))
+  for (let y = 0; y < height; y++) {
     raw[y * (size * 4 + 1)] = 0
     rgba.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4)
   }
@@ -184,8 +184,35 @@ function renderIcon(size) {
   return encodePng(size, rgba)
 }
 
+/** OG 이미지(1200x630): 검은 배경 + 가운데 흰 심볼. SVG OG는 일부 플랫폼이 못 읽어 PNG로 만든다. */
+function renderOgImage() {
+  const W = 1200
+  const H = 630
+  const rgba = Buffer.alloc(W * H * 4)
+  const polys = symbolPolygons()
+  const scale = 4.4
+  const ox = W / 2 - 32 * scale
+  const oy = H / 2 - 52 * scale
+  for (let y = 0; y < H; y++) {
+    const crossings = scanlineCrossings(polys, (y + 0.5 - oy) / scale)
+    for (let x = 0; x < W; x++) {
+      const lx = (x + 0.5 - ox) / scale
+      let inside = false
+      for (const c of crossings) {
+        if (lx < c) inside = !inside
+      }
+      const i = (y * W + x) * 4
+      const v = inside ? 255 : 0
+      rgba[i] = rgba[i + 1] = rgba[i + 2] = v
+      rgba[i + 3] = 255
+    }
+  }
+  return encodePng(W, rgba, H)
+}
+
 mkdirSync(join(root, 'public'), { recursive: true })
+writeFileSync(join(root, 'public', 'og-image.png'), renderOgImage())
 for (const size of [192, 512]) {
   writeFileSync(join(root, 'public', `icon-${size}.png`), renderIcon(size))
 }
-console.log('CI icons generated: icon-192.png, icon-512.png')
+console.log('CI icons generated: icon-192.png, icon-512.png, og-image.png')

@@ -17,6 +17,7 @@ import {
 } from './guidePhoto'
 import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
 import { parseLogCounts, type LogCounts, type LogKind } from './logPurge'
+import { CHECKOUT_LIST_LIMIT, LIST_LIMIT } from './listLimit'
 import {
   cleanPropertyBasics,
   EMPTY_PUBLIC_BASICS,
@@ -1018,6 +1019,31 @@ export async function fetchMyProfile(userId: string): Promise<MyProfile | null> 
   }
 }
 
+export interface MySubscription {
+  status: string
+  propertyLimit: number
+  expiresAt: string | null
+}
+
+/** 본인 구독(숙소 한도 포함). RLS로 본인 행만 조회된다. */
+export async function fetchMySubscription(
+  userId: string,
+): Promise<MySubscription | null> {
+  const { data, error } = await client()
+    .from('subscriptions')
+    .select('status,property_limit,expires_at')
+    .eq('owner_id', userId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const row = data as Record<string, unknown>
+  return {
+    status: (row.status as string) ?? 'TRIAL',
+    propertyLimit: Number(row.property_limit ?? 1),
+    expiresAt: (row.expires_at as string | null) ?? null,
+  }
+}
+
 export interface OperatorSettings {
   notificationEmail: string
   emailNotificationsEnabled: boolean
@@ -1139,7 +1165,7 @@ export async function fetchNotificationDeliveryStatus(): Promise<{
       .from('notification_logs')
       .select(columns)
       .order('created_at', { ascending: false })
-      .limit(200)
+      .limit(LIST_LIMIT)
   const [logsFirst, dueResult, failedResult] = await Promise.all([
     logsQuery(NOTIFICATION_LOG_COLUMNS),
     
@@ -1487,7 +1513,7 @@ export async function fetchMyCheckoutReports(
     .select(CHECKOUT_COLUMNS)
     .in('property_id', propertyIds)
     .order('created_at', { ascending: false })
-    .limit(100)
+    .limit(CHECKOUT_LIST_LIMIT)
   if (error) throw new Error(error.message)
   return (data as CheckoutReportRow[]).map(toCheckoutReport)
 }
@@ -1560,7 +1586,7 @@ export async function fetchMyFeedback(propertyIds: string[]): Promise<Feedback[]
     )
     .in('property_id', propertyIds)
     .order('created_at', { ascending: false })
-    .limit(200)
+    .limit(LIST_LIMIT)
   if (error) throw new Error(error.message)
   return (data as FeedbackRow[]).map((row) => ({
     id: row.id,
@@ -1645,7 +1671,7 @@ export interface MasterPropertyListItem {
 /** 관리자 전체 숙소 목록. 상세 열람은 masterGetProperty가 감사 로그를 남긴다. */
 export async function masterListProperties(
   search = '',
-  limit = 200,
+  limit = LIST_LIMIT,
 ): Promise<MasterPropertyListItem[]> {
   const { data, error } = await client().rpc('master_list_properties', {
     p_search: search,
@@ -1673,7 +1699,7 @@ export interface MasterRequestList {
 /** 관리자 전체 도움 요청 목록 + 전체 기준 미처리 수. */
 export async function masterListRequests(
   status: '' | RequestStatus = '',
-  limit = 200,
+  limit = LIST_LIMIT,
 ): Promise<MasterRequestList> {
   const { data, error } = await client().rpc('master_list_requests', {
     p_status: status,
@@ -1966,7 +1992,7 @@ export async function fetchServiceRequests(
       .select(columns)
       .in('property_id', propertyIds)
       .order('created_at', { ascending: false })
-      .limit(200)
+      .limit(LIST_LIMIT)
   let { data, error } = await query(SERVICE_REQUEST_COLUMNS)
   if (error) {
     // 만료·폐기 마이그레이션(20261219020000) 적용 전이면 링크 상태만 빠지고 목록은 보인다.
@@ -2031,7 +2057,7 @@ export async function fetchReservations(propertyId: string): Promise<Reservation
     .select(RESERVATION_COLUMNS)
     .eq('property_id', propertyId)
     .order('checkin_at', { ascending: false })
-    .limit(200)
+    .limit(LIST_LIMIT)
   if (error) throw new Error(error.message)
   return (data as unknown as Array<Record<string, unknown>>).map(toReservation)
 }
@@ -2254,7 +2280,7 @@ export async function fetchScheduledMessages(
     .select(SCHEDULED_MESSAGE_COLUMNS)
     .in('reservation_id', reservationIds)
     .order('send_at', { ascending: true })
-    .limit(200)
+    .limit(LIST_LIMIT)
   if (error) throw new Error(error.message)
   return (data as unknown as Array<Record<string, unknown>>).map((row) => ({
     id: row.id as string,

@@ -34,6 +34,7 @@ import {
   TableHead,
 } from './dashboardUi'
 import MasterShell from './MasterShell'
+import { useMasterMenu } from './useMasterMenu'
 import LogPurgePanel from './LogPurgePanel'
 import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 import { CLEANING_STATUS_LABEL_KEYS, cleaningTone } from '../lib/cleaning'
@@ -45,7 +46,7 @@ import { CLEANING_STATUS_LABEL_KEYS, cleaningTone } from '../lib/cleaning'
  */
 export default function MasterPreviewPage() {
   const { locale, t } = useI18n()
-  const [menu, setMenu] = useState<MasterMenu>('summary')
+  const [menu, setMenu] = useMasterMenu()
   // 새 알림 강조 미리보기: 메뉴를 열면 원래색으로 돌아간다.
   const [sampleNew, setSampleNew] = useState<Partial<Record<MasterMenu, number>>>({
     operators: 1,
@@ -59,8 +60,8 @@ export default function MasterPreviewPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | SubscriptionStatus>('')
   const [requestFilter, setRequestFilter] = useState('')
-  const [operator, setOperator] = useState<PreviewOperator | null>(SAMPLE_OPERATORS[0])
-  const [property, setProperty] = useState<PreviewProperty | null>(
+  const [selectedOperator, setOperator] = useState<PreviewOperator | null>(SAMPLE_OPERATORS[0])
+  const [selectedProperty, setProperty] = useState<PreviewProperty | null>(
     SAMPLE_OPERATORS[0]?.properties[0] ?? null,
   )
 
@@ -68,6 +69,16 @@ export default function MasterPreviewPage() {
     () => filterPreviewOperators(SAMPLE_OPERATORS, search, statusFilter),
     [search, statusFilter],
   )
+  // 검색·필터 결과에 없는 운영자 상세가 남아 있지 않게 동기화한다.
+  const operator =
+    operators.find((op) => op.id === selectedOperator?.id) ??
+    operators[0] ??
+    null
+  const property =
+    operator?.properties.find((prop) => prop.id === selectedProperty?.id) ??
+    operator?.properties[0] ??
+    null
+
   const stats = useMemo(() => previewStats(SAMPLE_OPERATORS), [])
   const allProperties = useMemo(
     () =>

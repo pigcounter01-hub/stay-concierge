@@ -1259,6 +1259,16 @@ export const ko = {
   clnTaskProgress: "체크리스트 {done}/{total}",
   mpCleaningTitle: "청소 일정 (샘플)",
   mpCleaningHint: "운영자가 배정한 청소 업무와 완료 제출 상태를 보여주는 샘플입니다.",
+  listTruncatedNotice: '최근 {count}건만 표시하고 있어요. 전체가 더 있을 수 있습니다.',
+  propertyLimitReached: '숙소 한도({limit}개)에 도달해 새 숙소를 만들 수 없어요. 기존 숙소는 그대로 이용할 수 있습니다.',
+  propertyLimitUsage: '숙소 {count}개 / 한도 {limit}개',
+  clearSearch: '검색 초기화',
+  logoAria: 'Stay Concierge 스테이 컨시어지',
+  validateCancelReasonMin: '취소 사유를 2자 이상 입력해 주세요.',
+  validateCancelReasonMax: '취소 사유는 500자 이하로 입력해 주세요.',
+  reservationTooFar: '예약은 오늘부터 10년 이내 날짜만 등록할 수 있어요.',
+  validateCheckoutItemNotAllowed: '숙소에 등록된 퇴실 항목만 선택할 수 있어요.',
+  backgroundLoadFailed: '일부 정보를 새로 불러오지 못했어요. 화면의 내용은 이전 조회 결과일 수 있습니다.',
 } as const
 
 export type MessageKey = keyof typeof ko

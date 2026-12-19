@@ -55,11 +55,18 @@ export function parseCheckoutItemsText(text: string): string[] {
 }
 
 export function validateCheckoutReport(
-  input: { checkedItems: string[]; note: string },
+  input: { checkedItems: string[]; note: string; allowedItems?: string[] },
   locale: Locale = 'ko',
 ): string | null {
   const m = getMessages(locale)
   if (input.checkedItems.length === 0) return m.validateCheckoutItemRequired
+  // 숙소에 등록된 항목만 받는다(임의 항목 주입 차단, 서버 트리거와 같은 규칙).
+  if (
+    input.allowedItems &&
+    input.checkedItems.some((item) => !input.allowedItems!.includes(item))
+  ) {
+    return m.validateCheckoutItemNotAllowed
+  }
   if (input.checkedItems.length > MAX_CHECKOUT_ITEMS) {
     return m.validateCheckoutItemMax.replace('{max}', String(MAX_CHECKOUT_ITEMS))
   }
@@ -98,10 +105,14 @@ export function canTransitionCheckout(
   return from === 'reported' && (to === 'confirmed' || to === 'cancelled')
 }
 
-export function validateCheckoutCancel(reason: string): string | null {
+export function validateCheckoutCancel(
+  reason: string,
+  locale: Locale = 'ko',
+): string | null {
+  const m = getMessages(locale)
   const trimmed = reason.trim()
-  if (trimmed.length < 2) return '취소 사유를 2자 이상 입력해 주세요.'
-  if (trimmed.length > 500) return '취소 사유는 500자 이하로 입력해 주세요.'
+  if (trimmed.length < 2) return m.validateCancelReasonMin
+  if (trimmed.length > 500) return m.validateCancelReasonMax
   return null
 }
 

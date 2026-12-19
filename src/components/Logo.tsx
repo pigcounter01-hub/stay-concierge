@@ -1,3 +1,5 @@
+import { useI18n } from '../lib/i18n'
+
 /**
  * Stay Concierge CI 로고.
  * 심볼: 검은 모자 + 대문자 B(Butler) + 나비넥타이. 흑백 미니멀.
@@ -66,6 +68,7 @@ export default function Logo({
   showKorean?: boolean
   className?: string
 }) {
+  const { t } = useI18n()
   const s = SIZES[size]
   const color = tone === 'light' ? 'text-white' : 'text-black'
   const subColor = tone === 'light' ? 'text-neutral-300' : 'text-[#4A4A4A]'
@@ -74,7 +77,7 @@ export default function Logo({
     <span
       className={`inline-flex items-center gap-3 ${color} ${className}`}
       role="img"
-      aria-label="Stay Concierge 스테이 컨시어지"
+      aria-label={t('logoAria')}
     >
       <LogoSymbol className={`${s.symbol} shrink-0`} />
       <span aria-hidden="true" className={`w-px self-stretch ${divider}`} />

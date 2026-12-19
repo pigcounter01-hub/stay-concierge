@@ -1261,6 +1261,16 @@ const zh: Record<MessageKey, string> = {
   clnTaskProgress: "检查清单 {done}/{total}",
   mpCleaningTitle: "清洁任务（示例）",
   mpCleaningHint: "展示运营者分配的清洁任务及其提交状态的示例。",
+  listTruncatedNotice: '仅显示最近的 {count} 条，可能还有更多。',
+  propertyLimitReached: '已达到房源上限（{limit} 个），无法新增房源。现有房源可继续使用。',
+  propertyLimitUsage: '房源 {count} 个 / 上限 {limit} 个',
+  clearSearch: '清除搜索',
+  logoAria: 'Stay Concierge',
+  validateCancelReasonMin: '请输入至少 2 个字的取消原因。',
+  validateCancelReasonMax: '取消原因请控制在 500 字以内。',
+  reservationTooFar: '预约只能登记今天起 10 年以内的日期。',
+  validateCheckoutItemNotAllowed: '只能选择该房源已登记的退房项目。',
+  backgroundLoadFailed: '部分信息未能刷新，当前显示的可能是上次加载的结果。',
 }
 
 

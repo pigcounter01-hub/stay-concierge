@@ -11,7 +11,7 @@ interface Props {
 
 /** 숙소/가전 QR. 인쇄용 PNG 다운로드와 인쇄를 제공한다. */
 export default function QrCode({ url, label, fileName }: Props) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [dataUrl, setDataUrl] = useState('')
   const [error, setError] = useState('')
 
@@ -40,8 +40,8 @@ export default function QrCode({ url, label, fileName }: Props) {
     // label에는 숙소명·안내 제목 같은 사용자 입력이 들어가므로 반드시 이스케이프한다.
     const safeLabel = escapeHtml(label)
     win.document.write(
-      `<html><head><title>${safeLabel}</title></head><body style="text-align:center;font-family:sans-serif">` +
-        `<h1>${safeLabel}</h1><img src="${escapeHtml(dataUrl)}" style="width:320px;height:320px" />` +
+      `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><title>${safeLabel}</title></head><body style="text-align:center;font-family:sans-serif">` +
+        `<h1>${safeLabel}</h1><img src="${escapeHtml(dataUrl)}" alt="${safeLabel} QR" style="width:320px;height:320px" />` +
         `<p>${escapeHtml(url)}</p><script>window.onload=()=>window.print()</script></body></html>`,
     )
     win.document.close()

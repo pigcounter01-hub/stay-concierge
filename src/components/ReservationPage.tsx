@@ -8,6 +8,8 @@ import { guideUrl, servicesUrl } from '../lib/publicGuide'
 import { isTokenFormat, requestFormUrl } from '../lib/requests'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { CopyButton, WifiCard } from './GuestExtras'
+import { withLoadTimeout } from '../lib/loadTimeout'
+import { LoadingSpinner } from './ListNotice'
 
 const errorMessage = friendlyErrorMessage
 
@@ -46,7 +48,7 @@ export default function ReservationPage({ slug }: { slug: string }) {
   useEffect(() => {
     let cancelled = false
     if (!isTokenFormat(token) || !isSupabaseConfigured) return
-    fetchReservationGuide(slug, token)
+    withLoadTimeout(fetchReservationGuide(slug, token))
       .then((result) => {
         if (cancelled) return
         if (!result || result.status === 'invalid') setError(labels.notFound)
@@ -94,7 +96,7 @@ export default function ReservationPage({ slug }: { slug: string }) {
         </p>
       )}
 
-      {loading && <p className="mt-4 text-sm text-neutral-600">{labels.loading}</p>}
+      {loading && <LoadingSpinner label={labels.loading} />}
       {error && (
         <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-900 break-words">
           {error}

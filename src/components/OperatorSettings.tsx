@@ -14,6 +14,8 @@ import {
 } from '../lib/notifications'
 import { formatDateTime } from '../lib/format'
 import { useI18n } from '../lib/i18n'
+import ListTruncatedNotice from './ListNotice'
+import { LIST_LIMIT } from '../lib/listLimit'
 
 const DEMO_SETTINGS_KEY = 'stay-concierge-demo-settings'
 
@@ -40,6 +42,7 @@ export default function OperatorSettings({
   const [delivery, setDelivery] = useState<NotificationDeliverySummary | null>(null)
   const [scheduled, setScheduled] = useState<{ due: number; failed: number } | null>(null)
   const [deliveryFailed, setDeliveryFailed] = useState(false)
+  const [deliveryLogCount, setDeliveryLogCount] = useState(0)
 
   const reload = useCallback(async (showLoading = false) => {
     if (demo) {
@@ -61,6 +64,7 @@ export default function OperatorSettings({
     void fetchNotificationDeliveryStatus()
       .then((status) => {
         setDelivery(summarizeNotificationDelivery(status.logs, Date.now()))
+        setDeliveryLogCount(status.logs.length)
         setScheduled({ due: status.scheduledDuePending, failed: status.scheduledFailed })
         setDeliveryFailed(false)
       })
@@ -156,6 +160,7 @@ export default function OperatorSettings({
           <h3 className="text-sm font-extrabold text-neutral-950">
             {t('opsDeliveryTitle')}
           </h3>
+          <ListTruncatedNotice count={deliveryLogCount} limit={LIST_LIMIT} />
           {deliveryFailed ? (
             <p className="mt-1 text-sm text-neutral-600">{t('opsDeliveryLoadFailed')}</p>
           ) : delivery ? (

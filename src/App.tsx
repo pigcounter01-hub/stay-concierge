@@ -70,6 +70,7 @@ import {
   fetchMyProfile,
   fetchMyRequests,
   fetchMyProperties,
+  fetchMySubscription,
   fetchServiceRequests,
   type ServiceRequest,
   insertContents,
@@ -109,6 +110,9 @@ import {
 } from './lib/boardFeatures'
 import { needsMfaStepUp } from './lib/mfa'
 import Toast from './components/Toast'
+import ListTruncatedNotice from './components/ListNotice'
+import { guideCategoryLabel } from './lib/categories'
+import { CHECKOUT_LIST_LIMIT, LIST_LIMIT } from './lib/listLimit'
 import NewAlertToast from './components/NewAlertToast'
 import { useNewAlerts } from './components/useNewAlerts'
 import { cleaningAlertItems, type CleaningJob } from './lib/cleaning'
@@ -200,22 +204,6 @@ const TYPE_LABEL_KEYS: Record<PropertyType, import('./lib/i18nCore').MessageKey>
   레지던스: 'typeResidence',
 }
 
-const CATEGORY_LABEL_KEYS: Record<string, import('./lib/i18nCore').MessageKey> = {
-  와이파이: 'catWifi',
-  냉난방: 'catClimate',
-  온수: 'catHotWater',
-  세탁: 'catLaundry',
-  주방: 'catKitchen',
-  분리수거: 'catRecycling',
-  주차: 'catParking',
-  택배: 'catParcel',
-  '생활 규칙': 'catRules',
-  '긴급 연락': 'catEmergency',
-  '퇴실 안내': 'catCheckoutGuide',
-  가전: 'catAppliance',
-  기타: 'catOther',
-}
-
 function loadDemo<T>(key: string): T[] {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '[]') as T[]
@@ -250,7 +238,19 @@ function loadDemoProperties(): Property[] {
 
 
 export default function App() {
+  const { t } = useI18n()
   const route = parseRoute(window.location.pathname)
+  useEffect(() => {
+    // 게스트 안내 제목은 PublicGuidePage가 숙소명으로 덮어쓴다.
+    document.title =
+      route.kind === 'admin' || route.kind === 'adminPreview' || route.kind === 'masterPreview'
+        ? `${t('mstTitle')} · Stay Concierge`
+        : route.kind === 'sample'
+          ? `${t('sampleBadge')} · Stay Concierge`
+          : route.kind === 'notFound'
+            ? `${t('pageNotFoundTitle')} · Stay Concierge`
+            : 'Stay Concierge'
+  }, [route.kind, t])
   let page: import('react').ReactNode
   if (route.kind === 'sample') page = <PublicGuidePage slug="sample" sample />
   else if (route.kind === 'masterPreview' || route.kind === 'adminPreview') {
@@ -323,7 +323,7 @@ function OfflineBanner() {
   }, [])
   if (online) return null
   return (
-    <p role="alert" className="mx-auto mt-4 max-w-3xl rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+    <p role="alert" className="sticky top-0 z-50 mx-auto mt-4 max-w-3xl rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow">
       {t('offlineNotice')}
     </p>
   )
@@ -434,6 +434,8 @@ function OperatorApp() {
   const [mfaRequired, setMfaRequired] = useState<boolean | null>(null)
   // 새로고침 후에도 보던 메뉴를 유지한다.
   const [opMenu, setOpMenu] = useState<OperatorMenu>(() => {
+    // 관리자 화면의 MFA 설정 링크(#mfa-settings)로 오면 설정 메뉴를 연다.
+    if (window.location.hash === '#mfa-settings') return 'settings'
     try {
       return parseOperatorMenu(sessionStorage.getItem(OPERATOR_MENU_STORAGE_KEY))
     } catch {
@@ -449,6 +451,7 @@ function OperatorApp() {
   const [feedbackAverage, setFeedbackAverage] = useState<number | null>(null)
   const [propertiesError, setPropertiesError] = useState('')
   const [summaryError, setSummaryError] = useState('')
+  const [propertyLimit, setPropertyLimit] = useState<number | null>(null)
 
   useEffect(() => {
     try {
@@ -562,6 +565,25 @@ function OperatorApp() {
   useEffect(() => {
     if (userId && isSupabaseConfigured) void reloadProperties(userId)
   }, [userId, reloadProperties])
+
+  useEffect(() => {
+    if (!userId || !isSupabaseConfigured) {
+      setPropertyLimit(null)
+      return
+    }
+    let cancelled = false
+    fetchMySubscription(userId)
+      .then((sub) => {
+        if (!cancelled) setPropertyLimit(sub?.propertyLimit ?? null)
+      })
+      .catch(() => {
+        // 한도 조회 실패 시 서버 트리거가 최종 강제하므로 등록을 막지 않는다.
+        if (!cancelled) setPropertyLimit(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
 
   useEffect(() => {
     if (!userId || !isSupabaseConfigured) {
@@ -791,6 +813,10 @@ function OperatorApp() {
       }
       return
     }
+    if (!editing && !demo && propertyLimit !== null && mine.length >= propertyLimit) {
+      setPropertyFormNotice(t('propertyLimitReached', { limit: propertyLimit }))
+      return
+    }
     const cleanedBasics = cleanPropertyBasics(basics)
     const hasNewCoverPhoto = coverDrafts.some((draft) => draft.file)
     if (hasNewCoverPhoto && demo) {
@@ -1003,6 +1029,10 @@ function OperatorApp() {
 
   async function duplicate(p: Property) {
     if (busy) return
+    if (!demo && propertyLimit !== null && mine.length >= propertyLimit) {
+      setMessage(t('propertyLimitReached', { limit: propertyLimit }))
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
@@ -1339,6 +1369,9 @@ function OperatorApp() {
                 ))}
               </ul>
             )}
+            <ListTruncatedNotice count={summaryCheckouts.length} limit={CHECKOUT_LIST_LIMIT} />
+            <ListTruncatedNotice count={summaryFeedback.length} limit={LIST_LIMIT} />
+            <ListTruncatedNotice count={summaryServiceRequests.length} limit={LIST_LIMIT} />
           </SectionCard>
         </div>
       )}
@@ -1347,6 +1380,12 @@ function OperatorApp() {
       <>
       <form ref={propertyFormRef} onSubmit={saveProperty} className="scroll-mt-4 space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{editing ? t('propertyEdit') : t('propertyRegister')}</h2>
+        {!demo && propertyLimit !== null && (
+          <p role="note" className={`rounded-lg px-3 py-2 text-sm font-semibold break-words ${mine.length >= propertyLimit ? 'bg-amber-50 text-amber-900' : 'bg-neutral-50 text-neutral-700'}`}>
+            {t('propertyLimitUsage', { count: mine.length, limit: propertyLimit })}
+            {mine.length >= propertyLimit && <> · {t('propertyLimitReached', { limit: propertyLimit })}</>}
+          </p>
+        )}
         <input
           ref={propertyNameRef}
           value={name}
@@ -2038,6 +2077,10 @@ function ContentEditor({
       !existing ||
       existing.body !== body ||
       existing.title !== title.trim() ||
+      existing.category !== category ||
+      existing.productName !== productName.trim() ||
+      existing.linkUrl !== linkUrl.trim() ||
+      existing.videoUrl !== videoUrl.trim() ||
       photoChanged
 
     // 업로드 정책은 안내 행이 있어야 열리므로 먼저 안내를 저장한다.
@@ -2059,7 +2102,7 @@ function ContentEditor({
       videoUrl: videoUrl.trim(),
       visibility,
       sortOrder,
-      // 제목·본문·사진을 고치면 다시 검수해야 공개된다.
+      // 내용(제목·본문·분류·링크·영상·사진)을 고치면 다시 검수해야 공개된다. 서버 트리거도 같은 규칙을 강제한다.
       reviewedAt: contentChanged ? null : (existing?.reviewedAt ?? null),
     }
 
@@ -2202,7 +2245,7 @@ function ContentEditor({
           >
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>
-                {CATEGORY_LABEL_KEYS[c] ? t(CATEGORY_LABEL_KEYS[c]) : c}
+                {guideCategoryLabel(c, t)}
               </option>
             ))}
             {!CATEGORIES.includes(category as (typeof CATEGORIES)[number]) && (
@@ -2437,7 +2480,7 @@ function ContentEditor({
         {contents.map((item) => (
           <li key={item.id} className="rounded-xl border p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-500">{CATEGORY_LABEL_KEYS[item.category] ? t(CATEGORY_LABEL_KEYS[item.category]) : item.category}</span>
+              <span className="text-xs font-semibold text-neutral-500">{guideCategoryLabel(item.category, t)}</span>
               <span className="font-semibold break-words">{item.title}</span>
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
                 {item.visibility === 'public' ? t('publicSetting') : t('hiddenSetting')}

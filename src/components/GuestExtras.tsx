@@ -29,6 +29,9 @@ import { guideContentUrl, guideUrl, myServiceUrl, servicesUrl } from '../lib/pub
 import { isTokenFormat, requestFormUrl } from '../lib/requests'
 import { isSupabaseConfigured } from '../lib/supabase'
 import QrCode from './QrCode'
+import { guideCategoryLabel, placeCategoryLabel } from '../lib/categories'
+import { withLoadTimeout } from '../lib/loadTimeout'
+import { LoadingSpinner } from './ListNotice'
 
 const errorMessage = friendlyErrorMessage
 
@@ -136,7 +139,7 @@ export function LocalPlacesSection({ places }: { places: LocalPlace[] }) {
                 category === c ? 'bg-neutral-900 text-white' : ''
               }`}
             >
-              {c}
+              {placeCategoryLabel(c, t)}
             </button>
           ))}
         </div>
@@ -152,7 +155,7 @@ export function LocalPlacesSection({ places }: { places: LocalPlace[] }) {
               <div className="flex flex-wrap items-center gap-2">
                 {place.category && (
                   <span className="text-xs font-semibold text-neutral-500 break-words">
-                    {place.category}
+                    {placeCategoryLabel(place.category, t)}
                   </span>
                 )}
                 <span className="font-semibold break-words">{place.name}</span>
@@ -201,11 +204,14 @@ export function GuideSearch({
   contents,
   translations,
   sample = false,
+  onSelectSample,
 }: {
   slug: string
   contents: ContentItem[]
   translations: ContentTranslation[]
   sample?: boolean
+  /** 샘플에서는 /g/sample/... 로 이탈하지 않고 같은 화면 상세를 연다. */
+  onSelectSample?: (contentId: string) => void
 }) {
   const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
@@ -219,13 +225,24 @@ export function GuideSearch({
   return (
     <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('guideSearch')}</h2>
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t('guideSearchPlaceholder')}
-        aria-label={t('guideSearch')}
-        className="mt-3 min-h-11 w-full rounded-lg border p-3"
-      />
+      <div className="mt-3 flex gap-2">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('guideSearchPlaceholder')}
+          aria-label={t('guideSearch')}
+          className="min-h-11 min-w-0 flex-1 rounded-lg border p-3"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold break-words"
+          >
+            {t('clearSearch')}
+          </button>
+        )}
+      </div>
       {trimmed && results.length > 0 && (
         <ul className="mt-3 space-y-2">
           {results.map((item) => {
@@ -237,12 +254,13 @@ export function GuideSearch({
             return (
               <li key={item.id}>
                 <a
-                  href={guideContentUrl(origin, slug, item.id)}
+                  href={sample ? '#sample-guide' : guideContentUrl(origin, slug, item.id)}
+                  onClick={sample && onSelectSample ? (e) => { e.preventDefault(); onSelectSample(item.id) } : undefined}
                   aria-label={localized.title}
                   className="block min-h-11 rounded-xl border p-3 break-words"
                 >
                   <span className="text-xs font-semibold text-neutral-500 break-words">
-                    {item.category}
+                    {guideCategoryLabel(item.category, t)}
                   </span>
                   <span className="mt-0.5 block font-semibold break-words">
                     {localized.title}
@@ -383,7 +401,7 @@ function usePublicGuide(slug: string) {
     const load = isSupabaseConfigured
       ? fetchPublicGuide(slug)
       : Promise.resolve(loadDemoGuide(slug))
-    load
+    withLoadTimeout(load)
       .then((result) => {
         if (!cancelled) setGuide(result)
       })
@@ -478,7 +496,7 @@ export function ServicesPage({ slug }: { slug: string }) {
       </h1>
       <p className="mt-2 text-sm text-neutral-600 break-words">{labels.intro}</p>
 
-      {loading && <p className="mt-4 text-sm text-neutral-600">{t('loadingGuide')}</p>}
+      {loading && <LoadingSpinner label={t('loadingGuide')} />}
       {error && (
         <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-900 break-words">
           {error}
@@ -610,7 +628,7 @@ export function MyServicePage({ slug }: { slug: string }) {
   useEffect(() => {
     let cancelled = false
     if (!isTokenFormat(token) || !isSupabaseConfigured) return
-    fetchServiceRequestStatus(slug, token)
+    withLoadTimeout(fetchServiceRequestStatus(slug, token))
       .then((result) => {
         if (cancelled) return
         if (!result) {
@@ -644,7 +662,7 @@ export function MyServicePage({ slug }: { slug: string }) {
       <h1 className="mt-2 text-2xl font-bold break-words">
         {t('myServiceTitle')}
       </h1>
-      {loading && <p className="mt-4 text-sm text-neutral-600">{t('loadingGuide')}</p>}
+      {loading && <LoadingSpinner label={t('loadingGuide')} />}
       {error && (
         <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-900 break-words">
           {error}

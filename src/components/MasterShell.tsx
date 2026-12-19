@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
 import { MASTER_MENUS, type MasterMenu } from '../lib/masterDashboard'
 import Logo from './Logo'
+import { useFocusTrap } from './useFocusTrap'
 
 const MENU_LABEL_KEYS = {
   summary: 'dashMenuSummary',
@@ -47,6 +48,9 @@ export default function MasterShell({
 }) {
   const { t } = useI18n()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerRef = useFocusTrap<HTMLDivElement>(drawerOpen, () =>
+    setDrawerOpen(false),
+  )
 
   function select(next: MasterMenu) {
     onMenu(next)
@@ -158,7 +162,7 @@ export default function MasterShell({
 
       {/* 모바일 드로어 */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={title}>
+        <div ref={drawerRef} tabIndex={-1} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={title}>
           <button
             type="button"
             aria-label={t('dashMenuClose')}
