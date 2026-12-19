@@ -473,3 +473,46 @@ describe('커뮤니티 화면 연결', () => {
     expect(community).toContain('role="tablist"')
   })
 })
+
+describe('커뮤니티 자격(등록+기본정보)', () => {
+  const full = {
+    isActive: true,
+    basics: {
+      operatorName: '홍길동',
+      addressArea: '서울 마포구',
+      operatorPhone: '010-1234-5678',
+    },
+  }
+  it('발행하지 않아도 등록+기본정보면 자격이 있다', async () => {
+    const { communityEligibility } = await import('./community')
+    expect(communityEligibility([full])).toEqual({
+      eligible: true,
+      reason: 'eligible',
+      missing: [],
+    })
+  })
+  it('숙소 없음·비활성·기본정보 누락을 구분한다', async () => {
+    const { communityEligibility } = await import('./community')
+    expect(communityEligibility([]).reason).toBe('noProperty')
+    expect(communityEligibility([{ ...full, isActive: false }]).reason).toBe(
+      'inactiveOnly',
+    )
+    const r = communityEligibility([
+      { isActive: true, basics: { operatorName: '홍길동' } },
+    ])
+    expect(r.reason).toBe('basicsIncomplete')
+    expect(r.missing).toEqual(['addressArea', 'operatorPhone'])
+  })
+  it('마이그레이션이 발행 조건을 요구하지 않는다', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261219080000_community_eligibility.sql',
+      ),
+      'utf8',
+    )
+    const verifiedFn = sql.split('community_assert_verified')[0]
+    expect(verifiedFn).not.toContain('published = true')
+    expect(verifiedFn).toContain('operator_phone')
+  })
+})

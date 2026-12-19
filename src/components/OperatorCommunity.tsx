@@ -30,6 +30,7 @@ import {
   MARKET_PHOTO_MAX,
   REPORT_REASONS,
   canAcceptInquiry,
+  communityEligibility,
   canApplyHelp,
   canCancelHelp,
   canCancelMarket,
@@ -315,13 +316,21 @@ export default function OperatorCommunity({
   const [message, setMessage] = useState('')
   const detailRequestRef = useRef(0)
 
-  const publishedProperties = useMemo(
-    () => properties.filter((p) => p.published && p.isActive),
+  // 자격은 발행이 아니라 등록+기본정보 완료 기준이다(서버와 동일).
+  const eligibleProperties = useMemo(
+    () =>
+      properties.filter(
+        (p) => communityEligibility([p]).eligible,
+      ),
+    [properties],
+  )
+  const eligibility = useMemo(
+    () => communityEligibility(properties),
     [properties],
   )
   const myRegion =
     status?.defaultRegion ||
-    publishedProperties[0]?.basics?.addressArea ||
+    eligibleProperties[0]?.basics?.addressArea ||
     properties[0]?.basics?.addressArea ||
     ''
 
@@ -469,11 +478,24 @@ export default function OperatorCommunity({
   }
 
   if (!demo && status && !status.verified) {
+    const missingLabels: Record<string, MessageKey> = {
+      operatorName: 'cmuMissingOperatorName',
+      addressArea: 'cmuMissingAddressArea',
+      operatorPhone: 'cmuMissingOperatorPhone',
+    }
+    const body =
+      eligibility.reason === 'noProperty'
+        ? t('cmuNoPropertyBody')
+        : eligibility.reason === 'inactiveOnly'
+          ? t('cmuInactiveOnlyBody')
+          : t('cmuBasicsIncompleteBody', {
+              missing: eligibility.missing
+                .map((key) => t(missingLabels[key]))
+                .join(', '),
+            })
     return (
       <SectionCard title={t('cmuVerifiedOnlyTitle')}>
-        <p className="text-[15px] leading-relaxed text-neutral-700">
-          {t('cmuVerifiedOnlyBody')}
-        </p>
+        <p className="text-[15px] leading-relaxed text-neutral-700">{body}</p>
         <button type="button" onClick={onRegisterProperty} className={`${primaryBtn} mt-4`}>
           {t('cmuGoRegisterProperty')}
         </button>
@@ -743,7 +765,7 @@ export default function OperatorCommunity({
 
       {view.kind === 'helpForm' && (
         <HelpForm
-          properties={publishedProperties}
+          properties={eligibleProperties}
           status={status}
           editDetail={view.editId ? helpDetail : null}
           busy={busy}
@@ -761,7 +783,7 @@ export default function OperatorCommunity({
 
       {view.kind === 'marketForm' && (
         <MarketForm
-          properties={publishedProperties}
+          properties={eligibleProperties}
           status={status}
           editDetail={view.editId ? marketDetail : null}
           busy={busy}
