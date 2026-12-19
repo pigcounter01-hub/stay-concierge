@@ -18,6 +18,7 @@ import { useI18n } from '../lib/i18n'
 import ListTruncatedNotice from './ListNotice'
 import { LIST_LIMIT } from '../lib/listLimit'
 import { exportFileName } from '../lib/edgeCases'
+import { supabase } from '../lib/supabase'
 
 const DEMO_SETTINGS_KEY = 'stay-concierge-demo-settings'
 
@@ -46,6 +47,7 @@ export default function OperatorSettings({
   const [deliveryFailed, setDeliveryFailed] = useState(false)
   const [deliveryLogCount, setDeliveryLogCount] = useState(0)
   const [exporting, setExporting] = useState(false)
+  const [signingOutOthers, setSigningOutOthers] = useState(false)
 
   const reload = useCallback(async (showLoading = false) => {
     if (demo) {
@@ -147,6 +149,19 @@ export default function OperatorSettings({
     } finally {
       setExporting(false)
     }
+  }
+
+  async function handleSignOutOthers() {
+    if (signingOutOthers || demo || !supabase) return
+    setSigningOutOthers(true)
+    setMessage('')
+    const { error } = await supabase.auth.signOut({ scope: 'others' })
+    setSigningOutOthers(false)
+    setMessage(
+      error
+        ? t('sessionSignOutOthersFailed', { message: errorMessage(error, locale) })
+        : t('sessionSignOutOthersDone'),
+    )
   }
 
   return (
@@ -252,6 +267,24 @@ export default function OperatorSettings({
           {exporting ? t('edgeExporting') : t('edgeExportButton')}
         </button>
       </div>
+      {!demo && (
+        <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+          <h3 className="text-sm font-extrabold text-neutral-950">
+            {t('sessionPolicyTitle')}
+          </h3>
+          <p className="mt-1 text-sm leading-relaxed text-neutral-600">
+            {t('sessionPolicyBody')}
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleSignOutOthers()}
+            disabled={signingOutOthers}
+            className="mt-3 min-h-11 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+          >
+            {t('sessionSignOutOthers')}
+          </button>
+        </div>
+      )}
       {/* 위쪽에만 뜨면 아래 목록에서 누른 결과를 못 봐 하단 토스트로 보여준다 */}
       <Toast message={message} onClose={() => setMessage('')}>
         {loadFailed ? (

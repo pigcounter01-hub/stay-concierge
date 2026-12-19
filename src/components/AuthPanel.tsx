@@ -6,6 +6,9 @@ import {
   isDuplicateSignup,
   isEmailNotConfirmedError,
   isExpiredLinkError,
+  loginWaitMs,
+  nextLoginFailure,
+  parseLoginFailureState,
   validateConsent,
   validateEmail,
   validateNewPassword,
@@ -40,12 +43,15 @@ export default function AuthPanel({
   demo,
   recovery,
   initialMessage,
+  initialShowResend = false,
   onDemoLogin,
   onRecoveryDone,
 }: {
   demo: boolean
   recovery: boolean
   initialMessage: string
+  /** 만료된 메일 링크로 돌아온 경우 재발송 버튼을 바로 보여준다. */
+  initialShowResend?: boolean
   onDemoLogin: () => void
   onRecoveryDone: () => void
 }) {
@@ -60,7 +66,8 @@ export default function AuthPanel({
   const [legalView, setLegalView] = useState<LegalView>(null)
   const [message, setMessage] = useState(initialMessage)
   const [busy, setBusy] = useState(false)
-  const [showResend, setShowResend] = useState(false)
+  const [showResend, setShowResend] = useState(initialShowResend)
+  const [consentErrorField, setConsentErrorField] = useState<'terms' | 'privacy' | null>(null)
   const [notice, setNotice] = useState<AuthNotice>(null)
   const { locale, t } = useI18n()
   const emailSuggestion = suggestEmailCorrection(email)
@@ -145,9 +152,14 @@ export default function AuthPanel({
     if (mode === 'signup') {
       const consentError = validateConsent(termsAgreed, privacyAgreed, locale)
       if (consentError) {
+        // 어느 동의가 빠졌는지 체크박스 자체에 표시하고 그 칸으로 이동한다.
+        const field = !termsAgreed ? 'terms' : 'privacy'
+        setConsentErrorField(field)
         setMessage(consentError)
+        document.getElementById(`auth-consent-${field}`)?.focus()
         return
       }
+      setConsentErrorField(null)
       const passwordError = validateSignupPassword(password, locale)
       if (passwordError) {
         setMessage(passwordError)
@@ -189,7 +201,17 @@ export default function AuthPanel({
       return
     }
 
-    // login
+    // login: 실패가 반복되면 이 기기에서 잠시 지연시킨다(서버 제한과 별개 안내).
+    const failureKey = `stay-concierge-login-failures:${email.trim().toLowerCase()}`
+    let failureState = null
+    try {
+      failureState = parseLoginFailureState(localStorage.getItem(failureKey))
+    } catch { /* 저장소 차단 시 지연 없이 진행 */ }
+    const waitMs = loginWaitMs(failureState, Date.now())
+    if (waitMs > 0) {
+      setMessage(t('loginLockedWait', { seconds: Math.ceil(waitMs / 1000) }))
+      return
+    }
     setBusy(true)
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
@@ -201,9 +223,30 @@ export default function AuthPanel({
       if (isEmailNotConfirmedError(error)) {
         setShowResend(true)
         setNotice('unverified')
+      } else if (
+        error.code === 'over_request_rate_limit' ||
+        (error.message ?? '').toLowerCase().includes('rate limit')
+      ) {
+        setMessage(friendlyErrorMessage(error, locale))
       } else {
-        setNotice('loginFailed')
+        try {
+          localStorage.setItem(
+            failureKey,
+            JSON.stringify(nextLoginFailure(failureState, Date.now())),
+          )
+        } catch { /* 저장 못 해도 로그인 흐름은 계속 */ }
+        const nextWait = loginWaitMs(
+          nextLoginFailure(failureState, Date.now()),
+          Date.now(),
+        )
+        if (nextWait > 0) {
+          setMessage(t('loginLockedWait', { seconds: Math.ceil(nextWait / 1000) }))
+        } else {
+          setNotice('loginFailed')
+        }
       }
+    } else {
+      try { localStorage.removeItem(failureKey) } catch { /* 무시 */ }
     }
   }
 
@@ -302,11 +345,13 @@ export default function AuthPanel({
         )}
         {mode === 'signup' && (
           <div className="space-y-2 rounded-lg border p-3 text-sm">
-            <label className="flex items-start gap-2">
+            <label className={`flex items-start gap-2 rounded-lg p-2 ${consentErrorField === 'terms' ? 'bg-red-50 outline outline-2 outline-red-500' : ''}`}>
               <input
+                id="auth-consent-terms"
                 type="checkbox"
                 checked={termsAgreed}
-                onChange={(e) => setTermsAgreed(e.target.checked)}
+                aria-invalid={consentErrorField === 'terms'}
+                onChange={(e) => { setTermsAgreed(e.target.checked); if (e.target.checked) setConsentErrorField(null) }}
                 className="mt-0.5"
               />
               <span>
@@ -320,11 +365,13 @@ export default function AuthPanel({
                 </button>
               </span>
             </label>
-            <label className="flex items-start gap-2">
+            <label className={`flex items-start gap-2 rounded-lg p-2 ${consentErrorField === 'privacy' ? 'bg-red-50 outline outline-2 outline-red-500' : ''}`}>
               <input
+                id="auth-consent-privacy"
                 type="checkbox"
                 checked={privacyAgreed}
-                onChange={(e) => setPrivacyAgreed(e.target.checked)}
+                aria-invalid={consentErrorField === 'privacy'}
+                onChange={(e) => { setPrivacyAgreed(e.target.checked); if (e.target.checked) setConsentErrorField(null) }}
                 className="mt-0.5"
               />
               <span>

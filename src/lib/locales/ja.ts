@@ -412,7 +412,7 @@ const ja: Record<MessageKey, string> = {
   supabaseNotConnectedDemo: 'Supabaseがまだ接続されていません。下のデモログインをご利用ください。',
   resetCooldown: '再設定メールは1分に1回だけ送れます。{seconds}秒後にもう一度お試しください。',
   resetEmailFailed: '再設定メールを送れませんでした: {error}',
-  resetEmailSent: '登録済みのメールアドレスであれば、パスワード再設定メールを送りました。メール内のリンクから新しいパスワードを設定してください。',
+  resetEmailSent: '登録済みのメールアドレスであれば、パスワード再設定メールを送りました。メール内のリンクから新しいパスワードを設定してください。 再設定メールを再送すると以前のリンクは使えなくなるので、最新のメールのリンクだけを使ってください。',
   signupFailed: '登録できませんでした: {error}',
   signupDone: '登録が完了しました。',
   signupVerifyEmail: '登録しました。認証メールを送りましたので、リンクを押して認証を終えてからログインしてください。届かない場合は迷惑メールを確認するか、下から再送してください。',
@@ -1552,6 +1552,16 @@ const ja: Record<MessageKey, string> = {
   edgeNoshowButton: "ドタキャン報告",
   edgeNoshowDone: "報告しました。繰り返すと投稿・応募が制限されます。",
   edgeNoshowConfirm: "相手が来ませんでしたか？ドタキャンとして報告しますか？",
+  passwordTooWeak: "推測されやすいパスワードです。英字・数字・記号のうち2種類以上を混ぜ、よくある並びを避けてください。",
+  loginLockedWait: "ログイン失敗が続いたため少し待つ必要があります。{seconds}秒後にもう一度試すか、パスワード再設定をご利用ください。",
+  browserNotifyDenied: "ブラウザ通知がオフです。画面内の通知はそのまま使えます。有効にするにはブラウザのサイト設定で通知を許可してください。",
+  browserNotifyUnsupported: "このブラウザはブラウザ通知に対応していません。画面内の通知はそのまま使えます。",
+  sessionPolicyTitle: "ログインセッション",
+  sessionPolicyBody: "同じアカウントで複数の端末に同時にログインできます。ここでログアウトしても他の端末はそのままです。端末を紛失したり心当たりのないログインが心配な場合は、下のボタンで他の端末をすべてログアウトしてください。",
+  sessionSignOutOthers: "他の端末をすべてログアウト",
+  sessionSignOutOthersDone: "他の端末をすべてログアウトしました。この端末はログインしたままです。",
+  sessionSignOutOthersFailed: "他の端末のログアウトに失敗しました: {message}",
+  propertySavedPartialRetry: "宿は保存されましたが一部が保存されませんでした: {error} 入力はそのまま残っているので、もう一度保存してください。宿が重複することはありません。",
 }
 
 export default ja

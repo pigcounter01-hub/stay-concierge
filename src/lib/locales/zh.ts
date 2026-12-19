@@ -412,7 +412,7 @@ const zh: Record<MessageKey, string> = {
   supabaseNotConnectedDemo: 'Supabase 尚未连接。请使用下方演示登录。',
   resetCooldown: '重置邮件每分钟只能发送一次。请在 {seconds} 秒后重试。',
   resetEmailFailed: '无法发送重置邮件：{error}',
-  resetEmailSent: '如果该邮箱已注册，我们已发送密码重置邮件。请通过邮件链接设置新密码。',
+  resetEmailSent: '如果该邮箱已注册，我们已发送密码重置邮件。请通过邮件链接设置新密码。 如果重新请求重置邮件，之前的链接将失效，请只使用最新邮件中的链接。',
   signupFailed: '注册失败：{error}',
   signupDone: '注册完成。',
   signupVerifyEmail: '注册成功。我们已发送验证邮件，请点击链接完成验证后登录。如未收到，请检查垃圾邮件或在下方重发。',
@@ -1552,6 +1552,16 @@ const zh: Record<MessageKey, string> = {
   edgeNoshowButton: "举报爽约",
   edgeNoshowDone: "已举报。多次爽约将限制发帖和申请。",
   edgeNoshowConfirm: "对方未赴约吗？要举报爽约吗？",
+  passwordTooWeak: "该密码太容易被猜到。请混合使用字母、数字、符号中的至少两种，并避免常见组合。",
+  loginLockedWait: "登录失败次数过多，需要稍等片刻。请在 {seconds} 秒后重试，或使用找回密码。",
+  browserNotifyDenied: "浏览器通知已关闭。页面内提醒仍可使用；如需开启，请在浏览器站点设置中允许通知。",
+  browserNotifyUnsupported: "此浏览器不支持浏览器通知。页面内提醒仍可使用。",
+  sessionPolicyTitle: "登录会话",
+  sessionPolicyBody: "同一账号可以同时在多台设备上登录。在此退出不会影响其他设备。如果设备丢失或担心有陌生登录，请使用下方按钮退出所有其他设备。",
+  sessionSignOutOthers: "退出所有其他设备",
+  sessionSignOutOthersDone: "已退出所有其他设备。本设备仍保持登录。",
+  sessionSignOutOthersFailed: "退出其他设备失败: {message}",
+  propertySavedPartialRetry: "房源已保存，但部分内容未保存: {error} 输入内容仍保留，请再次保存，不会生成重复房源。",
 }
 
 

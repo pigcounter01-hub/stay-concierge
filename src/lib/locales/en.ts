@@ -413,7 +413,7 @@ const en: Record<MessageKey, string> = {
   supabaseNotConnectedDemo: 'Supabase is not connected yet. Please use the demo sign-in below.',
   resetCooldown: 'Reset email can be sent once per minute. Try again in {seconds} seconds.',
   resetEmailFailed: 'Could not send the reset email: {error}',
-  resetEmailSent: 'If this email is registered, we sent a password reset email. Use the link in it to set a new password.',
+  resetEmailSent: 'If this email is registered, we sent a password reset email. Use the link in it to set a new password. If you request another reset email, earlier links stop working, so use only the link in the most recent email.',
   signupFailed: 'Could not sign up: {error}',
   signupDone: 'Sign-up complete.',
   signupVerifyEmail: 'You signed up. We sent a verification email; use its link to verify, then sign in. If you do not see it, check spam or resend below.',
@@ -1553,6 +1553,16 @@ const en: Record<MessageKey, string> = {
   edgeNoshowButton: "Report no-show",
   edgeNoshowDone: "No-show reported. Repeat no-shows limit posting and applying.",
   edgeNoshowConfirm: "Did the other party not show up? Report a no-show?",
+  passwordTooWeak: "That password is too easy to guess. Mix at least two of letters, numbers, and symbols, and avoid common patterns.",
+  loginLockedWait: "Repeated sign-in failures mean a short wait. Try again in {seconds} seconds, or use password reset.",
+  browserNotifyDenied: "Browser notifications are off. In-app alerts still work; to enable them, allow notifications in your browser site settings.",
+  browserNotifyUnsupported: "This browser does not support browser notifications. In-app alerts still work.",
+  sessionPolicyTitle: "Sign-in sessions",
+  sessionPolicyBody: "You can stay signed in on several devices at once. Signing out here does not sign out other devices. If you lost a device or worry about an unknown sign-in, use the button below to sign out all other devices.",
+  sessionSignOutOthers: "Sign out all other devices",
+  sessionSignOutOthersDone: "All other devices have been signed out. This device stays signed in.",
+  sessionSignOutOthersFailed: "Could not sign out other devices: {message}",
+  propertySavedPartialRetry: "The property was saved but some items were not: {error} Your input is still here, so save again. No duplicate property will be created.",
 }
 
 
