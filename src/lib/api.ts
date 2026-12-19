@@ -1061,6 +1061,30 @@ export async function saveOperatorSettings(
   }
 }
 
+const NOTIFICATION_LOG_COLUMNS =
+  'id,request_id,checkout_report_id,service_request_id,cleaning_job_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at'
+/** 청소 알림 마이그레이션(20261219000000) 적용 전 컬럼. 적용 전에도 목록은 보여야 한다. */
+const NOTIFICATION_LOG_COLUMNS_LEGACY =
+  'id,request_id,checkout_report_id,service_request_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at'
+
+function toNotificationLog(row: Record<string, unknown>): NotificationLog {
+  return {
+    id: row.id as string,
+    requestId: (row.request_id as string | null) ?? null,
+    checkoutReportId: (row.checkout_report_id as string | null) ?? null,
+    serviceRequestId: (row.service_request_id as string | null) ?? null,
+    cleaningJobId: (row.cleaning_job_id as string | null) ?? null,
+    eventType: row.event_type as string,
+    channel: row.channel as NotificationLog['channel'],
+    status: row.status as NotificationLog['status'],
+    attempts: Number(row.attempts ?? 0),
+    errorMessage: (row.error_message as string | null) ?? null,
+    sentAt: (row.sent_at as string | null) ?? null,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  }
+}
+
 /** 운영자 현황판용 알림 기록. 본인 숙소 요청 건만 RLS로 조회된다. */
 export async function fetchNotificationLogs(
   requestIds: string[],
@@ -1079,27 +1103,24 @@ export async function fetchNotificationLogs(
     filters.push(`checkout_report_id.in.(${checkoutReportIds.join(',')})`)
   if (cleaningJobIds.length)
     filters.push(`cleaning_job_id.in.(${cleaningJobIds.join(',')})`)
-  const { data, error } = await client()
-    .from('notification_logs')
-    .select('id,request_id,checkout_report_id,service_request_id,cleaning_job_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at')
-    .or(filters.join(','))
-    .order('created_at', { ascending: false })
+  const query = (columns: string, orFilter: string) =>
+    client()
+      .from('notification_logs')
+      .select(columns)
+      .or(orFilter)
+      .order('created_at', { ascending: false })
+  let { data, error } = await query(NOTIFICATION_LOG_COLUMNS, filters.join(','))
+  if (error) {
+    // 마이그레이션 적용 전이면 cleaning_job_id 컬럼·필터만 빼고 다시 조회한다.
+    const legacyFilters = filters.filter((f) => !f.startsWith('cleaning_job_id.'))
+    if (legacyFilters.length === 0) return []
+    ;({ data, error } = await query(
+      NOTIFICATION_LOG_COLUMNS_LEGACY,
+      legacyFilters.join(','),
+    ))
+  }
   if (error) throw new Error(error.message)
-  return (data as Array<Record<string, unknown>>).map((row) => ({
-    id: row.id as string,
-    requestId: (row.request_id as string | null) ?? null,
-    checkoutReportId: (row.checkout_report_id as string | null) ?? null,
-    serviceRequestId: (row.service_request_id as string | null) ?? null,
-    cleaningJobId: (row.cleaning_job_id as string | null) ?? null,
-    eventType: row.event_type as string,
-    channel: row.channel as NotificationLog['channel'],
-    status: row.status as NotificationLog['status'],
-    attempts: Number(row.attempts ?? 0),
-    errorMessage: (row.error_message as string | null) ?? null,
-    sentAt: (row.sent_at as string | null) ?? null,
-    createdAt: row.created_at as string,
-    updatedAt: row.updated_at as string,
-  }))
+  return (data as unknown as Array<Record<string, unknown>>).map(toNotificationLog)
 }
 
 /**
@@ -1113,14 +1134,15 @@ export async function fetchNotificationDeliveryStatus(): Promise<{
   scheduledFailed: number
 }> {
   const db = client()
-  const [logsResult, dueResult, failedResult] = await Promise.all([
+  const logsQuery = (columns: string) =>
     db
       .from('notification_logs')
-      .select(
-        'id,request_id,checkout_report_id,service_request_id,cleaning_job_id,event_type,channel,status,attempts,error_message,sent_at,created_at,updated_at',
-      )
+      .select(columns)
       .order('created_at', { ascending: false })
-      .limit(200),
+      .limit(200)
+  const [logsFirst, dueResult, failedResult] = await Promise.all([
+    logsQuery(NOTIFICATION_LOG_COLUMNS),
+    
     db
       .from('scheduled_messages')
       .select('id', { count: 'exact', head: true })
@@ -1131,25 +1153,17 @@ export async function fetchNotificationDeliveryStatus(): Promise<{
       .select('id', { count: 'exact', head: true })
       .eq('status', 'failed'),
   ])
+  // 마이그레이션 적용 전이면 cleaning_job_id만 빼고 다시 조회한다.
+  const logsResult = logsFirst.error
+    ? await logsQuery(NOTIFICATION_LOG_COLUMNS_LEGACY)
+    : logsFirst
   if (logsResult.error) throw new Error(logsResult.error.message)
   if (dueResult.error) throw new Error(dueResult.error.message)
   if (failedResult.error) throw new Error(failedResult.error.message)
   return {
-    logs: (logsResult.data as Array<Record<string, unknown>>).map((row) => ({
-      id: row.id as string,
-      requestId: (row.request_id as string | null) ?? null,
-      checkoutReportId: (row.checkout_report_id as string | null) ?? null,
-      serviceRequestId: (row.service_request_id as string | null) ?? null,
-      cleaningJobId: (row.cleaning_job_id as string | null) ?? null,
-      eventType: row.event_type as string,
-      channel: row.channel as NotificationLog['channel'],
-      status: row.status as NotificationLog['status'],
-      attempts: Number(row.attempts ?? 0),
-      errorMessage: (row.error_message as string | null) ?? null,
-      sentAt: (row.sent_at as string | null) ?? null,
-      createdAt: row.created_at as string,
-      updatedAt: row.updated_at as string,
-    })),
+    logs: (logsResult.data as unknown as Array<Record<string, unknown>>).map(
+      toNotificationLog,
+    ),
     scheduledDuePending: dueResult.count ?? 0,
     scheduledFailed: failedResult.count ?? 0,
   }
@@ -1832,9 +1846,15 @@ export interface ServiceRequest {
   status: ServiceRequestStatus
   createdAt: string
   decidedAt: string | null
+  /** 확인 링크 만료 시각. 마이그레이션 적용 전 조회에서는 null */
+  expiresAt: string | null
+  /** 확인 링크 폐기 시각. 폐기되지 않았으면 null */
+  revokedAt: string | null
 }
 
 const SERVICE_REQUEST_COLUMNS =
+  'id,property_id,service_item_id,guest_label,note,status,created_at,decided_at,expires_at,revoked_at'
+const SERVICE_REQUEST_COLUMNS_LEGACY =
   'id,property_id,service_item_id,guest_label,note,status,created_at,decided_at'
 
 function toServiceRequest(row: Record<string, unknown>): ServiceRequest {
@@ -1847,6 +1867,8 @@ function toServiceRequest(row: Record<string, unknown>): ServiceRequest {
     status: (row.status as ServiceRequestStatus) ?? 'pending',
     createdAt: (row.created_at as string) ?? '',
     decidedAt: (row.decided_at as string | null) ?? null,
+    expiresAt: (row.expires_at as string | null) ?? null,
+    revokedAt: (row.revoked_at as string | null) ?? null,
   }
 }
 
@@ -1896,6 +1918,8 @@ export interface ServiceRequestStatusView {
   note: string
   createdAt: string
   decidedAt: string | null
+  /** 확인 링크 만료 시각. 마이그레이션 적용 전 조회에서는 null */
+  expiresAt: string | null
   propertyName: string
   propertySlug: string
   serviceName: string
@@ -1922,6 +1946,7 @@ export async function fetchServiceRequestStatus(
     note: (row.note as string) ?? '',
     createdAt: (row.created_at as string) ?? '',
     decidedAt: (row.decided_at as string | null) ?? null,
+    expiresAt: (row.expires_at as string | null) ?? null,
     propertyName: (row.property_name as string) ?? '',
     propertySlug: (row.property_slug as string) ?? slug,
     serviceName: (row.service_item_name as string) ?? '',
@@ -1935,14 +1960,28 @@ export async function fetchServiceRequests(
   propertyIds: string[],
 ): Promise<ServiceRequest[]> {
   if (propertyIds.length === 0) return []
-  const { data, error } = await client()
-    .from('service_requests')
-    .select(SERVICE_REQUEST_COLUMNS)
-    .in('property_id', propertyIds)
-    .order('created_at', { ascending: false })
-    .limit(200)
+  const query = (columns: string) =>
+    client()
+      .from('service_requests')
+      .select(columns)
+      .in('property_id', propertyIds)
+      .order('created_at', { ascending: false })
+      .limit(200)
+  let { data, error } = await query(SERVICE_REQUEST_COLUMNS)
+  if (error) {
+    // 만료·폐기 마이그레이션(20261219020000) 적용 전이면 링크 상태만 빠지고 목록은 보인다.
+    ;({ data, error } = await query(SERVICE_REQUEST_COLUMNS_LEGACY))
+  }
   if (error) throw new Error(error.message)
   return (data as unknown as Array<Record<string, unknown>>).map(toServiceRequest)
+}
+
+/** 운영자: 본인 숙소 신청의 확인 링크를 폐기한다. 서버 RPC가 소유권을 검증한다. */
+export async function revokeServiceRequest(requestId: string): Promise<void> {
+  const { error } = await client().rpc('revoke_service_request', {
+    p_id: requestId,
+  })
+  if (error) throw new Error(error.message)
 }
 
 /** 운영자 승인·거절: 서버 RPC가 소유권과 상태 전이(대기 중만)를 검증한다. */
