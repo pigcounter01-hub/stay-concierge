@@ -2,6 +2,7 @@ import { friendlyErrorMessage } from '../lib/friendlyError'
 import Toast from './Toast'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
+  exportMyData,
   fetchNotificationDeliveryStatus,
   fetchOperatorSettings,
   saveOperatorSettings,
@@ -16,6 +17,7 @@ import { formatDateTime } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import ListTruncatedNotice from './ListNotice'
 import { LIST_LIMIT } from '../lib/listLimit'
+import { exportFileName } from '../lib/edgeCases'
 
 const DEMO_SETTINGS_KEY = 'stay-concierge-demo-settings'
 
@@ -43,6 +45,7 @@ export default function OperatorSettings({
   const [scheduled, setScheduled] = useState<{ due: number; failed: number } | null>(null)
   const [deliveryFailed, setDeliveryFailed] = useState(false)
   const [deliveryLogCount, setDeliveryLogCount] = useState(0)
+  const [exporting, setExporting] = useState(false)
 
   const reload = useCallback(async (showLoading = false) => {
     if (demo) {
@@ -115,6 +118,34 @@ export default function OperatorSettings({
       setMessage(t('opsSaveFailed', { message: errorMessage(err, locale) }))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function handleExport() {
+    if (exporting || demo) return
+    setExporting(true)
+    setMessage('')
+    setLoadFailed(false)
+    try {
+      const data = await exportMyData()
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = exportFileName()
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      setMessage(t('edgeExportDone'))
+    } catch (err) {
+      setMessage(
+        t('edgeExportFailed', { message: errorMessage(err, locale) }),
+      )
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -205,6 +236,22 @@ export default function OperatorSettings({
           )}
         </div>
       )}
+      <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+        <h3 className="text-sm font-extrabold text-neutral-950">
+          {t('edgeExportTitle')}
+        </h3>
+        <p className="mt-1 text-sm break-words text-neutral-600">
+          {demo ? t('edgeExportDemo') : t('edgeExportHint')}
+        </p>
+        <button
+          type="button"
+          onClick={() => void handleExport()}
+          disabled={exporting || demo}
+          className="mt-3 min-h-11 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+        >
+          {exporting ? t('edgeExporting') : t('edgeExportButton')}
+        </button>
+      </div>
       {/* 위쪽에만 뜨면 아래 목록에서 누른 결과를 못 봐 하단 토스트로 보여준다 */}
       <Toast message={message} onClose={() => setMessage('')}>
         {loadFailed ? (

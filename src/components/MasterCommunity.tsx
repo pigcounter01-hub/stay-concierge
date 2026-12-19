@@ -4,6 +4,7 @@ import { formatDateTime } from '../lib/format'
 import { friendlyErrorMessage } from '../lib/friendlyError'
 import { Badge, SectionCard, StatCard } from './dashboardUi'
 import Toast from './Toast'
+import { isValidReportThreshold } from '../lib/edgeCases'
 import {
   HELP_CATEGORY_KEYS,
   HELP_STATUS_KEYS,
@@ -14,6 +15,7 @@ import {
 import {
   fetchAdminCommunityOverview,
   moderateCommunity,
+  setReportThreshold,
   type AdminCommunityOverview,
 } from '../lib/communityApi'
 
@@ -37,6 +39,8 @@ export default function MasterCommunity({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [threshold, setThreshold] = useState('5')
+  const [thresholdBusy, setThresholdBusy] = useState(false)
 
   const reload = useCallback(async () => {
     if (preview) return
@@ -74,6 +78,28 @@ export default function MasterCommunity({
     }
   }
 
+  async function saveThreshold() {
+    if (preview || thresholdBusy) return
+    const value = Number(threshold)
+    if (!isValidReportThreshold(value)) {
+      setMessage(t('edgeReportThresholdInvalid'))
+      return
+    }
+    setThresholdBusy(true)
+    try {
+      await setReportThreshold(value)
+      setMessage(t('edgeReportThresholdSaved', { count: value }))
+    } catch (e) {
+      setMessage(
+        t('edgeReportThresholdFailed', {
+          message: friendlyErrorMessage(e, locale),
+        }),
+      )
+    } finally {
+      setThresholdBusy(false)
+    }
+  }
+
   const ghostBtn =
     'min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-bold text-neutral-800 disabled:opacity-50'
 
@@ -103,6 +129,38 @@ export default function MasterCommunity({
             />
             <StatCard label={t('cmuAdminCompleted')} value={overview.completedCount} />
           </div>
+
+          <SectionCard title={t('edgeReportThresholdTitle')}>
+            <p className="text-sm break-words text-neutral-600">
+              {t('edgeReportThresholdHint')}
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="block">
+                <span className="mb-1 block text-sm font-extrabold text-neutral-800">
+                  {t('edgeReportThresholdLabel')}
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={threshold}
+                  onChange={(e) => setThreshold(e.target.value)}
+                  disabled={preview || thresholdBusy}
+                  className="min-h-11 w-28 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-[15px] disabled:opacity-50"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void saveThreshold()}
+                disabled={preview || thresholdBusy}
+                className="min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-bold text-white disabled:opacity-50"
+              >
+                {t('edgeReportThresholdSave')}
+              </button>
+            </div>
+          </SectionCard>
 
           <label className="block">
             <span className="mb-1 block text-sm font-extrabold text-neutral-800">

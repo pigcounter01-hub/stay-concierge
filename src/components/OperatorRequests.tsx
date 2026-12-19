@@ -6,6 +6,7 @@ import {
   fetchNotificationLogs,
   fetchRequestEvents,
   fetchRequestPhotos,
+  reissueRequestToken,
   retryNotification,
   updateGuestRequest,
   type RequestPhoto,
@@ -29,6 +30,8 @@ import { checkAndMarkCooldown } from '../lib/rateLimit'
 import { boardSummary } from '../lib/boardFeatures'
 import { useI18n } from '../lib/i18n'
 import { messageText } from '../lib/messageText'
+import { clearDraft, loadDraft, saveDraft } from '../lib/edgeCases'
+import { requestStatusUrl } from '../lib/requests'
 
 const errorMessage = friendlyErrorMessage
 
@@ -51,6 +54,8 @@ export default function OperatorRequests({
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const [notifications, setNotifications] = useState<NotificationLog[]>([])
+  const [reissuedUrl, setReissuedUrl] = useState('')
+  const [replyRestored, setReplyRestored] = useState(false)
 
   const propertyIds = useMemo(() => properties.map((p) => p.id), [properties])
   const propertyName = useCallback(
@@ -110,9 +115,22 @@ export default function OperatorRequests({
     void reload()
   }, [reload])
 
+  useEffect(() => {
+    if (!selectedId) return
+    if (reply.trim()) {
+      saveDraft(`operator-reply:${selectedId}`, reply)
+    } else {
+      clearDraft(`operator-reply:${selectedId}`)
+    }
+  }, [selectedId, reply])
+
   async function openDetail(request: GuestRequest) {
     setSelectedId(request.id)
-    setReply('')
+    // 작성 중이던 답변 초안 복원 (세션 만료·새로고침 대비)
+    const draft = loadDraft<string>(`operator-reply:${request.id}`)
+    setReply(draft ?? '')
+    setReplyRestored(Boolean(draft))
+    setReissuedUrl('')
     setEvents([])
     setPhotos([])
     try {
@@ -153,7 +171,11 @@ export default function OperatorRequests({
           message: replyText,
         })
       }
-      if (target.id === selectedId) setReply('')
+      clearDraft(`operator-reply:${target.id}`)
+      if (target.id === selectedId) {
+        setReply('')
+        setReplyRestored(false)
+      }
       await reload()
       if (target.id === selectedId) await openDetail({ ...target, status })
       setMessage(
@@ -186,6 +208,37 @@ export default function OperatorRequests({
       setMessage(t('oprRetryFailed', { message: errorMessage(e, locale) }))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function handleReissue() {
+    if (!selected || busy || demo) return
+    if (!window.confirm(t('edgeReissueConfirm'))) return
+    const property = properties.find((p) => p.id === selected.propertyId)
+    setBusy(true)
+    setMessage('')
+    setLoadFailed(false)
+    try {
+      const token = await reissueRequestToken(selected.id)
+      setReissuedUrl(
+        property
+          ? requestStatusUrl(window.location.origin, property.publicSlug, token)
+          : token,
+      )
+      setMessage(t('edgeReissueDone'))
+    } catch (e) {
+      setMessage(t('edgeReissueFailed', { message: errorMessage(e, locale) }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyReissuedUrl() {
+    try {
+      await navigator.clipboard.writeText(reissuedUrl)
+      setMessage(t('copied'))
+    } catch {
+      setMessage(t('copyFailed'))
     }
   }
 
@@ -327,6 +380,37 @@ export default function OperatorRequests({
           </h3>
           <p className="mt-2 whitespace-pre-wrap break-words">{selected.body}</p>
 
+          {!demo && (
+            <div className="mt-3 rounded-lg bg-neutral-50 p-3">
+              <p className="text-sm break-words text-neutral-600">
+                {t('edgeReissueHint')}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleReissue()}
+                disabled={busy}
+                className="mt-2 min-h-11 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+              >
+                {t('edgeReissueLink')}
+              </button>
+              {reissuedUrl && (
+                <div className="mt-3">
+                  <p className="text-sm font-semibold">{t('edgeNewLinkLabel')}</p>
+                  <p className="mt-1 text-sm break-all text-neutral-700">
+                    {reissuedUrl}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void copyReissuedUrl()}
+                    className="mt-2 min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+                  >
+                    {t('edgeCopyNewLink')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {photos.length > 0 && (
             <div className="mt-3 grid grid-cols-3 gap-2">
               {photos.map((photo) => (
@@ -391,6 +475,11 @@ export default function OperatorRequests({
 
           {selected.status !== 'completed' ? (
             <>
+              {replyRestored && reply && (
+                <p role="status" className="mt-4 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+                  {t('edgeDraftRestored')}
+                </p>
+              )}
               <textarea
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}

@@ -5,6 +5,7 @@ import {
   DEFAULT_PROPERTY_BASICS,
   EMPTY_PROPERTY_BASICS,
   formatPhoneNumber,
+  isValidPhoneNumber,
   publicPropertyBasics,
   validatePropertyBasics,
   type PropertyBasics,
@@ -29,6 +30,57 @@ describe('전화번호 정리', () => {
   })
   it('서울 지역번호를 정리한다', () => {
     expect(formatPhoneNumber('0212345678')).toBe('02-1234-5678')
+  })
+})
+
+describe('한국 전화번호 대역 검증', () => {
+  it('휴대폰 대역과 자릿수를 확인한다', () => {
+    expect(isValidPhoneNumber('010-1234-5678')).toBe(true)
+    expect(isValidPhoneNumber('01012345678')).toBe(true)
+    expect(isValidPhoneNumber('+82 10-1234-5678')).toBe(true)
+    expect(isValidPhoneNumber('011-123-4567')).toBe(true)
+    expect(isValidPhoneNumber('016-1234-5678')).toBe(true)
+    expect(isValidPhoneNumber('0191234567')).toBe(true)
+    // 010은 11자리만
+    expect(isValidPhoneNumber('010-123-4567')).toBe(false)
+    expect(isValidPhoneNumber('010-1234-56789')).toBe(false)
+    // 없는 대역
+    expect(isValidPhoneNumber('012-1234-5678')).toBe(false)
+    expect(isValidPhoneNumber('013-1234-5678')).toBe(false)
+    expect(isValidPhoneNumber('015-1234-5678')).toBe(false)
+  })
+
+  it('지역번호·인터넷전화·대표번호를 확인한다', () => {
+    expect(isValidPhoneNumber('02-123-4567')).toBe(true)
+    expect(isValidPhoneNumber('02-1234-5678')).toBe(true)
+    expect(isValidPhoneNumber('02-1234-56789')).toBe(false)
+    expect(isValidPhoneNumber('031-123-4567')).toBe(true)
+    expect(isValidPhoneNumber('064-1234-5678')).toBe(true)
+    expect(isValidPhoneNumber('070-1234-5678')).toBe(true)
+    expect(isValidPhoneNumber('080-123-4567')).toBe(true)
+    expect(isValidPhoneNumber('1588-1234')).toBe(true)
+    expect(isValidPhoneNumber('1644-1234')).toBe(true)
+    // 없는 지역 대역
+    expect(isValidPhoneNumber('020-1234-5678')).toBe(false)
+    expect(isValidPhoneNumber('030-1234-5678')).toBe(false)
+    expect(isValidPhoneNumber('060-1234-5678')).toBe(false)
+    expect(isValidPhoneNumber('090-1234-5678')).toBe(false)
+  })
+
+  it('해외 번호는 +국가번호 형태만 받는다', () => {
+    expect(isValidPhoneNumber('+1 415 555 0132')).toBe(true)
+    expect(isValidPhoneNumber('4155550132')).toBe(false)
+    expect(isValidPhoneNumber('')).toBe(false)
+    expect(isValidPhoneNumber('123')).toBe(false)
+  })
+
+  it('숙소 기본 정보 검증에도 대역 검증이 적용된다', () => {
+    expect(
+      validatePropertyBasics({ ...valid, operatorPhone: '012-1234-5678' }),
+    ).not.toBeNull()
+    expect(
+      validatePropertyBasics({ ...valid, operatorPhone: '02-1234-5678' }),
+    ).toBeNull()
   })
 })
 

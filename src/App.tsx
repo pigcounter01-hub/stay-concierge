@@ -18,6 +18,8 @@ import {
   saveDemoAccess,
 } from './lib/demoGuide'
 import AuthPanel from './components/AuthPanel'
+import TermsReconsentModal from './components/TermsReconsentModal'
+import { isStaleReview, needsTermsReconsent, staleReviewAgeDays } from './lib/edgeCases'
 import { LogoSymbol } from './components/Logo'
 import OperatorShell, { OPERATOR_MENU_LABEL_KEYS, type OperatorMenu } from './components/OperatorShell'
 import {
@@ -49,7 +51,7 @@ import {
   validatePropertyBasics,
   type PropertyBasics,
 } from './lib/propertyBasics'
-import { isRecoveryHash, parseAuthHashError } from './lib/auth'
+import { TERMS_VERSION, isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
   copyCoverPhoto,
   copyGuidePhoto,
@@ -69,6 +71,7 @@ import {
   fetchMyFeedback,
   fetchMyProfile,
   fetchMyRequests,
+  fetchMyTermsVersion,
   fetchMyProperties,
   fetchMySubscription,
   fetchServiceRequests,
@@ -462,6 +465,10 @@ function OperatorApp() {
   const [propertiesError, setPropertiesError] = useState('')
   const [summaryError, setSummaryError] = useState('')
   const [propertyLimit, setPropertyLimit] = useState<number | null>(null)
+  // undefined: 아직 모름(조회 전/실패) — 모달을 띄우지 않는다.
+  const [termsVersion, setTermsVersion] = useState<string | null | undefined>(
+    undefined,
+  )
 
   useEffect(() => {
     try {
@@ -617,6 +624,26 @@ function OperatorApp() {
     }
   }, [userId, t])
 
+  // 로그인 후 약관 버전이 바뀌었으면 재동의 모달을 띄운다.
+  useEffect(() => {
+    if (!userId || demo || recovery) {
+      setTermsVersion(undefined)
+      return
+    }
+    let cancelled = false
+    fetchMyTermsVersion(userId)
+      .then((version) => {
+        if (!cancelled) setTermsVersion(version)
+      })
+      .catch(() => {
+        // 조회 실패 시 화면을 막지 않는다. 다음 로그인 때 다시 확인한다.
+        if (!cancelled) setTermsVersion(undefined)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userId, demo, recovery])
+
   const mine = useMemo(
     () => (userId ? visibleProperties(userId, properties) : []),
     [userId, properties],
@@ -639,6 +666,16 @@ function OperatorApp() {
         fetchHelpPosts().catch(() => [] as HelpPost[]),
         fetchMarketPosts().catch(() => [] as MarketPost[]),
       ])
+      // 검수 방치(3일+) 안내를 요약에서 세려면 전체 숙소 안내가 필요하다.
+      const allContents = await Promise.all(
+        ids.map((id) => fetchContents(id).catch(() => null)),
+      )
+      if (allContents.every((rows) => rows !== null)) {
+        setContents((prev) => [
+          ...prev.filter((c) => !ids.includes(c.propertyId)),
+          ...allContents.flatMap((rows) => rows ?? []),
+        ])
+      }
       setSummaryRequests(requests)
       setSummaryCheckouts(checkouts)
       setSummaryFeedback(feedback)
@@ -1310,6 +1347,19 @@ function OperatorApp() {
           {t('demoModeNotice')}
         </p>
       )}
+      {!demo &&
+        termsVersion !== undefined &&
+        needsTermsReconsent(termsVersion, TERMS_VERSION) && (
+          <TermsReconsentModal
+            onDone={() => setTermsVersion(TERMS_VERSION)}
+            onLogout={() => {
+              void supabase?.auth.signOut()
+              setUserId(null)
+              setUserEmail('')
+              setTermsVersion(undefined)
+            }}
+          />
+        )}
       <Toast message={message} onClose={() => setMessage('')} />
       <NewAlertToast
         alert={opAlert}
@@ -1360,6 +1410,17 @@ function OperatorApp() {
             publicGuideCount={publicCount}
             published={Boolean(selected?.published)}
           />
+          {contents.filter((c) => isStaleReview(c)).length > 0 && (
+            <button
+              type="button"
+              onClick={() => setOpMenu('properties')}
+              className="block min-h-11 w-full rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-left text-[15px] font-bold break-words text-red-900"
+            >
+              {t('edgeStaleReviewSummary', {
+                count: contents.filter((c) => isStaleReview(c)).length,
+              })}
+            </button>
+          )}
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">{t('opSummaryTitle')}</h2>
             <p className="mt-1 text-[15px] text-neutral-600">{t('opSummaryHint')}</p>
@@ -2056,7 +2117,13 @@ function ContentEditor({
     doneMessage?: string,
     currentContents: ContentItem[] = contents,
   ): Promise<{ saved: ContentItem; next: ContentItem[] }> {
-    const saved = demo ? item : await saveContent(item)
+    const saved = demo
+      ? {
+          ...item,
+          createdAt: item.createdAt ?? new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }
+      : await saveContent(item)
     const exists = currentContents.some((c) => c.id === saved.id)
     const next = exists
       ? currentContents.map((c) => (c.id === saved.id ? saved : c))
@@ -2515,7 +2582,12 @@ function ContentEditor({
           </li>
         )}
         {contents.map((item) => (
-          <li key={item.id} className="rounded-xl border p-3">
+          <li
+            key={item.id}
+            className={`rounded-xl border p-3 ${
+              isStaleReview(item) ? 'border-red-300 bg-red-50/60' : ''
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-neutral-500">{guideCategoryLabel(item.category, t)}</span>
               <span className="font-semibold break-words">{item.title}</span>
@@ -2525,6 +2597,13 @@ function ContentEditor({
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
                 {item.reviewedAt ? t('reviewed') : t('unreviewed')}
               </span>
+              {isStaleReview(item) && (
+                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
+                  {t('edgeStaleReviewBadge', {
+                    days: staleReviewAgeDays(item) ?? 0,
+                  })}
+                </span>
+              )}
               {savedTranslations.some((row) => row.contentId === item.id) && (
                 <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs">
                   {t('translationBadge', {

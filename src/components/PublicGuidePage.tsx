@@ -21,6 +21,7 @@ import { hasPublicBasics } from '../lib/propertyBasics'
 import { guideCategoryLabel } from '../lib/categories'
 import { withLoadTimeout } from '../lib/loadTimeout'
 import { LoadingSpinner } from './ListNotice'
+import EmergencyBanner from './EmergencyBanner'
 import {
   GuideSearch,
   LocalPlacesSection,
@@ -206,18 +207,19 @@ export default function PublicGuidePage({
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+      <main className="mx-auto max-w-xl px-4 pt-10 pb-36 sm:px-5">
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
         <LoadingSpinner label={t('loadingGuide')} />
+        <EmergencyBanner />
       </main>
     )
   }
 
   if (error) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+      <main className="mx-auto max-w-xl px-4 pt-10 pb-36 sm:px-5">
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
@@ -230,18 +232,20 @@ export default function PublicGuidePage({
         >
           {t('retry')}
         </button>
+        <EmergencyBanner />
       </main>
     )
   }
 
   if (!guide) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+      <main className="mx-auto max-w-xl px-4 pt-10 pb-36 sm:px-5">
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
         <h1 className="mt-4 text-xl font-bold break-words">{t('guideUnavailable')}</h1>
         <p className="mt-2 text-sm text-neutral-600 break-words">{t('contactOperator')}</p>
+        <EmergencyBanner />
       </main>
     )
   }
@@ -255,7 +259,7 @@ export default function PublicGuidePage({
 
   if (effectiveContentId) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
+      <main className="mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           {sample ? (
             <button
@@ -387,7 +391,6 @@ export default function PublicGuidePage({
                   )}
                 </div>
               )}
-              <p className="mt-3 text-xs text-neutral-500 break-words">{t('emergency')}</p>
             </section>
           </article>
         ) : guide.contentsLoadFailed ? (
@@ -406,6 +409,7 @@ export default function PublicGuidePage({
             {t('contentUnavailable')}
           </p>
         )}
+        <EmergencyBanner />
       </main>
     )
   }
@@ -413,7 +417,7 @@ export default function PublicGuidePage({
   const priority = priorityContents(contents)
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
+    <main className="mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
       <div className="flex items-center justify-between gap-3">
 <Logo size="sm" />
         <LanguageSwitcher />
@@ -730,17 +734,17 @@ export default function PublicGuidePage({
         )}
       </section>
 
+      {property.basics.operatorPhone && (
       <div className="mt-8 rounded-lg bg-red-50 p-3 text-sm text-red-900">
-        <p className="break-words">{t('emergency')}</p>
-        {property.basics.operatorPhone && (
           <a
             href={`tel:${property.basics.operatorPhone.replace(/[^+\d]/g, '')}`}
             className="mt-1 inline-flex min-h-11 items-center font-bold underline underline-offset-4"
           >
             {t('publicOperator')} {property.basics.operatorPhone}
           </a>
-        )}
       </div>
+      )}
+      <EmergencyBanner />
     </main>
   )
 }

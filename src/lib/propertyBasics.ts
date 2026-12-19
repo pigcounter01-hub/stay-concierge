@@ -84,20 +84,47 @@ export function formatPhoneNumber(raw: string): string {
     if (digits.length <= 2) return digits
     if (digits.length <= 5) return `${digits.slice(0, 2)}-${digits.slice(2)}`
     if (digits.length <= 9) return `${digits.slice(0, 2)}-${digits.slice(2, -4)}-${digits.slice(-4)}`
-    return `${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6, 10)}`
+    // 자릿수가 넘치면 잘라내지 않는다. 검증에서 걸러지게 그대로 둔다.
+    return `${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6)}`
   }
   if (digits.length <= 3) return digits
   if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`
   if (digits.length <= 10) return `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`
-  return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7, 11)}`
+  return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`
 }
+
+/**
+ * 한국 전화번호 대역 검증.
+ * - 휴대폰: 010은 11자리, 011·016·017·018·019는 10~11자리
+ * - 서울 02: 9~10자리, 그 외 지역번호: 10~11자리
+ * - 인터넷전화 070, 평생번호 050: 11자리 (050은 12자리도 허용)
+ * - 수신자부담 080: 10~11자리, 대표번호 15xx·16xx·18xx: 8자리
+ * 없는 대역(012·013·014·015·020·030·040·060·090 등)과
+ * 대역에 맞지 않는 자릿수는 막는다. +국가번호(한국 외)는 E.164 범위만 본다.
+ */
+const AREA_CODES = new Set([
+  '031', '032', '033', '041', '042', '043', '044',
+  '051', '052', '053', '054', '055', '061', '062', '063', '064',
+])
 
 export function isValidPhoneNumber(raw: string): boolean {
   const formatted = formatPhoneNumber(raw)
   if (!formatted) return false
   if (formatted.startsWith('+')) return /^\+\d{7,15}$/.test(formatted)
   const digits = formatted.replace(/\D/g, '')
-  return /^0\d{8,10}$/.test(digits)
+  if (/^1[568]\d{6}$/.test(digits)) return true // 대표번호 15xx·16xx·18xx
+  if (!digits.startsWith('0')) return false
+  const prefix3 = digits.slice(0, 3)
+  if (prefix3 === '010') return digits.length === 11
+  if (['011', '016', '017', '018', '019'].includes(prefix3)) {
+    return digits.length === 10 || digits.length === 11
+  }
+  if (digits.startsWith('02')) return digits.length === 9 || digits.length === 10
+  if (AREA_CODES.has(prefix3)) return digits.length === 10 || digits.length === 11
+  if (prefix3 === '070') return digits.length === 11
+  if (prefix3 === '050') return digits.length === 11 || digits.length === 12
+  if (prefix3 === '080') return digits.length === 10 || digits.length === 11
+  return false
 }
 
 export function isValidEmail(raw: string): boolean {
