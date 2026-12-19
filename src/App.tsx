@@ -131,6 +131,27 @@ import {
   type MarketPost,
 } from './lib/community'
 import { fetchHelpPosts, fetchMarketPosts } from './lib/communityApi'
+import {
+  BRANCH_ALL,
+  branchNameOf,
+  defaultBranch,
+  filterPropertiesByBranch,
+  moveBranch,
+  sortBranches,
+  summarizeBranches,
+  validateBranchName,
+  type Branch,
+  type BranchFilter,
+} from './lib/branches'
+import {
+  assignPropertyBranch,
+  deleteBranch,
+  fetchMyBranches,
+  insertBranch,
+  renameBranch,
+  saveBranchOrder,
+} from './lib/branchesApi'
+import BranchManager, { BranchFilterBar } from './components/BranchManager'
 import type { CheckoutReport, Feedback } from './lib/checkout'
 import {
   STICKY_SAVE_BAR_CLASS,
@@ -210,6 +231,7 @@ import {
 } from './lib/checkout'
 
 const TYPES: PropertyType[] = ['원룸', '오피스텔', '투룸', '레지던스']
+const DEMO_BRANCHES_KEY = 'stay-concierge-demo-branches'
 
 // 저장값(한국어)은 그대로 두고 표시 라벨만 번역한다.
 const TYPE_LABEL_KEYS: Record<PropertyType, import('./lib/i18nCore').MessageKey> = {
@@ -420,6 +442,11 @@ function OperatorApp() {
     isSupabaseConfigured ? [] : loadDemo<ContentItem>(DEMO_CONTENTS_KEY),
   )
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [branches, setBranches] = useState<Branch[]>(() =>
+    isSupabaseConfigured ? [] : loadDemo<Branch>(DEMO_BRANCHES_KEY),
+  )
+  const [branchFilter, setBranchFilter] = useState<BranchFilter>(BRANCH_ALL)
+  const [formBranchId, setFormBranchId] = useState('')
   const [editing, setEditing] = useState<Property | null>(null)
   const [name, setName] = useState('')
   const [type, setType] = useState<PropertyType>('원룸')
@@ -570,6 +597,10 @@ function OperatorApp() {
     if (demo) localStorage.setItem(DEMO_CONTENTS_KEY, JSON.stringify(contents))
   }, [demo, contents])
 
+  useEffect(() => {
+    if (demo) localStorage.setItem(DEMO_BRANCHES_KEY, JSON.stringify(branches))
+  }, [demo, branches])
+
   const reloadProperties = useCallback(async (uid: string) => {
     if (!isSupabaseConfigured) return
     setLoading(true)
@@ -577,6 +608,9 @@ function OperatorApp() {
     try {
       const rows = await fetchMyProperties(uid)
       setProperties(rows)
+      // 지점 마이그레이션 적용 전이면 지점 없이도 화면이 동작하게 한다.
+      const branchRows = await fetchMyBranches(uid).catch(() => [] as Branch[])
+      setBranches(branchRows)
       setSelectedId((prev) => prev ?? rows[0]?.id ?? null)
     } catch (e) {
       // 숙소 0개로 오인하지 않게 실패를 따로 남겨 오류+재시도를 보여준다.
@@ -655,6 +689,14 @@ function OperatorApp() {
   const mine = useMemo(
     () => (userId ? visibleProperties(userId, properties) : []),
     [userId, properties],
+  )
+  const mineFiltered = useMemo(
+    () => filterPropertiesByBranch(mine, branchFilter),
+    [mine, branchFilter],
+  )
+  const branchSummaries = useMemo(
+    () => summarizeBranches(branches, mine, summaryRequests, summaryCleaning),
+    [branches, mine, summaryRequests, summaryCleaning],
   )
   const mineIdsKey = mine.map((p) => p.id).join(',')
   const reloadSummary = useCallback(async () => {
@@ -795,6 +837,7 @@ function OperatorApp() {
 
   function resetPropertyForm() {
     setEditing(null)
+    setFormBranchId(defaultBranch(branches)?.id ?? '')
     setAccess({ ...EMPTY_PROPERTY_ACCESS })
     setAccessLoaded(true)
     setName('')
@@ -870,6 +913,120 @@ function OperatorApp() {
     return ok
   }
 
+
+  // 지점 생성·이름 변경·순서·삭제. 데모는 localStorage 상태만 바꾼다.
+  async function createBranch(name: string): Promise<boolean> {
+    if (!userId || busy) return false
+    const error = validateBranchName(name, branches, null, locale)
+    if (error) {
+      setMessage(error)
+      return false
+    }
+    const branch: Branch = {
+      id: crypto.randomUUID(),
+      ownerId: userId,
+      name: name.trim(),
+      sortOrder: branches.length,
+      isDefault: branches.length === 0,
+      createdAt: new Date().toISOString(),
+    }
+    setBusy(true)
+    try {
+      const saved = demo ? branch : await insertBranch(branch)
+      setBranches((prev) => sortBranches([...prev, saved]))
+      setMessage(t('brnCreated'))
+      return true
+    } catch (e) {
+      setMessage(t('brnSaveFailed', { message: errorMessage(e) }))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function renameBranchHandler(branch: Branch, name: string): Promise<boolean> {
+    if (busy) return false
+    const error = validateBranchName(name, branches, branch.id, locale)
+    if (error) {
+      setMessage(error)
+      return false
+    }
+    setBusy(true)
+    try {
+      const saved = demo
+        ? { ...branch, name: name.trim() }
+        : await renameBranch({ ...branch, name })
+      setBranches((prev) => prev.map((b) => (b.id === saved.id ? saved : b)))
+      setMessage(t('brnRenamed'))
+      return true
+    } catch (e) {
+      setMessage(t('brnSaveFailed', { message: errorMessage(e) }))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function moveBranchHandler(branch: Branch, direction: -1 | 1) {
+    if (busy) return
+    const changed = moveBranch(branches, branch.id, direction)
+    if (changed.length === 0) return
+    const next = sortBranches(
+      branches.map((b) => changed.find((c) => c.id === b.id) ?? b),
+    )
+    setBranches(next)
+    if (demo) return
+    try {
+      await saveBranchOrder(changed)
+    } catch (e) {
+      setMessage(t('brnSaveFailed', { message: errorMessage(e) }))
+      if (userId) void reloadProperties(userId)
+    }
+  }
+
+  async function deleteBranchHandler(branch: Branch) {
+    if (busy) return
+    if (branch.isDefault) {
+      setMessage(t('brnDeleteDefaultBlocked'))
+      return
+    }
+    if (!window.confirm(t('brnDeleteConfirm', { name: branch.name }))) return
+    setBusy(true)
+    try {
+      if (!demo) await deleteBranch(branch)
+      const fallback = defaultBranch(branches.filter((b) => b.id !== branch.id))
+      setBranches((prev) => prev.filter((b) => b.id !== branch.id))
+      // 소속 숙소는 기본 지점으로 옮긴다(서버도 같은 규칙).
+      setProperties((prev) =>
+        prev.map((p) =>
+          p.branchId === branch.id ? { ...p, branchId: fallback?.id ?? null } : p,
+        ),
+      )
+      if (branchFilter === branch.id) setBranchFilter(BRANCH_ALL)
+      setMessage(t('brnDeleted'))
+    } catch (e) {
+      setMessage(t('brnSaveFailed', { message: errorMessage(e) }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function assignBranchHandler(property: Property, branchId: string) {
+    if (!userId || busy) return
+    const next = branchId || null
+    setBusy(true)
+    try {
+      if (!demo) await assignPropertyBranch(property.id, userId, next)
+      setProperties((prev) =>
+        prev.map((p) => (p.id === property.id ? { ...p, branchId: next } : p)),
+      )
+    } catch (e) {
+      setMessage(t('brnSaveFailed', { message: errorMessage(e) }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function saveProperty(e: FormEvent) {
     e.preventDefault()
     if (!userId || busy) return
@@ -925,6 +1082,7 @@ function OperatorApp() {
       if (editing) {
         const updated: Property = {
           ...editing,
+          branchId: formBranchId || editing.branchId || null,
           name: name.trim(),
           type,
           contactGuide,
@@ -938,6 +1096,7 @@ function OperatorApp() {
         const property: Property = {
           id: crypto.randomUUID(),
           ownerId: userId,
+          branchId: formBranchId || defaultBranch(branches)?.id || null,
           name: name.trim(),
           type,
           publicSlug: uniqueSlug(name, properties.map((p) => p.publicSlug)),
@@ -1084,6 +1243,7 @@ function OperatorApp() {
 
   function startEdit(p: Property) {
     setEditing(p)
+    setFormBranchId(p.branchId ?? defaultBranch(branches)?.id ?? '')
     setName(p.name)
     setType(p.type)
     setContactGuide(p.contactGuide)
@@ -1402,6 +1562,8 @@ function OperatorApp() {
               setSummaryCleaning([])
               setSummaryHelpPosts([])
               setSummaryMarketPosts([])
+              setBranches([])
+              setBranchFilter(BRANCH_ALL)
               resetPropertyForm()
             }
             window.history.replaceState({ authMode: 'login' }, '')
@@ -1509,6 +1671,36 @@ function OperatorApp() {
             <StatCard label={t('opStatFeedback')} value={feedbackAverage === null ? '—' : feedbackAverage.toFixed(1)} hint={t('opMenuCheckout')} onClick={() => setOpMenu('checkout')} />
             <StatCard label={t('clnStatusSubmitted')} value={summaryCleaning.filter((job) => job.status === 'submitted').length} hint={t('opMenuCleaning')} tone={summaryCleaning.some((job) => job.status === 'submitted') ? 'danger' : 'neutral'} onClick={() => setOpMenu('cleaning')} />
           </div>
+          {branches.length > 0 && (
+            <SectionCard title={t('brnSummaryTitle')}>
+              <ul className="divide-y divide-neutral-200">
+                {branchSummaries.map((summary) => (
+                  <li key={summary.branchId}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchFilter(summary.branchId)
+                        setOpMenu('properties')
+                      }}
+                      className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 py-3 text-left"
+                    >
+                      <span className="font-extrabold text-neutral-950">
+                        {branchNameOf(branches, summary.branchId)}
+                      </span>
+                      <span className="text-sm font-semibold text-neutral-600">
+                        {t('brnSummaryLine', {
+                          properties: summary.propertyCount,
+                          published: summary.publishedCount,
+                          requests: summary.openRequestCount,
+                          cleaning: summary.cleaningSubmittedCount,
+                        })}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          )}
           <SectionCard
             title={t('opRecentRequests')}
             action={<button type="button" onClick={() => setOpMenu('requests')} className="min-h-11 text-sm font-extrabold text-blue-900 underline underline-offset-4">{t('dashViewAll')}</button>}
@@ -1571,6 +1763,24 @@ function OperatorApp() {
             </option>
           ))}
         </select>
+        {branches.length > 0 && (
+          <label className="block text-sm">
+            <span className="font-semibold">{t('brnFieldBranch')}</span>
+            <select
+              aria-label={t('brnFieldBranch')}
+              value={formBranchId || defaultBranch(branches)?.id || ''}
+              onChange={(e) => setFormBranchId(e.target.value)}
+              className="mt-1 min-h-11 w-full rounded-lg border p-3"
+            >
+              {sortBranches(branches).map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}
+                  {branch.isDefault ? ` (${t('brnDefaultBadge')})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <input
           value={contactGuide}
           onChange={(e) => setContactGuide(e.target.value)}
@@ -1786,13 +1996,35 @@ function OperatorApp() {
         </div>
       </form>
 
+      <div className="mt-6">
+        <BranchManager
+          branches={branches}
+          properties={mine}
+          busy={busy}
+          onCreate={createBranch}
+          onRename={renameBranchHandler}
+          onMove={(branch, direction) => void moveBranchHandler(branch, direction)}
+          onDelete={(branch) => void deleteBranchHandler(branch)}
+        />
+      </div>
       <section className="mt-6 space-y-3">
+        <BranchFilterBar
+          branches={branches}
+          properties={mine}
+          value={branchFilter}
+          onChange={setBranchFilter}
+        />
         {mine.length === 0 && !loading && (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
             {t('noPropertiesYet')}
           </p>
         )}
-        {mine.map((p) => (
+        {mine.length > 0 && mineFiltered.length === 0 && (
+          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-neutral-600">
+            {t('brnEmptyFiltered')}
+          </p>
+        )}
+        {mineFiltered.map((p) => (
           <article
             key={p.id}
             className={`rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm ${p.id === selectedId ? 'border-neutral-900' : ''}`}
@@ -1806,6 +2038,11 @@ function OperatorApp() {
               {!p.isActive && (
                 <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">
                   {t('inactive')}
+                </span>
+              )}
+              {branchNameOf(branches, p.branchId) && (
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-900">
+                  {branchNameOf(branches, p.branchId)}
                 </span>
               )}
             </div>
@@ -1861,6 +2098,21 @@ function OperatorApp() {
               >
                 {t('duplicate')}
               </button>
+              {branches.length > 1 && (
+                <select
+                  aria-label={`${p.name} ${t('brnAssign')}`}
+                  value={p.branchId ?? ''}
+                  disabled={busy}
+                  onChange={(e) => void assignBranchHandler(p, e.target.value)}
+                  className="min-h-11 rounded-lg border px-2 py-1.5 disabled:opacity-50"
+                >
+                  {sortBranches(branches).map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 onClick={() =>
                   void patchProperty(
@@ -1883,7 +2135,17 @@ function OperatorApp() {
       )}
 
       {opMenu === 'requests' &&
-        (menuStateNotice ?? <OperatorRequests properties={mine} demo={demo} />)}
+        (menuStateNotice ?? (
+          <>
+            <BranchFilterBar
+              branches={branches}
+              properties={mine}
+              value={branchFilter}
+              onChange={setBranchFilter}
+            />
+            <OperatorRequests properties={mineFiltered} demo={demo} />
+          </>
+        ))}
 
       {opMenu === 'community' && (
         <OperatorCommunity
@@ -1898,7 +2160,17 @@ function OperatorApp() {
         (menuStateNotice ?? <OperatorCheckout properties={mine} demo={demo} />)}
 
       {opMenu === 'cleaning' &&
-        (menuStateNotice ?? <OperatorCleaning properties={mine} demo={demo} />)}
+        (menuStateNotice ?? (
+          <>
+            <BranchFilterBar
+              branches={branches}
+              properties={mine}
+              value={branchFilter}
+              onChange={setBranchFilter}
+            />
+            <OperatorCleaning properties={mineFiltered} demo={demo} />
+          </>
+        ))}
 
       {opMenu === 'extras' &&
         (menuStateNotice ?? (
