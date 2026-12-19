@@ -388,6 +388,7 @@ export default function OperatorCommunity({
   async function run(
     action: () => Promise<string>,
     after?: () => Promise<void>,
+    onError?: (message: string) => void,
   ): Promise<boolean> {
     if (busy) return false
     setBusy(true)
@@ -401,9 +402,12 @@ export default function OperatorCommunity({
       }
       return true
     } catch (e) {
-      setMessage(
-        t('cmuActionFailed', { message: friendlyErrorMessage(e, locale) }),
-      )
+      const failure = t('cmuActionFailed', {
+        message: friendlyErrorMessage(e, locale),
+      })
+      setMessage(failure)
+      // 폼 안에서도 이유가 보이게 한다(토스트는 화면 위쪽이라 놓치기 쉽다).
+      onError?.(failure)
       return false
     } finally {
       setBusy(false)
@@ -902,6 +906,7 @@ function MarketCard({ post, onOpen }: { post: MarketPost; onOpen: () => void }) 
 type RunFn = (
   action: () => Promise<string>,
   after?: () => Promise<void>,
+  onError?: (message: string) => void,
 ) => Promise<boolean>
 
 function Field({
@@ -2107,6 +2112,7 @@ function HelpForm({
               setError(t('cmuVerifiedOnlyBody'))
               return
             }
+            setError('')
             void run(
               async () => {
                 let postId = editing?.id ?? ''
@@ -2125,6 +2131,7 @@ function HelpForm({
               async () => {
                 if (editing) onDone(editing.id)
               },
+              setError,
             ).then((ok) => {
               // 새 글은 목록 갱신 뒤 상세를 열 수 있게 목록으로 돌아간다.
               if (ok && !editing) {
@@ -2244,7 +2251,13 @@ function HelpForm({
             onChange={setFiles}
           />
           {error && (
-            <p role="alert" className="text-sm font-semibold text-red-800">{error}</p>
+            <p
+              role="alert"
+              ref={(el) => el?.scrollIntoView({ block: 'nearest' })}
+              className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-bold break-words text-red-900"
+            >
+              {error}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy || properties.length === 0} className={primaryBtn}>
@@ -2413,6 +2426,7 @@ function MarketForm({
               setError(t('cmuVerifiedOnlyBody'))
               return
             }
+            setError('')
             void run(
               async () => {
                 let postId = editing?.id ?? ''
@@ -2431,6 +2445,7 @@ function MarketForm({
               async () => {
                 if (editing) onDone(editing.id)
               },
+              setError,
             ).then((ok) => {
               if (ok && !editing) {
                 clearDraft('community-market')
@@ -2554,7 +2569,13 @@ function MarketForm({
             onChange={setFiles}
           />
           {error && (
-            <p role="alert" className="text-sm font-semibold text-red-800">{error}</p>
+            <p
+              role="alert"
+              ref={(el) => el?.scrollIntoView({ block: 'nearest' })}
+              className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-bold break-words text-red-900"
+            >
+              {error}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy || properties.length === 0} className={primaryBtn}>

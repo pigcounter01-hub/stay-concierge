@@ -96,9 +96,10 @@ describe('운영자 빈 페이지 회귀 방지', () => {
 
   it('숙소 필요 메뉴는 상태 안내를 거쳐 본문을 보여준다', () => {
     expect(appSource).toContain('operatorMenuView({')
-    expect(appSource).toContain("menuStateNotice ?? <OperatorRequests")
+    // 도움 요청·청소는 지점 필터 바와 함께 상태 안내를 거친다.
+    expect(appSource).toContain('<OperatorRequests properties={mineFiltered}')
     expect(appSource).toContain("menuStateNotice ?? <OperatorCheckout")
-    expect(appSource).toContain('menuStateNotice ?? <OperatorCleaning')
+    expect(appSource).toContain('<OperatorCleaning properties={mineFiltered}')
     expect(appSource).toContain('menuStateNotice ?? (')
     expect(appSource).toContain("onRegister={() => setOpMenu('properties')}")
   })

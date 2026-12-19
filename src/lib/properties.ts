@@ -36,6 +36,8 @@ export interface Property {
   reviewUrl: string
   /** 운영자 이름·주소·연락처 등 기본 정보 (기존 숙소는 빈 값) */
   basics?: PropertyBasics
+  /** 소속 지점 id. 비어 있으면 기본 지점으로 자동 배정된다. */
+  branchId?: string | null
 }
 
 export interface ContentItem {
@@ -149,6 +151,8 @@ export function duplicateProperty(
     checkoutItems: [...(source.checkoutItems ?? DEFAULT_CHECKOUT_ITEMS)],
     reviewUrl: source.reviewUrl ?? '',
     // 기본 정보는 복사하되 공개 선택은 복제본에서 다시 켜게 한다.
+    // 복제본은 원본과 같은 지점에 둔다.
+    branchId: source.branchId ?? null,
     basics: {
       ...normalizePropertyBasics(source.basics),
       showAddressPublic: false,

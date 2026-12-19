@@ -75,6 +75,7 @@ interface PropertyRow {
   max_guests?: number | null
   show_address_public?: boolean | null
   show_contact_public?: boolean | null
+  branch_id?: string | null
 }
 
 interface ContentRow {
@@ -97,7 +98,7 @@ interface ContentRow {
 }
 
 const PROPERTY_COLUMNS =
-  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public'
+  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public,branch_id'
 const CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,video_storage_path,visibility,sort_order,reviewed_at,created_at,updated_at'
 
@@ -169,6 +170,7 @@ function toProperty(row: PropertyRow): Property {
     ),
     reviewUrl: row.review_url ?? '',
     basics: basicsFromRow(row),
+    branchId: row.branch_id ?? null,
   }
 }
 
@@ -229,14 +231,22 @@ function coverPhotoPayload(property: Property) {
   }
 }
 
+const PROPERTY_COLUMNS_NO_BRANCH = PROPERTY_COLUMNS.replace(',branch_id', '')
+
 export async function fetchMyProperties(userId: string): Promise<Property[]> {
-  const { data, error } = await client()
-    .from('properties')
-    .select(PROPERTY_COLUMNS)
-    .eq('owner_id', userId)
-    .order('created_at', { ascending: true })
+  const query = (columns: string) =>
+    client()
+      .from('properties')
+      .select(columns)
+      .eq('owner_id', userId)
+      .order('created_at', { ascending: true })
+  let { data, error } = await query(PROPERTY_COLUMNS)
+  // 지점 마이그레이션 적용 전이면 branch_id 없이 다시 읽어 화면을 살린다.
+  if (error && /branch_id/.test(error.message)) {
+    ;({ data, error } = await query(PROPERTY_COLUMNS_NO_BRANCH))
+  }
   if (error) throw new Error(error.message)
-  return (data as PropertyRow[]).map(toProperty)
+  return (data as unknown as PropertyRow[]).map(toProperty)
 }
 
 export async function insertProperty(property: Property): Promise<Property> {
@@ -254,6 +264,7 @@ export async function insertProperty(property: Property): Promise<Property> {
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
       review_url: property.reviewUrl.trim(),
+      branch_id: property.branchId ?? null,
       ...basicsPayload(property),
     })
     .select(PROPERTY_COLUMNS)
@@ -274,6 +285,7 @@ export async function updateProperty(property: Property): Promise<Property> {
       is_active: property.isActive,
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
       review_url: property.reviewUrl.trim(),
+      branch_id: property.branchId ?? null,
       ...basicsPayload(property),
     })
     .eq('id', property.id)
