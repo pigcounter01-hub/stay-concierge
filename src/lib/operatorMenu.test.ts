@@ -68,6 +68,7 @@ describe('운영자 메뉴 빈 상태 판정', () => {
     expect(OPERATOR_MENUS.filter(showsBackToSummary)).toEqual([
       'properties',
       'requests',
+      'community',
       'checkout',
       'cleaning',
       'extras',
@@ -78,6 +79,7 @@ describe('운영자 메뉴 빈 상태 판정', () => {
   it('새로고침 후 메뉴 유지: 아는 값만 받고 나머지는 요약', () => {
     expect(parseOperatorMenu('extras')).toBe('extras')
     expect(parseOperatorMenu('cleaning')).toBe('cleaning')
+    expect(parseOperatorMenu('community')).toBe('community')
     expect(parseOperatorMenu('requests')).toBe('requests')
     expect(parseOperatorMenu(null)).toBe('summary')
     expect(parseOperatorMenu(undefined)).toBe('summary')

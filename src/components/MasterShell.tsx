@@ -9,6 +9,7 @@ const MENU_LABEL_KEYS = {
   operators: 'dashMenuOperators',
   properties: 'dashMenuProperties',
   requests: 'dashMenuRequests',
+  community: 'dashMenuCommunity',
   subscriptions: 'dashMenuSubscriptions',
   audit: 'dashMenuAudit',
   errors: 'dashMenuErrors',
@@ -20,6 +21,8 @@ const MENU_ICONS: Record<MasterMenu, string> = {
     'M8 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm8.5 0a3 3 0 10-2.4-5.9M2.5 20c.6-3 2.8-4.5 5.5-4.5S12.9 17 13.5 20M15.5 15.7c2.4.2 4.4 1.6 5 4.3',
   properties: 'M4 21V5a2 2 0 012-2h8a2 2 0 012 2v16M2 21h20M16 9h3a1 1 0 011 1v11M8 7h2m-2 4h2m-2 4h2m4-8h0m0 4h0m0 4h0',
   requests: 'M21 12a8 8 0 01-8 8H4l-1 1V12a8 8 0 018-8h2a8 8 0 018 8zM8 11h8M8 15h5',
+  community:
+    'M8 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm8.5 0a3 3 0 10-2.4-5.9M2.5 20c.6-3 2.8-4.5 5.5-4.5S12.9 17 13.5 20M15.5 15.7c2.4.2 4.4 1.6 5 4.3',
   subscriptions: 'M3 8a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm0 3h18M7 15h4',
   audit: 'M6 3h9l4 4v14a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zm8 0v5h5M9 13h6M9 17h6',
   errors: 'M12 3L2.5 20h19L12 3zm0 7v4m0 3.5h0',

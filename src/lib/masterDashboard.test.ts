@@ -27,7 +27,8 @@ function op(partial: Partial<OperatorSummary>): OperatorSummary {
 describe('masterDashboard', () => {
   it('메뉴는 요약을 맨 앞에 둔다', () => {
     expect(MASTER_MENUS[0]).toBe('summary')
-    expect(MASTER_MENUS).toHaveLength(7)
+    expect(MASTER_MENUS).toHaveLength(8)
+    expect(MASTER_MENUS).toContain('community')
   })
 
   it('구독 분포와 그룹을 센다', () => {

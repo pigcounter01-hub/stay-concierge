@@ -58,6 +58,7 @@ import {
   type PropertyBasics,
 } from '../lib/propertyBasics'
 import LogPurgePanel from './LogPurgePanel'
+import MasterCommunity from './MasterCommunity'
 import type { LogCounts, LogKind } from '../lib/logPurge'
 import {
   expiringSoon,
@@ -95,6 +96,7 @@ const MENU_LABEL_KEYS = {
   operators: 'dashMenuOperators',
   properties: 'dashMenuProperties',
   requests: 'dashMenuRequests',
+  community: 'dashMenuCommunity',
   subscriptions: 'dashMenuSubscriptions',
   audit: 'dashMenuAudit',
   errors: 'dashMenuErrors',
@@ -220,6 +222,7 @@ export default function MasterPanel({
       operators,
       properties: allProperties.map((item) => item.property),
       requests: allRequests.map((item) => item.request),
+      community: [],
       subscriptions: [],
       audit: auditLogs ?? [],
       errors: errorLogs ?? [],
@@ -780,6 +783,8 @@ export default function MasterPanel({
           )}
         </SectionCard>
       )}
+
+      {menu === 'community' && <MasterCommunity />}
 
       {menu === 'subscriptions' && (
         <div className="space-y-6">
