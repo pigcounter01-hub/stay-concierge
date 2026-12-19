@@ -188,6 +188,60 @@ export interface MarketDetail {
   buyerContact: CommunityContact | null
 }
 
+export type CommunityEligibilityReason =
+  | 'eligible'
+  | 'noProperty'
+  | 'inactiveOnly'
+  | 'basicsIncomplete'
+
+export interface CommunityEligibility {
+  eligible: boolean
+  reason: CommunityEligibilityReason
+  /** basicsIncomplete일 때 빠진 항목 키 목록 */
+  missing: Array<'operatorName' | 'addressArea' | 'operatorPhone'>
+}
+
+/**
+ * 커뮤니티 자격: 활성 숙소 1개 이상 + 기본정보(운영자 이름·주소 지역·핸드폰) 완료.
+ * 발행 여부는 묻지 않는다(서버 community_is_verified와 같은 기준).
+ */
+export function communityEligibility(
+  properties: Array<{
+    isActive: boolean
+    basics?: {
+      operatorName?: string
+      addressArea?: string
+      operatorPhone?: string
+    }
+  }>,
+): CommunityEligibility {
+  if (properties.length === 0) {
+    return { eligible: false, reason: 'noProperty', missing: [] }
+  }
+  const active = properties.filter((p) => p.isActive)
+  if (active.length === 0) {
+    return { eligible: false, reason: 'inactiveOnly', missing: [] }
+  }
+  let bestMissing: CommunityEligibility['missing'] | null = null
+  for (const p of active) {
+    const missing: CommunityEligibility['missing'] = []
+    if (!p.basics?.operatorName?.trim()) missing.push('operatorName')
+    if (!p.basics?.addressArea?.trim()) missing.push('addressArea')
+    if (!p.basics?.operatorPhone?.trim()) missing.push('operatorPhone')
+    if (missing.length === 0) {
+      return { eligible: true, reason: 'eligible', missing: [] }
+    }
+    if (bestMissing === null || missing.length < bestMissing.length) {
+      bestMissing = missing
+    }
+  }
+  return {
+    eligible: false,
+    reason: 'basicsIncomplete',
+    missing: bestMissing ?? [],
+  }
+}
+
 export interface CommunityMyStatus {
   verified: boolean
   suspended: boolean
