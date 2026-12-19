@@ -92,6 +92,14 @@ export function friendlyErrorMessage(error: unknown, locale: Locale = 'ko'): str
       : typeof error === 'string'
         ? error
         : ''
+  // Supabase Auth 오류는 message가 비거나 달라져도 code에 사유가 남는다.
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : ''
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+    return messages.rateLimit
+  }
   const text = raw.trim()
   if (!text) return messages.unknown
   // 이미 locale로 번역된 중앙 사전 문구(mfa.ts 등)는 그대로 보여준다.

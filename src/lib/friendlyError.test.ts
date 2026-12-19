@@ -20,6 +20,12 @@ describe('friendlyErrorMessage', () => {
     // 한국어 원문 안내는 다른 언어 화면에서 그대로 노출하지 않는다
     expect(friendlyErrorMessage(new Error('이미 등록된 숙소예요.'), 'en')).not.toContain('숙소')
   })
+  it('메시지가 달라도 오류 code로 속도 제한을 알아본다', () => {
+    const err = Object.assign(new Error('unexpected'), {
+      code: 'over_email_send_rate_limit',
+    })
+    expect(friendlyErrorMessage(err)).toContain('요청이 너무 많아')
+  })
   it('알 수 없는 영어 오류는 원문을 숨긴다', () => {
     expect(friendlyErrorMessage(new Error('pg connection pool exhausted xyz'))).not.toContain('xyz')
   })

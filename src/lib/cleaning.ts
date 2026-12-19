@@ -268,6 +268,18 @@ export function cleaningLinkState(
   return 'active'
 }
 
+/**
+ * 링크 폐기 가능 여부. 확인 완료 뒤에도 유효한 링크는 폐기할 수 있어야 한다.
+ * (주소·출입 정보를 공유한 링크가 만료까지 살아 있으면 운영자가 끊을 방법이 없다.)
+ * 재발급은 확인 완료 뒤에는 막지만, 폐기는 상태와 무관하게 허용한다.
+ */
+export function canRevokeCleaningLink(
+  job: Pick<CleaningJob, 'linkIssuedAt' | 'linkExpiresAt' | 'linkRevokedAt'>,
+  now: Date = new Date(),
+): boolean {
+  return cleaningLinkState(job, now) === 'active'
+}
+
 /** 기본 만료 시각: 일정 + 48시간과 발급 + 24시간 중 늦은 쪽. */
 export function defaultLinkExpiresAt(scheduledAt: string, issuedAt: Date): Date {
   const afterSchedule =

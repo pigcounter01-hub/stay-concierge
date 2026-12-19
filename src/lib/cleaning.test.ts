@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
+  canRevokeCleaningLink,
   canTransitionCleaning,
   checkedCount,
   cleaningAlertItems,
@@ -171,6 +172,22 @@ describe('링크 만료·폐기 판정', () => {
         now,
       ),
     ).toBe('revoked')
+  })
+
+  it('확인 완료 뒤에도 유효한 링크는 폐기할 수 있다', () => {
+    const active = {
+      status: 'confirmed' as const,
+      linkIssuedAt: '2026-12-18T09:00:00+09:00',
+      linkExpiresAt: '2026-12-20T11:00:00+09:00',
+    }
+    expect(canRevokeCleaningLink(job(active), now)).toBe(true)
+    expect(
+      canRevokeCleaningLink(
+        job({ ...active, linkRevokedAt: '2026-12-18T10:00:00+09:00' }),
+        now,
+      ),
+    ).toBe(false)
+    expect(canRevokeCleaningLink(job({ status: 'confirmed' }), now)).toBe(false)
   })
 
   it('기본 만료는 일정+48시간, 최소 발급+24시간, 최대 발급+30일이다', () => {

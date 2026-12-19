@@ -7,6 +7,7 @@ import type { Property } from '../lib/properties'
 import {
   CLEANING_STATUSES,
   CLEANING_STATUS_LABEL_KEYS,
+  canRevokeCleaningLink,
   checkedCount,
   cleaningCounts,
   cleaningLinkState,
@@ -734,8 +735,10 @@ export default function OperatorCleaning({
             {linkState === 'expired' && t('clnLinkExpired')}
             {linkState === 'revoked' && t('clnLinkRevokedState')}
           </p>
-          {selected.status !== 'confirmed' && (
+          {(selected.status !== 'confirmed' || canRevokeCleaningLink(selected)) && (
             <div className="mt-3 flex flex-wrap items-end gap-2">
+              {selected.status !== 'confirmed' && (
+                <>
               <label className={LABEL_CLASS}>
                 {t('clnExpiryLabel')}
                 <select
@@ -758,7 +761,9 @@ export default function OperatorCleaning({
               >
                 {linkState === 'none' ? t('clnLinkIssue') : t('clnLinkReissue')}
               </button>
-              {linkState === 'active' && (
+                </>
+              )}
+              {canRevokeCleaningLink(selected) && (
                 <button
                   type="button"
                   onClick={() => void handleRevokeLink()}
