@@ -117,6 +117,13 @@ import NewAlertToast from './components/NewAlertToast'
 import { useNewAlerts } from './components/useNewAlerts'
 import { cleaningAlertItems, type CleaningJob } from './lib/cleaning'
 import { fetchCleaningJobs } from './lib/cleaningApi'
+import {
+  communityAlertItems,
+  openHelpBadgeCount,
+  type HelpPost,
+  type MarketPost,
+} from './lib/community'
+import { fetchHelpPosts, fetchMarketPosts } from './lib/communityApi'
 import type { CheckoutReport, Feedback } from './lib/checkout'
 import {
   STICKY_SAVE_BAR_CLASS,
@@ -139,6 +146,7 @@ const MfaChallenge = lazy(() => import('./components/MfaChallenge'))
 const ReservationPage = lazy(() => import('./components/ReservationPage'))
 const OperatorExtras = lazy(() => import('./components/OperatorExtras'))
 const OperatorCleaning = lazy(() => import('./components/OperatorCleaning'))
+const OperatorCommunity = lazy(() => import('./components/OperatorCommunity'))
 const CleaningTaskPage = lazy(() => import('./components/CleaningTaskPage'))
 const GuestExtrasPages = lazy(() =>
   import('./components/GuestExtras').then((m) => ({
@@ -447,6 +455,8 @@ function OperatorApp() {
   const [summaryFeedback, setSummaryFeedback] = useState<Feedback[]>([])
   const [summaryServiceRequests, setSummaryServiceRequests] = useState<ServiceRequest[]>([])
   const [summaryCleaning, setSummaryCleaning] = useState<CleaningJob[]>([])
+  const [summaryHelpPosts, setSummaryHelpPosts] = useState<HelpPost[]>([])
+  const [summaryMarketPosts, setSummaryMarketPosts] = useState<MarketPost[]>([])
   const [checkoutPending, setCheckoutPending] = useState(0)
   const [feedbackAverage, setFeedbackAverage] = useState<number | null>(null)
   const [propertiesError, setPropertiesError] = useState('')
@@ -624,11 +634,18 @@ function OperatorApp() {
       ])
       // 청소 마이그레이션 적용 전이면 조회가 실패할 수 있어 요약 전체를 막지 않는다.
       const cleaning = await fetchCleaningJobs(ids).catch(() => [] as CleaningJob[])
+      // 커뮤니티도 마이그레이션 적용 전이면 실패할 수 있어 강조만 건너뛴다.
+      const [helpPosts, marketPosts] = await Promise.all([
+        fetchHelpPosts().catch(() => [] as HelpPost[]),
+        fetchMarketPosts().catch(() => [] as MarketPost[]),
+      ])
       setSummaryRequests(requests)
       setSummaryCheckouts(checkouts)
       setSummaryFeedback(feedback)
       setSummaryServiceRequests(serviceRequests)
       setSummaryCleaning(cleaning)
+      setSummaryHelpPosts(helpPosts)
+      setSummaryMarketPosts(marketPosts)
       setCheckoutPending(checkouts.filter((c) => c.status === 'reported').length)
       setFeedbackAverage(
         feedback.length
@@ -660,13 +677,23 @@ function OperatorApp() {
       summary: [],
       properties: [],
       requests: summaryRequests,
+      // 새 커뮤니티 글(내 글 제외 모집 중)이 메뉴 강조·토스트 대상이다.
+      community: communityAlertItems(summaryHelpPosts, summaryMarketPosts),
       checkout: [...summaryCheckouts, ...summaryFeedback],
       // 새 청소 완료 제출은 제출 시각 기준으로 메뉴를 강조한다.
       cleaning: cleaningAlertItems(summaryCleaning),
       extras: summaryServiceRequests,
       settings: [],
     }),
-    [summaryRequests, summaryCheckouts, summaryFeedback, summaryServiceRequests, summaryCleaning],
+    [
+      summaryRequests,
+      summaryCheckouts,
+      summaryFeedback,
+      summaryServiceRequests,
+      summaryCleaning,
+      summaryHelpPosts,
+      summaryMarketPosts,
+    ],
   )
   const {
     newCounts: opNewCounts,
@@ -1304,6 +1331,7 @@ function OperatorApp() {
         title={t(OPERATOR_MENU_LABEL_KEYS[opMenu])}
         counts={{
           requests: summaryRequests.filter((r) => r.status !== 'completed').length,
+          community: openHelpBadgeCount(summaryHelpPosts),
           checkout: checkoutPending,
           cleaning: summaryCleaning.filter((job) => job.status === 'submitted').length,
         }}
@@ -1719,6 +1747,15 @@ function OperatorApp() {
 
       {opMenu === 'requests' &&
         (menuStateNotice ?? <OperatorRequests properties={mine} demo={demo} />)}
+
+      {opMenu === 'community' && (
+        <OperatorCommunity
+          properties={mine}
+          demo={demo}
+          userId={userId}
+          onRegisterProperty={() => setOpMenu('properties')}
+        />
+      )}
 
       {opMenu === 'checkout' &&
         (menuStateNotice ?? <OperatorCheckout properties={mine} demo={demo} />)}

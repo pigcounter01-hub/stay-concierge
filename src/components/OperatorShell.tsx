@@ -9,6 +9,7 @@ export const OPERATOR_MENU_LABEL_KEYS = {
   summary: 'opMenuSummary',
   properties: 'opMenuProperties',
   requests: 'opMenuRequests',
+  community: 'opMenuCommunity',
   checkout: 'opMenuCheckout',
   cleaning: 'opMenuCleaning',
   extras: 'opMenuExtras',
@@ -21,6 +22,8 @@ const MENU_ICONS: Record<OperatorMenu, string> = {
   properties:
     'M4 21V5a2 2 0 012-2h8a2 2 0 012 2v16M2 21h20M16 9h3a1 1 0 011 1v11M8 7h2m-2 4h2m-2 4h2',
   requests: 'M21 12a8 8 0 01-8 8H4l-1 1V12a8 8 0 018-8h2a8 8 0 018 8zM8 11h8M8 15h5',
+  community:
+    'M8 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm8.5 0a3 3 0 10-2.4-5.9M2.5 20c.6-3 2.8-4.5 5.5-4.5S12.9 17 13.5 20M15.5 15.7c2.4.2 4.4 1.6 5 4.3',
   checkout: 'M9 12l2 2 4-4m5 2a9 9 0 11-18 0 9 9 0 0118 0z',
   cleaning:
     'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15zM5 15l.6 1.6L7.2 17.2l-1.6.6L5 19.4l-.6-1.6L2.8 17.2l1.6-.6L5 15z',
@@ -133,7 +136,7 @@ export default function OperatorShell({
         aria-label={title}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-7">
+        <div className="mx-auto grid max-w-xl grid-cols-8">
           {OPERATOR_MENUS.map((item) => {
             const active = menu === item
             const count = counts?.[item]

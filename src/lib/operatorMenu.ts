@@ -8,6 +8,7 @@ export type OperatorMenu =
   | 'summary'
   | 'properties'
   | 'requests'
+  | 'community'
   | 'checkout'
   | 'cleaning'
   | 'extras'
@@ -17,6 +18,7 @@ export const OPERATOR_MENUS: OperatorMenu[] = [
   'summary',
   'properties',
   'requests',
+  'community',
   'checkout',
   'cleaning',
   'extras',

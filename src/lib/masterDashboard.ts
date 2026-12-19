@@ -5,6 +5,7 @@ export type MasterMenu =
   | 'operators'
   | 'properties'
   | 'requests'
+  | 'community'
   | 'subscriptions'
   | 'audit'
   | 'errors'
@@ -14,6 +15,7 @@ export const MASTER_MENUS: MasterMenu[] = [
   'operators',
   'properties',
   'requests',
+  'community',
   'subscriptions',
   'audit',
   'errors',

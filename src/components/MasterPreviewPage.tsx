@@ -36,6 +36,12 @@ import {
 import MasterShell from './MasterShell'
 import { useMasterMenu } from './useMasterMenu'
 import LogPurgePanel from './LogPurgePanel'
+import MasterCommunity from './MasterCommunity'
+import {
+  SAMPLE_COMMUNITY_REPORTS,
+  SAMPLE_HELP_POSTS,
+  SAMPLE_MARKET_POSTS,
+} from '../lib/communitySample'
 import { requestTone, subscriptionTone } from '../lib/dashboardTone'
 import { CLEANING_STATUS_LABEL_KEYS, cleaningTone } from '../lib/cleaning'
 
@@ -51,6 +57,7 @@ export default function MasterPreviewPage() {
   const [sampleNew, setSampleNew] = useState<Partial<Record<MasterMenu, number>>>({
     operators: 1,
     requests: 2,
+    community: 1,
     errors: 1,
   })
   function selectPreviewMenu(next: MasterMenu) {
@@ -597,6 +604,22 @@ export default function MasterPreviewPage() {
                     ))}
                 </ul>
               </SectionCard>
+            )}
+
+            {menu === 'community' && (
+              <MasterCommunity
+                previewOverview={{
+                  openHelpCount: SAMPLE_HELP_POSTS.length,
+                  openMarketCount: SAMPLE_MARKET_POSTS.length,
+                  openReportCount: SAMPLE_COMMUNITY_REPORTS.filter(
+                    (report) => report.status === 'open',
+                  ).length,
+                  completedCount: 0,
+                  helpPosts: SAMPLE_HELP_POSTS,
+                  marketPosts: SAMPLE_MARKET_POSTS,
+                  reports: SAMPLE_COMMUNITY_REPORTS,
+                }}
+              />
             )}
 
             {menu === 'subscriptions' && (
