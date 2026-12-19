@@ -436,6 +436,7 @@ export default function MfaSettings({ email }: { email?: string }) {
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               placeholder={t('mfsEmailPlaceholder')}
+              aria-label={t('mfsEmailPlaceholder')}
               autoComplete="email"
               className="min-h-11 w-full rounded-lg border p-3"
             />

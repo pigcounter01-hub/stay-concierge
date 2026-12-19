@@ -62,7 +62,11 @@ describe('라우트와 URL', () => {
     expect(parseRoute('/g/room/checkout')).toEqual({ kind: 'checkout', slug: 'room' })
     expect(parseRoute('/g/room/feedback')).toEqual({ kind: 'feedback', slug: 'room' })
     expect(parseRoute('/')).toEqual({ kind: 'operator' })
-    expect(parseRoute('/g/')).toEqual({ kind: 'operator' })
+    expect(parseRoute('/g/')).toEqual({ kind: 'notFound' })
+    expect(parseRoute('/no-such-page')).toEqual({ kind: 'notFound' })
+    expect(parseRoute('/g/room/typo')).toEqual({ kind: 'notFound' })
+    // 잘못된 % 인코딩이어도 던지지 않는다
+    expect(parseRoute('/g/%E0%A4%A')).toEqual({ kind: 'guide', slug: '%E0%A4%A' })
   })
 
   it('QR용 URL을 만든다', () => {
@@ -103,7 +107,7 @@ describe('빠른 링크·분류 필터·샘플 라우트', () => {
   it('/sample 라우트와 샘플 URL', async () => {
     const { sampleUrl } = await import('./publicGuide')
     expect(parseRoute('/sample')).toEqual({ kind: 'sample' })
-    expect(parseRoute('/sample/extra')).toEqual({ kind: 'operator' })
+    expect(parseRoute('/sample/extra')).toEqual({ kind: 'notFound' })
     expect(sampleUrl('https://example.com')).toBe('https://example.com/sample')
     expect(sampleUrl('https://example.com', '/stay-concierge/')).toBe(
       'https://example.com/stay-concierge/sample',

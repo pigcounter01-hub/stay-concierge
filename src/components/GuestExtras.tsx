@@ -35,25 +35,33 @@ const errorMessage = friendlyErrorMessage
 /** 클립보드 복사 버튼. 실패하면 선택해 복사할 수 있게 값을 그대로 보여준다. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const { t } = useI18n()
-  const [copied, setCopied] = useState(false)
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
+      setState('copied')
     } catch {
-      setCopied(false)
+      // 복사 실패를 무반응으로 두지 않는다. 값은 화면에 보이므로 직접 복사할 수 있다.
+      setState('failed')
     }
+    window.setTimeout(() => setState('idle'), 3000)
   }
   return (
-    <button
-      type="button"
-      onClick={() => void copy()}
-      aria-label={`${label} ${t('copy')}`}
-      className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold break-words"
-    >
-      {copied ? t('copied') : t('copy')}
-    </button>
+    <span className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        onClick={() => void copy()}
+        aria-label={`${label} ${t('copy')}`}
+        className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-sm font-semibold break-words"
+      >
+        {state === 'copied' ? t('copied') : t('copy')}
+      </button>
+      {state === 'failed' && (
+        <span role="alert" className="text-sm font-semibold text-red-800 break-words">
+          {t('copyFailed')}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -666,7 +674,7 @@ export function MyServicePage({ slug }: { slug: string }) {
             <p className="mt-2 whitespace-pre-wrap break-words">{status.note}</p>
           )}
           {status.createdAt && (
-            <p className="mt-3 text-xs text-neutral-500 break-words">
+            <p className="mt-3 text-xs text-neutral-600 break-words">
               {formatDateTime(status.createdAt, locale)}
             </p>
           )}

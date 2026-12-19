@@ -118,6 +118,7 @@ export default function DeleteAccount({
                 value={confirmation}
                 onChange={(e) => setConfirmation(e.target.value)}
                 placeholder={t('delConfirmationPlaceholder', { text: DELETE_CONFIRMATION_TEXT })}
+                aria-label={t('delConfirmationPlaceholder', { text: DELETE_CONFIRMATION_TEXT })}
                 className="w-full rounded-lg border p-3"
               />
               <div className="flex flex-wrap gap-2">

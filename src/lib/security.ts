@@ -29,6 +29,31 @@ export function validateReferenceUrl(url: string, locale: Locale = 'ko'): string
   return safeExternalUrl(url) ? null : REFERENCE_MESSAGES[locale]
 }
 
+/** 운영자 이메일은 형식이 맞을 때만 mailto 링크로 만든다(?subject= 같은 주입 방지). */
+export function safeMailtoHref(email: string | null | undefined): string | null {
+  const trimmed = (email ?? '').trim()
+  if (!/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(trimmed)) return null
+  return `mailto:${trimmed}`
+}
+
+/**
+ * 공개 화면 이미지 주소는 http/https와 업로드 미리보기(blob:/data:image)만 허용한다.
+ * javascript:·data:text/html 같은 값이 img src에 들어가지 않게 한다.
+ */
+export function safeImageUrl(url: string | null | undefined): string | null {
+  const trimmed = (url ?? '').trim()
+  if (!trimmed) return null
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString()
+    if (parsed.protocol === 'blob:') return trimmed
+    return null
+  } catch {
+    return null
+  }
+}
+
 /** document.write 등 HTML 문자열에 사용자 입력을 넣을 때 쓴다. */
 export function escapeHtml(text: string): string {
   return text

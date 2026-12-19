@@ -333,7 +333,9 @@ export default function OperatorRequests({
                 <a key={photo.id} href={photo.signedUrl} target="_blank" rel="noreferrer">
                   <img
                     src={photo.signedUrl}
-                    alt={photo.fileName || t('oprRequestPhotoAlt')}
+                    alt={t('oprRequestPhotoAlt')}
+                    loading="lazy"
+                    decoding="async"
                     className="aspect-square w-full rounded-lg border object-cover"
                   />
                 </a>
@@ -393,6 +395,7 @@ export default function OperatorRequests({
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 placeholder={t('oprReplyPlaceholder')}
+                aria-label={t('oprReplyPlaceholder')}
                 rows={3}
                 maxLength={1000}
                 className="mt-4 w-full rounded-lg border p-3"

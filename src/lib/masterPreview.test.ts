@@ -11,7 +11,7 @@ describe('관리자 대시보드 미리보기', () => {
   it('/admin 라우트와 URL, 옛 미리보기 주소 유지', () => {
     expect(parseRoute('/admin')).toEqual({ kind: 'admin' })
     expect(parseRoute('/admin/preview')).toEqual({ kind: 'adminPreview' })
-    expect(parseRoute('/admin/extra')).toEqual({ kind: 'operator' })
+    expect(parseRoute('/admin/extra')).toEqual({ kind: 'notFound' })
     expect(parseRoute('/master-preview')).toEqual({ kind: 'masterPreview' })
     expect(adminUrl('https://example.com')).toBe('https://example.com/admin')
     expect(adminUrl('https://example.com', '/stay-concierge/')).toBe(

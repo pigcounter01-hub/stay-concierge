@@ -51,7 +51,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     () => ({
       locale,
       setLocale: (next) => {
-        localStorage.setItem(LOCALE_STORAGE_KEY, next)
+        try {
+          localStorage.setItem(LOCALE_STORAGE_KEY, next)
+        } catch {
+          // 저장소가 막힌 브라우저에서도 언어 전환 자체는 동작한다.
+        }
         // 새 사전이 준비된 뒤에 바꿔서 중간에 한국어가 번쩍이지 않게 한다.
         // 로드 실패 시에도 선택은 반영하고 한국어 폴백으로 보여준다.
         loadLocale(next)
