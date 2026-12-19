@@ -830,6 +830,7 @@ const ja: Record<MessageKey, string> = {
   opsDeliveryCounts: "待ち {pending}件 · 失敗 {failed}件 · 送信完了 {sent}件",
   opsDeliveryScheduled: "自動メッセージ: 送信時刻を過ぎた待ち {due}件 · 失敗 {failed}件",
   opsDeliveryLoadFailed: "送信状態を読み込めませんでした。",
+  clnEmailNotification: "完了提出メール通知",
   mstTitle: "管理者ダッシュボード",
   mstMfaRequired: "管理者アカウントですが、MFA（2段階認証）が完了していないため管理者画面を開けません。下の認証アプリ登録でTOTPを登録し、再度ログインしてください。サーバーもMFA未完了セッションの管理者照会をブロックします。",
   mstGoMfa: "認証アプリ登録へ移動",

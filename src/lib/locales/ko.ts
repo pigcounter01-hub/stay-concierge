@@ -828,6 +828,7 @@ export const ko = {
   opsDeliveryCounts: "대기 {pending}건 · 실패 {failed}건 · 발송 완료 {sent}건",
   opsDeliveryScheduled: "자동 메시지: 발송 시각이 지난 대기 {due}건 · 실패 {failed}건",
   opsDeliveryLoadFailed: "발송 상태를 불러오지 못했어요.",
+  clnEmailNotification: "완료 제출 이메일 알림",
   mstTitle: "관리자 대시보드",
   mstMfaRequired: "관리자 계정이지만 MFA(2단계 인증)가 완료되지 않아 관리자 화면을 열 수 없어요. 아래 인증 앱 등록에서 TOTP를 등록하고 다시 로그인해 주세요. 서버도 MFA 미충족 세션의 관리자 조회를 차단합니다.",
   mstGoMfa: "인증 앱 등록으로 이동",
