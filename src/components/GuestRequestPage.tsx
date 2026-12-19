@@ -31,6 +31,15 @@ import { compressImage } from '../lib/image'
 import { loadDemoGuide } from '../lib/demoGuide'
 import { withLoadTimeout } from '../lib/loadTimeout'
 import { LoadingSpinner } from './ListNotice'
+import EmergencyBanner from './EmergencyBanner'
+import {
+  clearDraft,
+  detectSensitivePatterns,
+  loadDraft,
+  saveDraft,
+  type SensitiveKind,
+} from '../lib/edgeCases'
+import type { MessageKey } from '../lib/i18nCore'
 
 
 const REQUEST_TYPE_LABEL_KEYS: Record<RequestType, import('../lib/i18nCore').MessageKey> = {
@@ -46,23 +55,33 @@ const STATUS_LABEL_KEYS: Record<keyof typeof STATUS_LABELS, import('../lib/i18nC
   completed: 'statusCompleted',
 }
 
-function EmergencyNotice() {
-  const { t } = useI18n()
-  return (
-    <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-900">
-{t('emergency')}
-    </p>
-  )
+const SENSITIVE_KIND_KEYS: Record<SensitiveKind, MessageKey> = {
+  residentId: 'edgeSensitiveResidentId',
+  card: 'edgeSensitiveCard',
+  bankAccount: 'edgeSensitiveBankAccount',
+  doorCode: 'edgeSensitiveDoorCode',
+  password: 'edgeSensitivePassword',
 }
 
 export function RequestFormPage({ slug }: { slug: string }) {
   const { t, locale } = useI18n()
   const params = new URLSearchParams(window.location.search)
   const initialType = params.get('type')
-  const [type, setType] = useState<RequestType>(
-    REQUEST_TYPES.includes(initialType as RequestType) ? (initialType as RequestType) : '기타',
+  // 입력 초안: 새로고침·세션 만료에도 작성 중 내용이 사라지지 않게 한다.
+  const draftKey = `guest-request:${slug}`
+  const [restoredDraft] = useState(() =>
+    loadDraft<{ type: RequestType; body: string }>(draftKey),
   )
-  const [body, setBody] = useState('')
+  const [type, setType] = useState<RequestType>(
+    REQUEST_TYPES.includes(initialType as RequestType)
+      ? (initialType as RequestType)
+      : restoredDraft && REQUEST_TYPES.includes(restoredDraft.type)
+        ? restoredDraft.type
+        : '기타',
+  )
+  const [body, setBody] = useState(restoredDraft?.body ?? '')
+  const [sensitiveConfirmedFor, setSensitiveConfirmedFor] = useState('')
+  const [showSensitiveWarning, setShowSensitiveWarning] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -74,6 +93,14 @@ export function RequestFormPage({ slug }: { slug: string }) {
   const [propertyState, setPropertyState] = useState<
     'checking' | 'ok' | 'missing' | 'error'
   >('checking')
+  useEffect(() => {
+    if (doneUrl) return
+    if (body.trim()) {
+      saveDraft(draftKey, { type, body }, { ttlMs: 24 * 60 * 60 * 1000 })
+    } else {
+      clearDraft(draftKey)
+    }
+  }, [draftKey, type, body, doneUrl])
   useEffect(() => {
     let cancelled = false
     const load = isSupabaseConfigured
@@ -91,6 +118,8 @@ export function RequestFormPage({ slug }: { slug: string }) {
     }
   }, [slug])
 
+  const sensitiveFindings = detectSensitivePatterns(body)
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (busy) return
@@ -99,6 +128,16 @@ export function RequestFormPage({ slug }: { slug: string }) {
       setError(validation)
       return
     }
+    // 개인정보로 보이는 내용이 있으면 한 번 경고하고, 확인 후 제출을 받는다.
+    if (sensitiveFindings.length > 0 && sensitiveConfirmedFor !== body) {
+      setShowSensitiveWarning(true)
+      return
+    }
+    await submitRequest()
+  }
+
+  async function submitRequest() {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -118,6 +157,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
           body: body.trim(),
           photoCount: files.length,
         })
+        clearDraft(draftKey)
         setDoneUrl(requestStatusUrl(window.location.origin, slug, request.token))
         return
       }
@@ -142,6 +182,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
       if (warnings.length > 0) {
         setPhotoWarning(t('photoUploadPartialWarning', { warnings: warnings.join(' / ') }))
       }
+      clearDraft(draftKey)
       setDoneUrl(requestStatusUrl(window.location.origin, slug, submitted.token))
     } catch (err) {
       setError(friendlyErrorMessage(err, locale))
@@ -152,18 +193,19 @@ export function RequestFormPage({ slug }: { slug: string }) {
 
   if (propertyState === 'checking') {
     return (
-      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+      <main className="mx-auto max-w-xl px-4 pt-10 pb-36 sm:px-5">
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
         <LoadingSpinner label={t('loadingGuide')} />
+        <EmergencyBanner />
       </main>
     )
   }
 
   if (propertyState !== 'ok') {
     return (
-      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+      <main className="mx-auto max-w-xl px-4 pt-10 pb-36 sm:px-5">
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
@@ -181,14 +223,14 @@ export function RequestFormPage({ slug }: { slug: string }) {
             {t('retry')}
           </button>
         )}
-        <EmergencyNotice />
+        <EmergencyBanner />
       </main>
     )
   }
 
   if (doneUrl) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-10">
+      <main className="mx-auto max-w-xl px-5 pt-10 pb-36">
         <h1 className="text-2xl font-bold">{t('requestDone')}</h1>
         <p className="mt-2 text-sm leading-relaxed text-neutral-700">
           {t('requestStatusLinkHint')}
@@ -203,13 +245,13 @@ export function RequestFormPage({ slug }: { slug: string }) {
           {t('checkMyRequestStatus')}
         </a>
         <p className="mt-3 text-xs break-all text-neutral-500">{doneUrl}</p>
-        <EmergencyNotice />
+        <EmergencyBanner />
       </main>
     )
   }
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:px-5">
+    <main className="mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
       <div className="flex items-center justify-between gap-2">
         <a href={guideUrl(window.location.origin, slug)} className="inline-flex min-h-11 items-center text-sm underline">
           <LogoSymbol className="mr-2 h-6 w-auto shrink-0 text-black" />
@@ -221,6 +263,11 @@ export function RequestFormPage({ slug }: { slug: string }) {
       <p className="mt-1 text-sm text-neutral-600">
         {t('requestIntro')}
       </p>
+      {restoredDraft?.body && (
+        <p role="status" className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+          {t('edgeDraftRestored')}
+        </p>
+      )}
       <form onSubmit={handleSubmit} className="mt-5 space-y-3">
         <select
           aria-label={t('requestTypeLabel')}
@@ -257,6 +304,41 @@ export function RequestFormPage({ slug }: { slug: string }) {
           {t('photoPrivacyHint')}
         </p>
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {showSensitiveWarning && sensitiveFindings.length > 0 && (
+          <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <p className="font-extrabold break-words text-amber-950">
+              {t('edgeSensitiveTitle')}
+            </p>
+            <p className="mt-1 text-sm leading-relaxed break-words text-amber-900">
+              {t('edgeSensitiveBody', {
+                kinds: sensitiveFindings
+                  .map((finding) => t(SENSITIVE_KIND_KEYS[finding.kind]))
+                  .join(', '),
+              })}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSensitiveWarning(false)}
+                className="min-h-11 rounded-lg border border-amber-400 bg-white px-4 py-2 font-semibold text-amber-950"
+              >
+                {t('edgeSensitiveEdit')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setSensitiveConfirmedFor(body)
+                  setShowSensitiveWarning(false)
+                  void submitRequest()
+                }}
+                className="min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
+              >
+                {t('edgeSensitiveSubmitAnyway')}
+              </button>
+            </div>
+          </div>
+        )}
         <button
           disabled={busy}
           className="w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50"
@@ -264,7 +346,7 @@ export function RequestFormPage({ slug }: { slug: string }) {
           {busy ? t('submitting') : t('submitRequest')}
         </button>
       </form>
-      <EmergencyNotice />
+      <EmergencyBanner />
     </main>
   )
 }
@@ -360,15 +442,16 @@ export function MyRequestPage({ slug }: { slug: string }) {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-10">
+      <main className="mx-auto max-w-xl px-5 pt-10 pb-36">
         <LoadingSpinner label={t('loadingRequestStatus')} />
+        <EmergencyBanner />
       </main>
     )
   }
 
   if (error || !status) {
     return (
-      <main className="mx-auto max-w-xl px-5 py-10">
+      <main className="mx-auto max-w-xl px-5 pt-10 pb-36">
         <h1 className="text-xl font-bold">{t('cannotCheckRequest')}</h1>
         <p className="mt-2 text-sm text-neutral-600">{error}</p>
         <a
@@ -377,13 +460,13 @@ export function MyRequestPage({ slug }: { slug: string }) {
         >
           {t('backToGuide')}
         </a>
-        <EmergencyNotice />
+        <EmergencyBanner />
       </main>
     )
   }
 
   return (
-    <main className="mx-auto max-w-xl px-5 py-8">
+    <main className="mx-auto max-w-xl px-5 pt-8 pb-36">
       <a href={guideUrl(window.location.origin, slug)} className="text-sm underline">
         {t('backToPropertyGuide', { name: status.propertyName })}
       </a>
@@ -452,7 +535,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
       >
         {t('refreshStatus')}
       </button>
-      <EmergencyNotice />
+      <EmergencyBanner />
     </main>
   )
 }

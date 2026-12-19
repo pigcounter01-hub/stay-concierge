@@ -15,6 +15,7 @@ import {
 import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../lib/legal'
 import { supabase } from '../lib/supabase'
 import { checkAndMarkCooldown } from '../lib/rateLimit'
+import { clearDraft, loadDraft, saveDraft, suggestEmailCorrection } from '../lib/edgeCases'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { appEnv } from '../lib/supabase'
 import { APP_ENV_LABEL_KEYS } from '../lib/env'
@@ -49,7 +50,10 @@ export default function AuthPanel({
   onRecoveryDone: () => void
 }) {
   const [mode, setMode] = useState<Mode>('login')
-  const [email, setEmail] = useState('')
+  // 이메일 초안 보존: 세션이 끊기거나 새로고침해도 다시 입력하지 않게 한다.
+  const [email, setEmail] = useState(
+    () => loadDraft<string>('auth-email') ?? '',
+  )
   const [password, setPassword] = useState('')
   const [termsAgreed, setTermsAgreed] = useState(false)
   const [privacyAgreed, setPrivacyAgreed] = useState(false)
@@ -59,6 +63,15 @@ export default function AuthPanel({
   const [showResend, setShowResend] = useState(false)
   const [notice, setNotice] = useState<AuthNotice>(null)
   const { locale, t } = useI18n()
+  const emailSuggestion = suggestEmailCorrection(email)
+
+  useEffect(() => {
+    if (email.trim()) {
+      saveDraft('auth-email', email, { ttlMs: 30 * 24 * 60 * 60 * 1000 })
+    } else {
+      clearDraft('auth-email')
+    }
+  }, [email])
 
   // GitHub Pages처럼 하위 경로 배포에서도 앱 루트로 돌아오게 base를 포함한다.
   const origin = appRootUrl(window.location.origin)
@@ -260,6 +273,15 @@ export default function AuthPanel({
           autoComplete="email"
           className="w-full rounded-lg border p-3"
         />
+        {emailSuggestion && (
+          <button
+            type="button"
+            onClick={() => setEmail(emailSuggestion)}
+            className="block min-h-11 w-full rounded-lg bg-amber-50 px-3 py-2 text-left text-sm font-semibold break-all text-amber-900"
+          >
+            {t('edgeEmailSuggestion', { email: emailSuggestion })}
+          </button>
+        )}
         {mode !== 'forgot' && (
           <>
           <label htmlFor="auth-password" className="block text-sm font-semibold">

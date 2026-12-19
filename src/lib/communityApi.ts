@@ -445,6 +445,17 @@ export async function reportCommunityPost(input: {
   })
 }
 
+export async function reportNoshow(input: {
+  context: 'help' | 'market'
+  postId: string
+}): Promise<void> {
+  await rpc('report_noshow', {
+    p_context: input.context,
+    p_post_id: input.postId,
+    p_detail: '',
+  })
+}
+
 export async function blockOperator(userId: string): Promise<void> {
   await rpc('community_block', { p_user_id: userId })
 }
@@ -576,4 +587,9 @@ export async function moderateCommunity(input: {
     p_target_id: input.targetId,
     p_reason: input.reason.trim(),
   })
+}
+
+/** 신고 자동 숨김 임계값 설정 (관리자 전용 RPC). */
+export async function setReportThreshold(threshold: number): Promise<void> {
+  await rpc('master_set_report_threshold', { p_threshold: threshold })
 }

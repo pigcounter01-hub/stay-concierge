@@ -18,6 +18,7 @@ import {
 import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
 import { parseLogCounts, type LogCounts, type LogKind } from './logPurge'
 import { CHECKOUT_LIST_LIMIT, LIST_LIMIT } from './listLimit'
+import { extractReissuedToken } from './edgeCases'
 import {
   cleanPropertyBasics,
   EMPTY_PUBLIC_BASICS,
@@ -77,12 +78,14 @@ interface ContentRow {
   visibility: 'public' | 'private'
   sort_order: number
   reviewed_at: string | null
+  created_at?: string | null
+  updated_at?: string | null
 }
 
 const PROPERTY_COLUMNS =
   'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public'
 const CONTENT_COLUMNS =
-  'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at'
+  'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at,created_at,updated_at'
 
 /**
  * 공개(anon) 조회는 컬럼 권한이 제한돼 있다.
@@ -170,6 +173,8 @@ function toContent(row: ContentRow): ContentItem {
     visibility: row.visibility,
     sortOrder: row.sort_order,
     reviewedAt: row.reviewed_at,
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
   }
 }
 
@@ -1017,6 +1022,54 @@ export async function fetchMyProfile(userId: string): Promise<MyProfile | null> 
     suspendedAt: (row.suspended_at as string | null) ?? null,
     suspensionReason: (row.suspension_reason as string) ?? '',
   }
+}
+
+/**
+ * 본인 약관 동의 버전. 재동의 모달 판정용으로 프로필 조회와 분리해
+ * 조회 실패가 역할·정지 상태 확인을 막지 않게 한다.
+ */
+export async function fetchMyTermsVersion(userId: string): Promise<string | null> {
+  const { data, error } = await client()
+    .from('profiles')
+    .select('terms_version')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const value = (data as Record<string, unknown>).terms_version
+  return typeof value === 'string' ? value : null
+}
+
+/** 약관 재동의 기록 (RPC accept_terms). */
+export async function acceptTerms(input: {
+  termsVersion: string
+  privacyVersion: string
+}): Promise<void> {
+  const { error } = await client().rpc('accept_terms', {
+    p_version: input.termsVersion,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/**
+ * 도움 요청 확인 링크 재발급 (RPC reissue_request_token).
+ * 기존 토큰은 무효가 되고 새 토큰을 돌려받는다.
+ */
+export async function reissueRequestToken(requestId: string): Promise<string> {
+  const { data, error } = await client().rpc('reissue_request_token', {
+    p_request_id: requestId,
+  })
+  if (error) throw new Error(error.message)
+  const token = extractReissuedToken(data)
+  if (!token) throw new Error('새 확인 링크를 받지 못했어요.')
+  return token
+}
+
+/** 내 데이터 전체 내보내기 (RPC export_my_data, JSON). */
+export async function exportMyData(): Promise<unknown> {
+  const { data, error } = await client().rpc('export_my_data')
+  if (error) throw new Error(error.message)
+  return data
 }
 
 export interface MySubscription {

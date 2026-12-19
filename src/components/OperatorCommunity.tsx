@@ -12,6 +12,7 @@ import { useI18n } from '../lib/i18n'
 import type { MessageKey } from '../lib/i18nCore'
 import { formatDateTime } from '../lib/format'
 import { friendlyErrorMessage } from '../lib/friendlyError'
+import { clearDraft, loadDraft, saveDraft } from '../lib/edgeCases'
 import { validateGuidePhotoFile } from '../lib/guidePhoto'
 import type { Property } from '../lib/properties'
 import { Badge, SectionCard } from './dashboardUi'
@@ -84,6 +85,7 @@ import {
   fetchMarketPosts,
   inquireMarket,
   reportCommunityPost,
+  reportNoshow,
   reportCompletion,
   reviewCommunity,
   selectApplication,
@@ -1277,6 +1279,22 @@ function HelpDetailView({
                 {t('cmuEditPost')}
               </button>
             )}
+            {post.status === 'matched' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(t('edgeNoshowConfirm'))) return
+                  void run(async () => {
+                    await reportNoshow({ context: 'help', postId: post.id })
+                    return t('edgeNoshowDone')
+                  })
+                }}
+                className={ghostBtn}
+              >
+                {t('edgeNoshowButton')}
+              </button>
+            )}
             {canCancelHelp(post, userId) && !showCancel && (
               <button type="button" onClick={() => setShowCancel(true)} className={dangerBtn}>
                 {t('cmuCancelPost')}
@@ -1664,6 +1682,22 @@ function MarketDetailView({
                 {t('cmuEditPost')}
               </button>
             )}
+            {post.status === 'reserved' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(t('edgeNoshowConfirm'))) return
+                  void run(async () => {
+                    await reportNoshow({ context: 'market', postId: post.id })
+                    return t('edgeNoshowDone')
+                  })
+                }}
+                className={ghostBtn}
+              >
+                {t('edgeNoshowButton')}
+              </button>
+            )}
             {canCancelMarket(post, userId) && !showCancel && (
               <button type="button" onClick={() => setShowCancel(true)} className={dangerBtn}>
                 {t('cmuCancelTrade')}
@@ -1937,17 +1971,40 @@ function HelpForm({
 }) {
   const { t, locale } = useI18n()
   const editing = editDetail?.post ?? null
+  // 새 글 초안 복원. 상세 주소·연락처는 민감 정보라 초안에 저장하지 않는다.
+  const [helpDraft] = useState(() =>
+    editing
+      ? null
+      : loadDraft<{
+          propertyId: string
+          category: string
+          region: string
+          description: string
+          reward: string
+          deadlineOption: DeadlineOption
+        }>('community-help'),
+  )
   const [propertyId, setPropertyId] = useState(
-    editing?.propertyId ?? properties[0]?.id ?? '',
+    editing?.propertyId ?? helpDraft?.propertyId ?? properties[0]?.id ?? '',
   )
-  const [category, setCategory] = useState<string>(editing?.category ?? 'doorlock')
+  const [category, setCategory] = useState<string>(
+    editing?.category ?? helpDraft?.category ?? 'doorlock',
+  )
   const [region, setRegion] = useState(
-    editing?.region ?? status?.defaultRegion ?? properties[0]?.basics?.addressArea ?? '',
+    editing?.region ??
+      helpDraft?.region ??
+      status?.defaultRegion ??
+      properties[0]?.basics?.addressArea ??
+      '',
   )
-  const [description, setDescription] = useState(editing?.description ?? '')
-  const [reward, setReward] = useState(String(editing?.rewardKrw ?? 50000))
+  const [description, setDescription] = useState(
+    editing?.description ?? helpDraft?.description ?? '',
+  )
+  const [reward, setReward] = useState(
+    String(editing?.rewardKrw ?? helpDraft?.reward ?? 50000),
+  )
   const [deadlineOption, setDeadlineOption] = useState<DeadlineOption | 'keep'>(
-    editing ? 'keep' : '1h',
+    editing ? 'keep' : (helpDraft?.deadlineOption ?? '1h'),
   )
   const [exactAddress, setExactAddress] = useState(
     editDetail?.requesterContact?.address ?? status?.defaultAddress ?? '',
@@ -1957,6 +2014,22 @@ function HelpForm({
   )
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (editing) return
+    if (!description.trim()) {
+      clearDraft('community-help')
+      return
+    }
+    saveDraft('community-help', {
+      propertyId,
+      category,
+      region,
+      description,
+      reward,
+      deadlineOption: deadlineOption === 'keep' ? '1h' : deadlineOption,
+    })
+  }, [editing, propertyId, category, region, description, reward, deadlineOption])
 
   function handlePropertyChange(id: string) {
     setPropertyId(id)
@@ -1976,6 +2049,11 @@ function HelpForm({
       <button type="button" onClick={onBack} className={ghostBtn}>
         ← {t('cmuBackToList')}
       </button>
+      {helpDraft?.description && (
+        <p role="status" className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+          {t('edgeDraftRestored')}
+        </p>
+      )}
       <SectionCard title={editing ? t('cmuEditPost') : t('cmuNewHelp')}>
         <form
           className="space-y-3"
@@ -2027,7 +2105,10 @@ function HelpForm({
               },
             ).then((ok) => {
               // 새 글은 목록 갱신 뒤 상세를 열 수 있게 목록으로 돌아간다.
-              if (ok && !editing) onBack()
+              if (ok && !editing) {
+                clearDraft('community-help')
+                onBack()
+              }
             })
           }}
         >
@@ -2176,22 +2257,50 @@ function MarketForm({
 }) {
   const { t, locale } = useI18n()
   const editing = editDetail?.post ?? null
-  const [propertyId, setPropertyId] = useState(
-    editing?.propertyId ?? properties[0]?.id ?? '',
+  // 새 글 초안 복원. 상세 주소·연락처는 민감 정보라 초안에 저장하지 않는다.
+  const [marketDraft] = useState(() =>
+    editing
+      ? null
+      : loadDraft<{
+          propertyId: string
+          kind: string
+          category: string
+          condition: string
+          title: string
+          description: string
+          price: string
+          exchangeWant: string
+          region: string
+        }>('community-market'),
   )
-  const [kind, setKind] = useState<string>(editing?.kind ?? 'sale')
-  const [category, setCategory] = useState<string>(editing?.category ?? 'bedding')
-  const [condition, setCondition] = useState<string>(editing?.condition ?? 'like_new')
-  const [title, setTitle] = useState(editing?.title ?? '')
-  const [description, setDescription] = useState(editing?.description ?? '')
+  const [propertyId, setPropertyId] = useState(
+    editing?.propertyId ?? marketDraft?.propertyId ?? properties[0]?.id ?? '',
+  )
+  const [kind, setKind] = useState<string>(editing?.kind ?? marketDraft?.kind ?? 'sale')
+  const [category, setCategory] = useState<string>(
+    editing?.category ?? marketDraft?.category ?? 'bedding',
+  )
+  const [condition, setCondition] = useState<string>(
+    editing?.condition ?? marketDraft?.condition ?? 'like_new',
+  )
+  const [title, setTitle] = useState(editing?.title ?? marketDraft?.title ?? '')
+  const [description, setDescription] = useState(
+    editing?.description ?? marketDraft?.description ?? '',
+  )
   const [price, setPrice] = useState(
     editing?.priceKrw !== null && editing?.priceKrw !== undefined
       ? String(editing.priceKrw)
-      : '',
+      : (marketDraft?.price ?? ''),
   )
-  const [exchangeWant, setExchangeWant] = useState(editing?.exchangeWant ?? '')
+  const [exchangeWant, setExchangeWant] = useState(
+    editing?.exchangeWant ?? marketDraft?.exchangeWant ?? '',
+  )
   const [region, setRegion] = useState(
-    editing?.region ?? status?.defaultRegion ?? properties[0]?.basics?.addressArea ?? '',
+    editing?.region ??
+      marketDraft?.region ??
+      status?.defaultRegion ??
+      properties[0]?.basics?.addressArea ??
+      '',
   )
   const [exactAddress, setExactAddress] = useState(
     editDetail?.sellerContact?.address ?? status?.defaultAddress ?? '',
@@ -2201,6 +2310,36 @@ function MarketForm({
   )
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (editing) return
+    if (!title.trim() && !description.trim()) {
+      clearDraft('community-market')
+      return
+    }
+    saveDraft('community-market', {
+      propertyId,
+      kind,
+      category,
+      condition,
+      title,
+      description,
+      price,
+      exchangeWant,
+      region,
+    })
+  }, [
+    editing,
+    propertyId,
+    kind,
+    category,
+    condition,
+    title,
+    description,
+    price,
+    exchangeWant,
+    region,
+  ])
 
   function handlePropertyChange(id: string) {
     setPropertyId(id)
@@ -2220,6 +2359,11 @@ function MarketForm({
       <button type="button" onClick={onBack} className={ghostBtn}>
         ← {t('cmuBackToList')}
       </button>
+      {(marketDraft?.title || marketDraft?.description) && (
+        <p role="status" className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900">
+          {t('edgeDraftRestored')}
+        </p>
+      )}
       <SectionCard title={editing ? t('cmuEditPost') : t('cmuNewMarket')}>
         <form
           className="space-y-3"
@@ -2266,7 +2410,10 @@ function MarketForm({
                 if (editing) onDone(editing.id)
               },
             ).then((ok) => {
-              if (ok && !editing) onBack()
+              if (ok && !editing) {
+                clearDraft('community-market')
+                onBack()
+              }
             })
           }}
         >

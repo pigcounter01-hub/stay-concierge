@@ -57,6 +57,9 @@ export interface ContentItem {
   visibility: 'public' | 'private'
   sortOrder: number
   reviewedAt: string | null
+  /** 서버 생성·수정 시각. 검수 방치(3일+) 판정에 쓴다. 데모·복제본은 없을 수 있다. */
+  createdAt?: string | null
+  updatedAt?: string | null
 }
 
 /** 운영자 본인 데이터만 접근 가능 (서버 RLS와 같은 규칙을 클라이언트에서도 검증) */
@@ -159,6 +162,9 @@ export function duplicateProperty(
       // 복제본은 다시 검수해야 공개된다.
       visibility: 'private' as const,
       reviewedAt: null,
+      // 검수 방치 판정은 복제 시점부터 다시 센다.
+      createdAt: now,
+      updatedAt: now,
     }))
   return { property, contents: copied }
 }
