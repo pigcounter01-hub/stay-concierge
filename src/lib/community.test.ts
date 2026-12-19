@@ -459,7 +459,8 @@ describe('커뮤니티 화면 연결', () => {
     expect(app).toContain("opMenu === 'community'")
     expect(app).toContain('communityAlertItems')
     expect(app).toContain('openHelpBadgeCount')
-    expect(shell).toContain('grid-cols-8')
+    expect(shell).toContain('dashMenuOpen')
+    expect(shell).not.toContain('grid-cols-8')
     expect(shell).toContain("community: 'opMenuCommunity'")
   })
 

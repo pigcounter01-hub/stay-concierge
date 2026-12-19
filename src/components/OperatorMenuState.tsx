@@ -83,7 +83,7 @@ export function MenuLoadError({
   )
 }
 
-/** 메뉴 영역 로딩: 사이드바·하단 탭은 그대로 두고 본문 자리에만 표시 */
+/** 메뉴 영역 로딩: 사이드바·상단 메뉴 바는 그대로 두고 본문 자리에만 표시 */
 export function MenuLoading() {
   const { t } = useI18n()
   return (

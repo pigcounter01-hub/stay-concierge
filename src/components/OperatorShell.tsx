@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
 import { OPERATOR_MENUS, type OperatorMenu } from '../lib/operatorMenu'
 import Logo from './Logo'
+import { useFocusTrap } from './useFocusTrap'
 
 export { OPERATOR_MENUS, type OperatorMenu }
 
@@ -52,7 +53,8 @@ function MenuIcon({ menu, className }: { menu: OperatorMenu; className: string }
 
 /**
  * 운영자 대시보드 껍데기.
- * 데스크톱은 왼쪽 사이드바, 모바일은 하단 탭으로 메뉴를 오간다.
+ * 데스크톱은 왼쪽 사이드바, 모바일은 상단 삼지창(햄버거) 버튼으로 여는
+ * 드로어로 메뉴를 오간다. 관리자(MasterShell)와 같은 방식이다.
  * 배지는 미처리 건수처럼 주의가 필요한 숫자만 표시한다.
  */
 export default function OperatorShell({
@@ -72,9 +74,73 @@ export default function OperatorShell({
   children: ReactNode
 }) {
   const { t } = useI18n()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerRef = useFocusTrap<HTMLDivElement>(drawerOpen, () =>
+    setDrawerOpen(false),
+  )
+
+  function select(next: OperatorMenu) {
+    onMenu(next)
+    setDrawerOpen(false)
+  }
+
+  // 현재 메뉴를 뺀 새 항목 합계. 삼지창 점 표시와 접근성 안내에 쓴다.
+  const newTotal = OPERATOR_MENUS.reduce(
+    (sum, item) => sum + (item === menu ? 0 : (newCounts?.[item] ?? 0)),
+    0,
+  )
+
+  const nav = (
+    <nav aria-label={title} className="flex flex-col gap-1 p-3">
+      {OPERATOR_MENUS.map((item) => {
+        const active = menu === item
+        const count = counts?.[item]
+        const newCount = newCounts?.[item] ?? 0
+        const hasNew = newCount > 0 && !active
+        return (
+          <button
+            key={item}
+            type="button"
+            onClick={() => select(item)}
+            aria-current={active ? 'page' : undefined}
+            aria-label={
+              hasNew
+                ? `${t(OPERATOR_MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
+                : undefined
+            }
+            className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-bold transition-colors ${
+              active
+                ? 'bg-neutral-900 text-white shadow-sm'
+                : hasNew
+                  ? 'bg-amber-100 text-amber-950 ring-1 ring-amber-300 hover:bg-amber-200'
+                  : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
+            }`}
+          >
+            <MenuIcon menu={item} className="h-5 w-5 shrink-0" />
+            <span className="min-w-0 flex-1 leading-snug">{t(OPERATOR_MENU_LABEL_KEYS[item])}</span>
+            {hasNew && (
+              <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[13px] font-extrabold text-white tabular-nums">
+                {t('newAlertBadge', { count: newCount })}
+              </span>
+            )}
+            {typeof count === 'number' && count > 0 && (
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[13px] font-extrabold tabular-nums ${
+                  active ? 'bg-red-500 text-white' : 'bg-red-50 text-red-800'
+                }`}
+              >
+                {count}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </nav>
+  )
 
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      {/* 데스크톱 사이드바 */}
       <aside className="sticky top-6 hidden rounded-2xl border border-neutral-200 bg-white shadow-sm lg:block">
         <div className="border-b border-neutral-100 px-5 pt-5 pb-4">
           <Logo size="sm" />
@@ -82,111 +148,91 @@ export default function OperatorShell({
             {t('opShellTitle')}
           </p>
         </div>
-        <nav aria-label={title} className="flex flex-col gap-1 p-3">
-          {OPERATOR_MENUS.map((item) => {
-            const active = menu === item
-            const count = counts?.[item]
-            const newCount = newCounts?.[item] ?? 0
-            const hasNew = newCount > 0 && !active
-            return (
-              <button
-                key={item}
-                type="button"
-                onClick={() => onMenu(item)}
-                aria-current={active ? 'page' : undefined}
-                aria-label={
-                  hasNew
-                    ? `${t(OPERATOR_MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
-                    : undefined
-                }
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-bold transition-colors ${
-                  active
-                    ? 'bg-neutral-900 text-white shadow-sm'
-                    : hasNew
-                      ? 'bg-amber-100 text-amber-950 ring-1 ring-amber-300 hover:bg-amber-200'
-                      : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
-                }`}
-              >
-                <MenuIcon menu={item} className="h-5 w-5 shrink-0" />
-                <span className="min-w-0 flex-1 leading-snug">{t(OPERATOR_MENU_LABEL_KEYS[item])}</span>
-                {hasNew && (
-                  <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[13px] font-extrabold text-white tabular-nums">
-                    {t('newAlertBadge', { count: newCount })}
-                  </span>
-                )}
-                {typeof count === 'number' && count > 0 && (
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[13px] font-extrabold tabular-nums ${
-                      active ? 'bg-red-500 text-white' : 'bg-red-50 text-red-800'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </nav>
+        {nav}
       </aside>
 
-      <div className="min-w-0 pb-24 lg:pb-0">{children}</div>
-
-      {/* 모바일 하단 탭 */}
-      <nav
-        aria-label={title}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
-      >
-        <div className="mx-auto grid max-w-xl grid-cols-8">
-          {OPERATOR_MENUS.map((item) => {
-            const active = menu === item
-            const count = counts?.[item]
-            const newCount = newCounts?.[item] ?? 0
-            const hasNew = newCount > 0 && !active
-            return (
-              <button
-                key={item}
-                type="button"
-                onClick={() => onMenu(item)}
-                aria-current={active ? 'page' : undefined}
-                aria-label={
-                  hasNew
-                    ? `${t(OPERATOR_MENU_LABEL_KEYS[item])} · ${t('newAlertAria', { count: newCount })}`
-                    : undefined
-                }
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-bold transition-colors ${
-                  active
-                    ? 'text-neutral-950'
-                    : hasNew
-                      ? 'bg-amber-100 text-amber-950'
-                      : 'text-neutral-500'
-                }`}
-              >
-                <span className="relative">
-                  <MenuIcon menu={item} className="h-6 w-6" />
-                  {hasNew ? (
-                    <span className="absolute -top-1.5 -right-3.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold text-white tabular-nums">
-                      {t('newAlertBadge', { count: newCount > 99 ? '99+' : newCount })}
-                    </span>
-                  ) : (
-                    typeof count === 'number' &&
-                    count > 0 && (
-                      <span className="absolute -top-1.5 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-extrabold text-white tabular-nums">
-                        {count > 99 ? '99+' : count}
-                      </span>
-                    )
-                  )}
-                </span>
-                <span className="w-full text-center leading-tight break-keep">
-                  {t(OPERATOR_MENU_LABEL_KEYS[item])}
-                </span>
-                {active && (
-                  <span aria-hidden="true" className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-neutral-900" />
-                )}
-              </button>
-            )
-          })}
+      <div className="min-w-0">
+        {/* 모바일 상단 바: 삼지창 + 현재 메뉴 */}
+        <div className="sticky top-3 z-40 mb-4 flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white/95 p-2 shadow-sm backdrop-blur lg:hidden">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label={
+              newTotal > 0
+                ? `${t('dashMenuOpen')} · ${t('newAlertAria', { count: newTotal })}`
+                : t('dashMenuOpen')
+            }
+            aria-expanded={drawerOpen}
+            aria-haspopup="dialog"
+            className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border shadow-sm ${
+              newTotal > 0
+                ? 'border-amber-300 bg-amber-100'
+                : 'border-neutral-300 bg-white'
+            }`}
+          >
+            {newTotal > 0 && (
+              <span aria-hidden="true" className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-600 ring-2 ring-white" />
+            )}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-6 w-6 text-neutral-900"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <p className="min-w-0 truncate text-lg font-extrabold tracking-tight text-neutral-950">
+            {t(OPERATOR_MENU_LABEL_KEYS[menu])}
+          </p>
         </div>
-      </nav>
+
+        {children}
+      </div>
+
+      {/* 모바일 드로어 */}
+      {drawerOpen && (
+        <div ref={drawerRef} tabIndex={-1} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t('opShellTitle')}>
+          <button
+            type="button"
+            aria-label={t('dashMenuClose')}
+            onClick={() => setDrawerOpen(false)}
+            className="absolute inset-0 h-full w-full bg-black/40"
+          />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4">
+              <div>
+                <Logo size="sm" />
+                <p className="mt-1 text-sm font-extrabold tracking-tight text-neutral-950">
+                  {t('opShellTitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label={t('dashMenuClose')}
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-neutral-300 bg-white"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5 text-neutral-900"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+            {nav}
+          </aside>
+        </div>
+      )}
     </div>
   )
 }
