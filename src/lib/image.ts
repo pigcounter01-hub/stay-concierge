@@ -1,3 +1,6 @@
+import type { Locale } from './i18nCore'
+import { imageFileMatchesMime } from './imageSniff'
+
 export const MAX_IMAGE_DIMENSION = 1920
 export const IMAGE_QUALITY = 0.82
 
@@ -67,17 +70,45 @@ export async function reencodeImage(
   }
 }
 
+const COMPRESS_MESSAGES: Record<Locale, { type: string; unreadable: string }> = {
+  ko: {
+    type: '사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.',
+    unreadable: '사진을 읽지 못했어요. 다른 JPEG, PNG, WebP 사진을 선택해 주세요.',
+  },
+  en: {
+    type: 'Only JPEG, PNG, or WebP photo files can be uploaded.',
+    unreadable: 'Could not read the photo. Choose a different JPEG, PNG, or WebP photo.',
+  },
+  ja: {
+    type: '写真はJPEG、PNG、WebPファイルのみアップロードできます。',
+    unreadable: '写真を読み取れませんでした。別のJPEG、PNG、WebP写真を選んでください。',
+  },
+  zh: {
+    type: '照片只能上传 JPEG、PNG、WebP 文件。',
+    unreadable: '无法读取照片。请选择其他 JPEG、PNG、WebP 照片。',
+  },
+}
+
+const COMPRESSIBLE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
 /**
  * 업로드 전 캔버스로 다시 그려 EXIF(위치정보 포함)를 제거하고 크기를 줄인다.
- * 요청 사진처럼 실패 시에도 접수를 막지 않는 흐름용이라,
- * 디코딩에 실패하면 원본을 그대로 반환한다(서버 형식 검사가 최종 방어선).
- * 공개 안내 사진은 원본 대체를 허용하지 않는 prepareGuidePhoto를 쓴다.
+ * 요청·청소 사진용이다. 예전에는 디코딩에 실패하면 원본을 그대로 올려
+ * 접수를 막지 않았지만, 위장 파일과 위치정보가 그대로 올라가는 문제가 있어
+ * 이제는 매직바이트가 선언 타입과 다르거나 디코딩에 실패하면 예외를 던져
+ * 그 파일만 업로드를 막는다. 호출자는 파일별 경고로 안내한다.
  */
-export async function compressImage(file: File): Promise<File> {
-  if (typeof document === 'undefined' || !file.type.startsWith('image/')) return file
+export async function compressImage(
+  file: File,
+  locale: Locale = 'ko',
+): Promise<File> {
+  const m = COMPRESS_MESSAGES[locale]
+  const type = file.type.toLowerCase()
+  if (!COMPRESSIBLE_TYPES.includes(type)) throw new Error(m.type)
+  if (!(await imageFileMatchesMime(file, type))) throw new Error(m.unreadable)
   try {
     return await reencodeImage(file)
   } catch {
-    return file
+    throw new Error(m.unreadable)
   }
 }

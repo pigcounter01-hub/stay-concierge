@@ -155,6 +155,15 @@ export function requestStatusUrl(
   return `${appUrl(origin, `/g/${encodeURIComponent(slug)}/my-request`, basePath)}#${token}`
 }
 
+/** 토큰 없는 내 요청 주소. 접수번호+PIN 재발급 폼이 열린다. */
+export function myRequestUrl(
+  origin: string,
+  slug: string,
+  basePath: string = BASE_PATH,
+): string {
+  return appUrl(origin, `/g/${encodeURIComponent(slug)}/my-request`, basePath)
+}
+
 export function requestFormUrl(
   origin: string,
   slug: string,

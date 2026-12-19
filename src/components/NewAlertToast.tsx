@@ -38,14 +38,19 @@ export default function NewAlertToast<S extends string>({
   return (
     <div
       role="alert"
-      className="fixed inset-x-4 bottom-24 z-50 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950 shadow-xl sm:left-auto sm:right-6 sm:max-w-sm lg:bottom-4"
+      onClick={() => {
+        onOpen(alert.section)
+        onDismiss()
+      }}
+      className="fixed inset-x-4 bottom-24 z-50 flex cursor-pointer items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950 shadow-xl sm:left-auto sm:right-6 sm:max-w-sm lg:bottom-4"
     >
       <div className="min-w-0 flex-1 break-words">
         <p>{t('newAlertToast', { menu: menuLabel(alert.section), count: alert.count })}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation()
               onOpen(alert.section)
               onDismiss()
             }}
@@ -56,13 +61,24 @@ export default function NewAlertToast<S extends string>({
           {permission === 'default' && (
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation()
                 void Notification.requestPermission().then(setPermission)
               }}
               className="min-h-11 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-sm font-bold text-amber-950"
             >
               {t('browserNotifyEnable')}
             </button>
+          )}
+          {permission === 'denied' && (
+            <span className="block w-full text-sm font-semibold text-amber-900">
+              {t('browserNotifyDenied')}
+            </span>
+          )}
+          {permission === 'unsupported' && (
+            <span className="block w-full text-sm font-semibold text-amber-900">
+              {t('browserNotifyUnsupported')}
+            </span>
           )}
           {permission === 'granted' && (
             <span className="inline-flex min-h-11 items-center text-sm font-semibold text-amber-900">
@@ -73,7 +89,7 @@ export default function NewAlertToast<S extends string>({
       </div>
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={(e) => { e.stopPropagation(); onDismiss() }}
         aria-label={t('close')}
         className="min-h-11 shrink-0 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-sm font-semibold"
       >

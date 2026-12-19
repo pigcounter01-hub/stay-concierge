@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stay Concierge Storage 파일 백업: 세 버킷의 객체를 경로 구조 그대로 내려받는다.
+// Stay Concierge Storage 파일 백업: 네 버킷의 객체를 경로 구조 그대로 내려받는다.
 // 사용법:
 //   SUPABASE_URL='https://<ref>.supabase.co' SUPABASE_SERVICE_ROLE_KEY='...' \
 //     node scripts/backup-storage.mjs <출력폴더> [--dry-run]
@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
-const BUCKETS = ['guide-photos', 'request-photos', 'cleaning-photos']
+const BUCKETS = ['guide-photos', 'guide-videos', 'request-photos', 'cleaning-photos']
 const PAGE_SIZE = 1000
 
 const args = process.argv.slice(2)

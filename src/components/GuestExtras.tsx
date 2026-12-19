@@ -216,9 +216,18 @@ export function GuideSearch({
   const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
   const trimmed = query.trim()
+  const searchableContents = useMemo(
+    () =>
+      contents.map((item) => ({
+        ...item,
+        translations: translations.filter((row) => row.contentId === item.id),
+      })),
+    [contents, translations],
+  )
   const results = useMemo(
-    () => (trimmed ? searchContents(contents, trimmed).slice(0, 5) : []),
-    [contents, trimmed],
+    () =>
+      trimmed ? searchContents(searchableContents, trimmed).slice(0, 5) : [],
+    [searchableContents, trimmed],
   )
   if (contents.length === 0) return null
   const origin = window.location.origin
@@ -242,6 +251,22 @@ export function GuideSearch({
             {t('clearSearch')}
           </button>
         )}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled
+          aria-describedby="ai-ask-disabled-reason"
+          className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {t('aiAskButton')}
+        </button>
+        <p
+          id="ai-ask-disabled-reason"
+          className="min-w-0 flex-1 text-sm text-neutral-600 break-words"
+        >
+          {t('aiAskDisabledReason')}
+        </p>
       </div>
       {trimmed && results.length > 0 && (
         <ul className="mt-3 space-y-2">

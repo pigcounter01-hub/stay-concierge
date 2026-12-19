@@ -1,5 +1,6 @@
 import type { Locale } from './i18nCore'
 import { reencodeImage } from './image'
+import { imageFileMatchesMime } from './imageSniff'
 
 /**
  * 안내 사진 직접 업로드 규칙.
@@ -243,6 +244,10 @@ export async function prepareGuidePhoto(file: File): Promise<File> {
   if (originalError) throw new Error(originalError)
   const mimeType = guidePhotoMimeType(file)
   if (!mimeType) throw new Error('사진은 JPEG, PNG, WebP 파일만 올릴 수 있어요.')
+  // 확장자·타입 위장 차단: 실제 매직바이트가 선언 타입과 같아야 한다.
+  if (!(await imageFileMatchesMime(file, mimeType))) {
+    throw new Error('사진 파일 형식이 올바르지 않아요. 다른 JPEG, PNG, WebP 사진을 선택해 주세요.')
+  }
 
   let prepared: File
   try {

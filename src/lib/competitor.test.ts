@@ -97,6 +97,71 @@ describe('콘텐츠 검색', () => {
     ]
     expect(searchContents(english, 'wifi').map((item) => item.id)).toEqual(['a'])
   })
+
+  it('번역 제목과 본문으로도 찾고 원문·번역 토큰을 함께 맞춘다', () => {
+    const translated = [
+      {
+        id: 'washer',
+        title: '세탁기 사용법',
+        body: '세제는 넣어 두었어요',
+        category: '세탁',
+        sortOrder: 1,
+        translations: [
+          {
+            title: 'Washing machine',
+            body: 'Detergent is provided in the laundry room.',
+          },
+          { title: '洗濯機の使い方', body: '洗剤を用意しています。' },
+        ],
+      },
+      {
+        id: 'trash',
+        title: '분리수거 안내',
+        body: '세탁실 옆에 버려 주세요',
+        category: '생활',
+        sortOrder: 2,
+        translations: [{ title: 'Recycling', body: 'Sort bottles and cans.' }],
+      },
+    ]
+    expect(
+      searchContents(translated, 'washing machine').map((item) => item.id),
+    ).toEqual(['washer'])
+    expect(
+      searchContents(translated, 'laundry detergent').map((item) => item.id),
+    ).toEqual(['washer'])
+    expect(searchContents(translated, '洗濯機').map((item) => item.id)).toEqual([
+      'washer',
+    ])
+    expect(
+      searchContents(translated, '세탁기 detergent').map((item) => item.id),
+    ).toEqual(['washer'])
+    expect(searchContents(translated, 'parking')).toEqual([])
+  })
+
+  it('번역 제목 일치가 번역 본문 일치보다 앞에 온다', () => {
+    const translated = [
+      {
+        id: 'body',
+        title: '생활 안내',
+        body: '자세한 내용은 본문을 보세요',
+        category: '생활',
+        sortOrder: 0,
+        translations: [{ title: 'House guide', body: 'Use the washer gently.' }],
+      },
+      {
+        id: 'title',
+        title: '세탁 안내',
+        body: '자세한 내용은 본문을 보세요',
+        category: '생활',
+        sortOrder: 1,
+        translations: [{ title: 'Washer guide', body: 'Read this first.' }],
+      },
+    ]
+    expect(searchContents(translated, 'washer').map((item) => item.id)).toEqual([
+      'title',
+      'body',
+    ])
+  })
 })
 
 describe('예약 메시지 발송 시각', () => {

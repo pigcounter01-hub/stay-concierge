@@ -105,6 +105,8 @@ export interface SearchableContent {
   body: string
   category: string
   sortOrder?: number
+  /** 운영자가 입력한 번역. 검색할 때 제목·본문을 원문과 함께 본다. */
+  translations?: readonly LocalizableContent[]
 }
 
 function normalizeText(value: string): string {
@@ -116,10 +118,13 @@ function compactText(value: string): string {
 }
 
 /**
- * 안내 콘텐츠 검색. 제목·카테고리·본문 부분일치(한국어 포함) 점수순으로 돌려준다.
+ * 안내 콘텐츠 검색. 원문·번역 제목, 카테고리, 원문·번역 본문의
+ * 부분일치(한국어 포함)를 점수순으로 돌려준다.
  * - 검색어는 공백으로 토큰을 나누고, 모든 토큰이 어딘가에 있어야 남는다(AND).
+ *   토큰마다 원문과 번역 중 맞는 곳이 하나라도 있으면 된다.
  * - 띄어쓰기 차이(예: "세탁 기" ↔ "세탁기")는 공백 제거 비교로 흡수한다.
- * - 점수: 제목 10, 카테고리 6, 본문 3. 제목 앞부분 일치와 전체 구 일치는 가산점.
+ * - 점수: 원문 제목 10, 번역 제목 9, 카테고리 6, 원문 본문 3, 번역 본문 2.
+ *   같은 종류에서는 중복 가산하지 않고, 제목 앞부분 일치와 전체 구 일치는 가산점.
  * - 동점이면 sortOrder 오름차순, 그다음 원래 순서를 유지한다.
  * - 빈 검색어는 원래 순서 그대로 복사본을 돌려준다.
  */
@@ -130,37 +135,57 @@ export function searchContents<T extends SearchableContent>(
   const phrase = normalizeText(query)
   if (!phrase) return [...contents]
   const tokens = phrase.split(/\s+/).filter(Boolean)
-  const compactPhrase = compactText(query)
+
+  const includesToken = (values: readonly string[], token: string) => {
+    const compactToken = compactText(token)
+    return values.some(
+      (value) =>
+        normalizeText(value).includes(token) ||
+        compactText(value).includes(compactToken),
+    )
+  }
 
   const scored: { item: T; score: number; index: number }[] = []
   contents.forEach((item, index) => {
-    const title = normalizeText(item.title)
-    const category = normalizeText(item.category)
-    const body = normalizeText(item.body)
-    const compactTitle = compactText(item.title)
-    const compactCategory = compactText(item.category)
-    const compactBody = compactText(item.body)
+    const translatedTitles = (item.translations ?? [])
+      .map((translation) => translation.title)
+      .filter((title) => title.trim())
+    const translatedBodies = (item.translations ?? [])
+      .map((translation) => translation.body)
+      .filter((body) => body.trim())
 
     let score = 0
     for (const token of tokens) {
-      const compactToken = compactText(token)
       let tokenScore = 0
-      if (title.includes(token) || compactTitle.includes(compactToken)) {
+      if (includesToken([item.title], token)) {
         tokenScore += 10
-        if (title.startsWith(token)) tokenScore += 5
+        if (normalizeText(item.title).startsWith(token)) tokenScore += 5
+      } else if (includesToken(translatedTitles, token)) {
+        tokenScore += 9
+        if (
+          translatedTitles.some((title) => normalizeText(title).startsWith(token))
+        ) {
+          tokenScore += 5
+        }
       }
-      if (category.includes(token) || compactCategory.includes(compactToken)) {
-        tokenScore += 6
-      }
-      if (body.includes(token) || compactBody.includes(compactToken)) {
-        tokenScore += 3
-      }
+      if (includesToken([item.category], token)) tokenScore += 6
+      if (includesToken([item.body], token)) tokenScore += 3
+      else if (includesToken(translatedBodies, token)) tokenScore += 2
       if (tokenScore === 0) return // 모든 토큰이 맞아야 한다
       score += tokenScore
     }
     if (tokens.length > 1) {
-      if (title.includes(phrase) || compactTitle.includes(compactPhrase)) score += 15
-      else if (body.includes(phrase) || compactBody.includes(compactPhrase)) score += 5
+      if (
+        includesToken([item.title], phrase) ||
+        includesToken(translatedTitles, phrase)
+      ) {
+        score += 15
+      } else if (
+        includesToken([item.body], phrase) ||
+        includesToken(translatedBodies, phrase)
+      ) {
+        score += 5
+      }
     }
     scored.push({ item, score, index })
   })

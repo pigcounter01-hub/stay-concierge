@@ -7,7 +7,7 @@
 // 1. 호출자 JWT로 본인 확인, 본문의 확인 문구('탈퇴') 검사
 // 2. prepare_account_deletion RPC: 마스터/감사 로그 작성자 차단,
 //    공개 안내 종료, 삭제할 사진 경로 목록 반환
-// 3. storage(request-photos, guide-photos) 객체 삭제 — 실패하면 계정은 지우지 않고 중단
+// 3. storage(request-photos, guide-photos, guide-videos, cleaning-photos) 객체 삭제 — 실패하면 계정은 지우지 않고 중단
 //    (숙소는 미발행 상태로 남고, 다시 시도할 수 있다)
 // 4. anonymize_account_audit RPC: 감사 로그의 개인 식별 내용 익명화
 // 5. auth admin API로 계정 삭제 → profiles 이하 FK cascade로
@@ -60,6 +60,7 @@ async function rpc<T>(
 interface PreparedDeletion {
   storage_paths: string[]
   guide_storage_paths?: string[]
+  guide_video_storage_paths?: string[]
   cleaning_storage_paths?: string[]
   property_count: number
 }
@@ -125,10 +126,11 @@ async function handler(req: Request): Promise<Response> {
   }
 
   // 사진 먼저 삭제. 실패하면 계정은 남기고 중단한다 (재시도 가능).
-  // 요청 사진·안내 사진·청소 사진을 각 버킷에서 지운다.
+  // 요청 사진·안내 사진·안내 동영상·청소 사진을 각 버킷에서 지운다.
   const buckets: Array<{ name: string; paths: string[] }> = [
     { name: 'request-photos', paths: prepared.storage_paths ?? [] },
     { name: 'guide-photos', paths: prepared.guide_storage_paths ?? [] },
+    { name: 'guide-videos', paths: prepared.guide_video_storage_paths ?? [] },
     { name: 'cleaning-photos', paths: prepared.cleaning_storage_paths ?? [] },
   ]
   let deletedPhotos = 0
