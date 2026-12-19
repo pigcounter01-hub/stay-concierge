@@ -38,6 +38,9 @@ export interface Property {
   basics?: PropertyBasics
   /** 소속 지점 id. 비어 있으면 기본 지점으로 자동 배정된다. */
   branchId?: string | null
+  guideVisibility?: 'public' | 'private'
+  shareCode?: string
+  qrVersion?: number
 }
 
 export interface ContentItem {

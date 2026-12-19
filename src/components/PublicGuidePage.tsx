@@ -22,6 +22,7 @@ import { guideCategoryLabel } from '../lib/categories'
 import { withLoadTimeout } from '../lib/loadTimeout'
 import { LoadingSpinner } from './ListNotice'
 import EmergencyBanner from './EmergencyBanner'
+import { shareTrackingLabel } from '../lib/adminOps'
 import {
   GuideSearch,
   LocalPlacesSection,
@@ -163,6 +164,21 @@ function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
   )
 }
 
+function GuideWatermark({ name, shareCode }: { name: string; shareCode?: string }) {
+  const { t } = useI18n()
+  const label = shareTrackingLabel(name, shareCode)
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <span className="absolute top-1/3 left-1/2 -translate-x-1/2 -rotate-12 text-2xl font-extrabold whitespace-nowrap text-neutral-900/5 select-none">
+        {t('guideWatermark', { label })}
+      </span>
+      <span className="absolute right-3 bottom-24 text-[11px] font-semibold text-neutral-400 select-none">
+        {label}
+      </span>
+    </div>
+  )
+}
+
 export default function PublicGuidePage({
   slug,
   contentId,
@@ -282,7 +298,8 @@ export default function PublicGuidePage({
 
   if (effectiveContentId) {
     return (
-      <main className="mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
+      <main className="relative mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
+        <GuideWatermark name={property.name} shareCode={property.shareCode} />
         <div className="flex items-center justify-between gap-3">
           {sample ? (
             <button
@@ -436,7 +453,8 @@ export default function PublicGuidePage({
   const priority = priorityContents(contents)
 
   return (
-    <main className="mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
+    <main className="relative mx-auto max-w-xl px-4 pt-8 pb-36 sm:px-5">
+        <GuideWatermark name={property.name} shareCode={property.shareCode} />
       <div className="flex items-center justify-between gap-3">
 <Logo size="sm" />
         <LanguageSwitcher />

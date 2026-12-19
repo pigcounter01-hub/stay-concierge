@@ -80,6 +80,7 @@ import {
   type ServiceRequest,
   insertContents,
   insertProperty,
+  reissuePropertyQr,
   saveContent,
   updateProperty,
   uploadCoverPhoto,
@@ -2288,6 +2289,62 @@ function OperatorApp() {
             <p className="mt-1 text-sm text-neutral-600">
               {t('qrPrintHint')}
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
+                {t('qrGuideVisibility')}
+                <select
+                  value={selected.guideVisibility ?? 'public'}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void patchProperty(
+                      selected,
+                      { guideVisibility: e.target.value as 'public' | 'private' },
+                      t('guideSaved'),
+                    )
+                  }
+                  className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-[15px] font-semibold"
+                >
+                  <option value="public">{t('qrGuidePublic')}</option>
+                  <option value="private">{t('qrGuidePrivate')}</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (!window.confirm(t('qrReissueConfirm'))) return
+                  setBusy(true)
+                  try {
+                    const next = demo
+                      ? { publicSlug: selected.publicSlug, shareCode: selected.shareCode ?? '', qrVersion: (selected.qrVersion ?? 1) + 1 }
+                      : await reissuePropertyQr(selected.id)
+                    setProperties((prev) =>
+                      prev.map((x) =>
+                        x.id === selected.id
+                          ? { ...x, publicSlug: next.publicSlug, shareCode: next.shareCode, qrVersion: next.qrVersion }
+                          : x,
+                      ),
+                    )
+                    setMessage(t('qrReissued'))
+                  } catch (err) {
+                    setMessage(t('qrReissueFailed', { message: errorMessage(err) }))
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+                className="min-h-11 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-800 disabled:opacity-50"
+              >
+                {t('qrReissue')}
+              </button>
+              {selected.shareCode && (
+                <span className="text-sm font-semibold text-neutral-600">
+                  {t('qrShareCode')}: {selected.shareCode}
+                </span>
+              )}
+            </div>
+            {(selected.guideVisibility ?? 'public') === 'private' && (
+              <p className="mt-2 text-sm font-semibold text-amber-800">{t('qrGuidePrivateHint')}</p>
+            )}
             <Suspense fallback={<p className="mt-3 text-sm text-neutral-600">{t('loading')}</p>}>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <QrCode

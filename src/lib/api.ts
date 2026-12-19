@@ -25,6 +25,7 @@ import {
 } from './guideVideo'
 import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
 import { parseLogCounts, type LogCounts, type LogKind } from './logPurge'
+import type { AdminAccount, MigrationStatus } from './adminOps'
 import { CHECKOUT_LIST_LIMIT, LIST_LIMIT } from './listLimit'
 import { extractReissuedToken } from './edgeCases'
 import {
@@ -76,6 +77,9 @@ interface PropertyRow {
   show_address_public?: boolean | null
   show_contact_public?: boolean | null
   branch_id?: string | null
+  guide_visibility?: string | null
+  share_code?: string | null
+  qr_version?: number | null
 }
 
 interface ContentRow {
@@ -98,7 +102,7 @@ interface ContentRow {
 }
 
 const PROPERTY_COLUMNS =
-  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public,branch_id'
+  'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public,branch_id,guide_visibility,share_code,qr_version'
 const CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,video_storage_path,visibility,sort_order,reviewed_at,created_at,updated_at'
 
@@ -107,7 +111,7 @@ const CONTENT_COLUMNS =
  * owner_id, contact_guide를 공개 쿼리에 넣으면 권한 오류가 난다.
  */
 export const PUBLIC_PROPERTY_COLUMNS =
-  'id,name,type,public_slug,cover_image_url,cover_image_urls,published,is_active,created_at,updated_at,checkout_items,review_url'
+  'id,name,type,public_slug,cover_image_url,cover_image_urls,published,is_active,created_at,updated_at,checkout_items,review_url,guide_visibility,share_code,qr_version'
 export const PUBLIC_CONTENT_COLUMNS =
   'id,property_id,category,title,body,product_name,link_url,image_url,video_url,visibility,sort_order,reviewed_at,created_at,updated_at'
 
@@ -171,6 +175,9 @@ function toProperty(row: PropertyRow): Property {
     reviewUrl: row.review_url ?? '',
     basics: basicsFromRow(row),
     branchId: row.branch_id ?? null,
+    guideVisibility: row.guide_visibility === 'private' ? 'private' : 'public',
+    shareCode: row.share_code ?? '',
+    qrVersion: Number(row.qr_version ?? 1),
   }
 }
 
@@ -231,7 +238,7 @@ function coverPhotoPayload(property: Property) {
   }
 }
 
-const PROPERTY_COLUMNS_NO_BRANCH = PROPERTY_COLUMNS.replace(',branch_id', '')
+const PROPERTY_COLUMNS_NO_BRANCH = PROPERTY_COLUMNS.replace(',branch_id,guide_visibility,share_code,qr_version', '')
 
 export async function fetchMyProperties(userId: string): Promise<Property[]> {
   const query = (columns: string) =>
@@ -242,7 +249,7 @@ export async function fetchMyProperties(userId: string): Promise<Property[]> {
       .order('created_at', { ascending: true })
   let { data, error } = await query(PROPERTY_COLUMNS)
   // 지점 마이그레이션 적용 전이면 branch_id 없이 다시 읽어 화면을 살린다.
-  if (error && /branch_id/.test(error.message)) {
+  if (error && /branch_id|guide_visibility|share_code|qr_version/.test(error.message)) {
     ;({ data, error } = await query(PROPERTY_COLUMNS_NO_BRANCH))
   }
   if (error) throw new Error(error.message)
@@ -265,6 +272,7 @@ export async function insertProperty(property: Property): Promise<Property> {
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
       review_url: property.reviewUrl.trim(),
       branch_id: property.branchId ?? null,
+      guide_visibility: property.guideVisibility ?? 'public',
       ...basicsPayload(property),
     })
     .select(PROPERTY_COLUMNS)
@@ -286,6 +294,7 @@ export async function updateProperty(property: Property): Promise<Property> {
       checkout_items: normalizeCheckoutItems(property.checkoutItems),
       review_url: property.reviewUrl.trim(),
       branch_id: property.branchId ?? null,
+      guide_visibility: property.guideVisibility ?? 'public',
       ...basicsPayload(property),
     })
     .eq('id', property.id)
@@ -642,6 +651,7 @@ export interface PublicGuide {
     coverImageUrls: string[]
     checkoutItems: string[]
     reviewUrl: string
+    shareCode?: string
     /** 공개 선택된 기본 정보만. 비공개 주소·연락처는 빈 값이다. */
     basics: PublicPropertyBasics
   }
@@ -735,6 +745,8 @@ interface PublicPropertyRow {
   cover_image_urls?: string[] | null
   checkout_items?: string[] | null
   review_url?: string | null
+  guide_visibility?: string | null
+  share_code?: string | null
 }
 
 function toPublicProperty(
@@ -756,6 +768,7 @@ function toPublicProperty(
       row.checkout_items?.length ? row.checkout_items : [...DEFAULT_CHECKOUT_ITEMS],
     ),
     reviewUrl: row.review_url ?? '',
+    shareCode: row.share_code ?? '',
     basics,
   }
 }
@@ -784,9 +797,20 @@ async function fetchPublicPropertyRow(
       .eq('is_active', true)
       .maybeSingle())
   }
+  if (error && /guide_visibility|share_code|qr_version/.test(error.message)) {
+    ;({ data: property, error } = await db
+      .from('properties')
+      .select('id,name,type,public_slug,cover_image_url,cover_image_urls,published,is_active,created_at,updated_at,checkout_items,review_url')
+      .eq('public_slug', slug)
+      .eq('published', true)
+      .eq('is_active', true)
+      .maybeSingle())
+  }
   if (error) throw new Error(error.message)
   if (!property) return null
-  return property as unknown as PublicPropertyRow
+  const row = property as unknown as PublicPropertyRow
+  if (row.guide_visibility === 'private') return null
+  return row
 }
 
 /**
@@ -2588,4 +2612,75 @@ export async function saveContentTranslations(
     if (error) throw new Error(error.message)
   }
   return filled.map((t) => ({ ...t, contentId, title: t.title.trim() }))
+}
+
+export async function masterListAdmins(): Promise<AdminAccount[]> {
+  const { data, error } = await client().rpc('master_list_admins')
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    id: row.id as string,
+    email: (row.email as string) ?? '',
+    displayName: (row.display_name as string) ?? '',
+    createdAt: row.created_at as string,
+    expiresAt: (row.master_expires_at as string | null) ?? null,
+    lastSignInAt: (row.last_sign_in_at as string | null) ?? null,
+  }))
+}
+
+export async function masterSetAdminExpiry(input: {
+  adminId: string
+  expiresAt: string | null
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('master_set_admin_expiry', {
+    p_admin_id: input.adminId,
+    p_expires_at: input.expiresAt,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function masterListMigrations(): Promise<MigrationStatus[]> {
+  const { data, error } = await client().rpc('master_list_migrations')
+  if (error) throw new Error(error.message)
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    version: row.version as string,
+    description: (row.description as string) ?? '',
+    status: row.status as MigrationStatus['status'],
+    errorMessage: (row.error_message as string) ?? '',
+    appliedAt: (row.applied_at as string | null) ?? null,
+    updatedAt: row.updated_at as string,
+  }))
+}
+
+export async function masterMarkMigration(input: {
+  version: string
+  status: MigrationStatus['status']
+  errorMessage: string
+  reason: string
+}): Promise<void> {
+  const { error } = await client().rpc('master_mark_migration', {
+    p_version: input.version,
+    p_status: input.status,
+    p_error: input.errorMessage,
+    p_reason: input.reason,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function reissuePropertyQr(propertyId: string): Promise<{
+  publicSlug: string
+  shareCode: string
+  qrVersion: number
+}> {
+  const { data, error } = await client().rpc('reissue_property_qr', {
+    p_property_id: propertyId,
+  })
+  if (error) throw new Error(error.message)
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>
+  return {
+    publicSlug: row.public_slug as string,
+    shareCode: (row.share_code as string) ?? '',
+    qrVersion: Number(row.qr_version ?? 1),
+  }
 }

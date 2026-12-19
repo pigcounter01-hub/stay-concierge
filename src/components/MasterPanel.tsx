@@ -59,6 +59,7 @@ import {
 } from '../lib/propertyBasics'
 import LogPurgePanel from './LogPurgePanel'
 import MasterCommunity from './MasterCommunity'
+import { AdminAccountsPanel, MigrationStatusPanel } from './AdminOpsPanel'
 import type { LogCounts, LogKind } from '../lib/logPurge'
 import {
   expiringSoon,
@@ -580,6 +581,7 @@ export default function MasterPanel({
         />
       </label>
 
+      <div className="mt-6"><AdminAccountsPanel reason={reason} /></div>
       <div className="mt-6">
         <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold tracking-tight text-neutral-950">
           {t('dashOperatorsTitle')}
@@ -825,6 +827,7 @@ export default function MasterPanel({
         <div className="space-y-6">
           <LogPurgePanel kind="error" counts={logCounts} busy={busy} onPurge={purgeLogs} />
           <LogPurgePanel kind="notification" counts={logCounts} busy={busy} onPurge={purgeLogs} />
+          <MigrationStatusPanel reason={reason} />
         </div>
       )}
       {menu === 'errors' && errorLogs && (
