@@ -13,7 +13,7 @@ export interface FocusableElement {
 
 /** 긴 폼에서도 저장 버튼이 항상 보이게 하는 하단 고정 바 클래스. */
 export const STICKY_SAVE_BAR_CLASS =
-  'sticky bottom-20 z-20 lg:bottom-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-300 bg-white/95 p-3 shadow-lg backdrop-blur'
+  'sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-300 bg-white/95 p-3 shadow-lg backdrop-blur'
 
 function prefersReducedMotion(): boolean {
   try {

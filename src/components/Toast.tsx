@@ -29,7 +29,7 @@ export default function Toast({
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-4 bottom-24 z-50 lg:bottom-4 flex items-start gap-3 rounded-xl bg-neutral-900 p-4 text-sm font-semibold text-white shadow-xl sm:left-auto sm:right-6 sm:max-w-sm"
+      className="fixed inset-x-4 bottom-4 z-50 flex items-start gap-3 rounded-xl bg-neutral-900 p-4 text-sm font-semibold text-white shadow-xl sm:left-auto sm:right-6 sm:max-w-sm"
     >
       <div className="min-w-0 flex-1 break-words">
         <p>{message}</p>
