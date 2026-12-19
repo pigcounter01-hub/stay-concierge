@@ -41,7 +41,7 @@ describe('운영자 A/B 격리', () => {
 describe('숙소 복제', () => {
   it('콘텐츠만 복사하고 새 숙소는 미발행으로 시작한다', () => {
     const contents: ContentItem[] = [
-      { id: 'c1', propertyId: 'p1', category: '냉난방', title: '난방', body: '...', productName: '', linkUrl: '', imageUrl: '', visibility: 'public', sortOrder: 1, reviewedAt: '2026-12-17T00:00:00Z' },
+      { id: 'c1', propertyId: 'p1', category: '냉난방', title: '난방', body: '...', productName: '', linkUrl: '', imageUrl: '', imageStoragePath: 'a/b/c1/d.jpg', videoUrl: 'https://example.supabase.co/storage/v1/object/public/guide-videos/a/b/c1/d.mp4', videoStoragePath: 'a/b/c1/d.mp4', visibility: 'public', sortOrder: 1, reviewedAt: '2026-12-17T00:00:00Z' },
       { id: 'c2', propertyId: 'other', category: '세탁', title: '세탁', body: '...', productName: '', linkUrl: '', imageUrl: '', visibility: 'public', sortOrder: 1, reviewedAt: '2026-12-17T00:00:00Z' },
     ]
     let n = 0
@@ -65,6 +65,9 @@ describe('숙소 복제', () => {
     // 업로드 대표사진은 원본 파일을 공유하지 않도록 복제본에서 비운다
     expect(property.coverImageUrl).toBe('')
     expect(property.coverImageUrls).toEqual([])
+    // 업로드 사진·동영상 경로는 원본 안내 전용이라 복제본에 넘기지 않는다
+    expect(copied[0].imageStoragePath).toBe('')
+    expect(copied[0].videoStoragePath).toBe('')
   })
 
   it('복제 시 외부 URL 대표사진만 남긴다', () => {

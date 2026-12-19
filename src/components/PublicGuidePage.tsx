@@ -60,6 +60,29 @@ function GuideImage({
   )
 }
 
+function GuideVideo({ src }: { src: string }) {
+  const { t } = useI18n()
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <p className="mt-2 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700 break-words">
+        {t('videoLoadFailed')}
+      </p>
+    )
+  }
+  return (
+    <video
+      controls
+      playsInline
+      preload="metadata"
+      src={src}
+      aria-label={t('watchVideo')}
+      onError={() => setFailed(true)}
+      className="mt-2 w-full rounded-xl border bg-black"
+    />
+  )
+}
+
 /** 대표사진 갤러리: 큰 사진 + 썸네일·이전/다음으로 넘겨보기 */
 function CoverGallery({ name, urls }: { name: string; urls: string[] }) {
   const { t } = useI18n()
@@ -314,13 +337,9 @@ export default function PublicGuidePage({
             {safeExternalUrl(selected.videoUrl)?.startsWith('https://') && (
               <section className="mt-4">
                 <h2 className="text-sm font-semibold break-words">{t('watchVideo')}</h2>
-                <video
-                  controls
-                  playsInline
-                  preload="metadata"
-                  src={safeExternalUrl(selected.videoUrl) ?? undefined}
-                  aria-label={t('watchVideo')}
-                  className="mt-2 w-full rounded-xl border bg-black"
+                <GuideVideo
+                  key={selected.videoUrl}
+                  src={safeExternalUrl(selected.videoUrl) ?? ''}
                 />
               </section>
             )}

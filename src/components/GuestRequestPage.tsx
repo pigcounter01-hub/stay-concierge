@@ -6,17 +6,19 @@ import { notifyBrowser } from './useNewAlerts'
 import {
   fetchGuestRequestStatus,
   fetchPublicGuide,
+  reissueGuestRequestToken,
   submitGuestRequest,
   uploadRequestPhoto,
   type GuestRequestStatus,
 } from '../lib/api'
-import { createDemoRequest, loadDemoRequests } from '../lib/demoRequests'
+import { createDemoRequest, loadDemoRequests, reissueDemoRequest } from '../lib/demoRequests'
 import { guideUrl } from '../lib/publicGuide'
 import {
   MAX_PHOTOS,
   REQUEST_TYPES,
   STATUS_LABELS,
   isTokenFormat,
+  myRequestUrl,
   requestStatusUrl,
   validatePhotos,
   validateRequest,
@@ -40,6 +42,13 @@ import {
   type SensitiveKind,
 } from '../lib/edgeCases'
 import type { MessageKey } from '../lib/i18nCore'
+import {
+  formatReceiptCode,
+  getOrCreateClientKey,
+  isReceiptCodeFormat,
+  normalizeReceiptCode,
+  validateRecoveryPin,
+} from '../lib/guestRecovery'
 
 
 const REQUEST_TYPE_LABEL_KEYS: Record<RequestType, import('../lib/i18nCore').MessageKey> = {
@@ -86,6 +95,12 @@ export function RequestFormPage({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [doneUrl, setDoneUrl] = useState('')
+  const [showDone, setShowDone] = useState(false)
+  const [receiptCode, setReceiptCode] = useState('')
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [pin, setPin] = useState('')
+  const [pinConfirm, setPinConfirm] = useState('')
   const [photoWarning, setPhotoWarning] = useState('')
   // 같은 폼 제출을 다시 눌러도 중복 요청이 생기지 않게 한 번만 만든다.
   const [idempotencyKey] = useState(() => crypto.randomUUID())
@@ -94,13 +109,13 @@ export function RequestFormPage({ slug }: { slug: string }) {
     'checking' | 'ok' | 'missing' | 'error'
   >('checking')
   useEffect(() => {
-    if (doneUrl) return
+    if (showDone) return
     if (body.trim()) {
       saveDraft(draftKey, { type, body }, { ttlMs: 24 * 60 * 60 * 1000 })
     } else {
       clearDraft(draftKey)
     }
-  }, [draftKey, type, body, doneUrl])
+  }, [draftKey, type, body, showDone])
   useEffect(() => {
     let cancelled = false
     const load = isSupabaseConfigured
@@ -128,6 +143,15 @@ export function RequestFormPage({ slug }: { slug: string }) {
       setError(validation)
       return
     }
+    const pinProblem = validateRecoveryPin(pin)
+    if (pinProblem) {
+      setError(t(pinProblem === 'format' ? 'recoveryPinFormat' : 'recoveryPinWeak'))
+      return
+    }
+    if (pin !== pinConfirm) {
+      setError(t('recoveryPinMismatch'))
+      return
+    }
     // 개인정보로 보이는 내용이 있으면 한 번 경고하고, 확인 후 제출을 받는다.
     if (sensitiveFindings.length > 0 && sensitiveConfirmedFor !== body) {
       setShowSensitiveWarning(true)
@@ -138,6 +162,16 @@ export function RequestFormPage({ slug }: { slug: string }) {
 
   async function submitRequest() {
     if (busy) return
+    // 민감정보 경고의 '그대로 제출' 경로에서도 PIN을 다시 확인한다.
+    const pinProblem = validateRecoveryPin(pin)
+    if (pinProblem || pin !== pinConfirm) {
+      setError(
+        pinProblem
+          ? t(pinProblem === 'format' ? 'recoveryPinFormat' : 'recoveryPinWeak')
+          : t('recoveryPinMismatch'),
+      )
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -156,9 +190,12 @@ export function RequestFormPage({ slug }: { slug: string }) {
           type,
           body: body.trim(),
           photoCount: files.length,
+          pin,
         })
         clearDraft(draftKey)
+        setReceiptCode(request.receiptCode ?? '')
         setDoneUrl(requestStatusUrl(window.location.origin, slug, request.token))
+        setShowDone(true)
         return
       }
 
@@ -167,14 +204,25 @@ export function RequestFormPage({ slug }: { slug: string }) {
         type,
         body: body.trim(),
         idempotencyKey,
+        pin,
+        clientKey: getOrCreateClientKey(),
       })
+      setReceiptCode(submitted.receiptCode ?? '')
       if (!submitted.token) {
-        throw new Error(t('alreadySubmittedRequest'))
+        // 멱등 중복: 접수번호가 있으면 재발급 안내를, 없으면(구버전 접수분)
+        // 기존 안내를 보여준다.
+        if (!submitted.receiptCode) {
+          throw new Error(t('alreadySubmittedRequest'))
+        }
+        setAlreadySubmitted(true)
+        clearDraft(draftKey)
+        setShowDone(true)
+        return
       }
       const warnings: string[] = []
       for (const file of files) {
         try {
-          await uploadRequestPhoto(submitted.token, await compressImage(file))
+          await uploadRequestPhoto(submitted.token, await compressImage(file, locale))
         } catch (err) {
           warnings.push(`${file.name}: ${friendlyErrorMessage(err, locale)}`)
         }
@@ -184,8 +232,14 @@ export function RequestFormPage({ slug }: { slug: string }) {
       }
       clearDraft(draftKey)
       setDoneUrl(requestStatusUrl(window.location.origin, slug, submitted.token))
+      setShowDone(true)
     } catch (err) {
-      setError(friendlyErrorMessage(err, locale))
+      const message = err instanceof Error ? err.message : ''
+      setError(
+        message.includes('너무 많')
+          ? t('requestRateLimited')
+          : friendlyErrorMessage(err, locale),
+      )
     } finally {
       setBusy(false)
     }
@@ -228,23 +282,73 @@ export function RequestFormPage({ slug }: { slug: string }) {
     )
   }
 
-  if (doneUrl) {
+  if (showDone) {
     return (
       <main className="mx-auto max-w-xl px-5 pt-10 pb-36">
-        <h1 className="text-2xl font-bold">{t('requestDone')}</h1>
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <h1 className="mt-2 text-2xl font-bold">{t('requestDone')}</h1>
         <p className="mt-2 text-sm leading-relaxed text-neutral-700">
-          {t('requestStatusLinkHint')}
+          {alreadySubmitted
+            ? t('alreadySubmittedReceiptHint')
+            : t('requestStatusLinkHint')}
         </p>
         {photoWarning && (
           <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{photoWarning}</p>
         )}
-        <a
-          href={doneUrl}
-          className="mt-5 block rounded-lg bg-neutral-900 p-3 text-center font-semibold text-white"
-        >
-          {t('checkMyRequestStatus')}
-        </a>
-        <p className="mt-3 text-xs break-all text-neutral-500">{doneUrl}</p>
+        {receiptCode && (
+          <section className="mt-5 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
+            <p className="text-sm font-semibold text-neutral-600">
+              {t('receiptCodeLabel')}
+            </p>
+            <p className="mt-1 font-mono text-2xl font-extrabold tracking-widest break-all">
+              {formatReceiptCode(receiptCode)}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+              {t('receiptCodeHint')}
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    formatReceiptCode(receiptCode),
+                  )
+                  setCopyState('copied')
+                } catch {
+                  setCopyState('failed')
+                }
+              }}
+              className="mt-3 min-h-11 rounded-lg border px-4 py-2 font-semibold"
+            >
+              {t('copy')}
+            </button>
+            {copyState !== 'idle' && (
+              <p role="status" className="mt-2 text-sm font-semibold">
+                {copyState === 'copied' ? t('copied') : t('copyFailed')}
+              </p>
+            )}
+          </section>
+        )}
+        {doneUrl ? (
+          <>
+            <a
+              href={doneUrl}
+              className="mt-5 block rounded-lg bg-neutral-900 p-3 text-center font-semibold text-white"
+            >
+              {t('checkMyRequestStatus')}
+            </a>
+            <p className="mt-3 text-xs break-all text-neutral-500">{doneUrl}</p>
+          </>
+        ) : (
+          <a
+            href={myRequestUrl(window.location.origin, slug)}
+            className="mt-5 block rounded-lg bg-neutral-900 p-3 text-center font-semibold text-white"
+          >
+            {t('recoveryGo')}
+          </a>
+        )}
         <EmergencyBanner />
       </main>
     )
@@ -303,6 +407,41 @@ export function RequestFormPage({ slug }: { slug: string }) {
         <p className="text-xs text-neutral-500">
           {t('photoPrivacyHint')}
         </p>
+        <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
+          <label className="block text-sm font-semibold">
+            {t('recoveryPinLabel')}
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              pattern="[0-9]*"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ''))}
+              aria-label={t('recoveryPinLabel')}
+              className="mt-2 w-full rounded-lg border p-3 tracking-[0.5em]"
+            />
+          </label>
+          <label className="mt-3 block text-sm font-semibold">
+            {t('recoveryPinConfirmLabel')}
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              pattern="[0-9]*"
+              maxLength={6}
+              value={pinConfirm}
+              onChange={(e) =>
+                setPinConfirm(e.target.value.replace(/[^0-9]/g, ''))
+              }
+              aria-label={t('recoveryPinConfirmLabel')}
+              className="mt-2 w-full rounded-lg border p-3 tracking-[0.5em]"
+            />
+          </label>
+          <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+            {t('recoveryPinHint')}
+          </p>
+        </div>
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         {showSensitiveWarning && sensitiveFindings.length > 0 && (
           <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4">
@@ -348,6 +487,96 @@ export function RequestFormPage({ slug }: { slug: string }) {
       </form>
       <EmergencyBanner />
     </main>
+  )
+}
+
+/**
+ * 접수번호+PIN 본인 재발급 폼. 실패 사유는 서버와 마찬가지로 구분하지
+ * 않고 하나의 안내만 보여준다.
+ */
+function RecoveryForm({ slug }: { slug: string }) {
+  const { t } = useI18n()
+  const [receipt, setReceipt] = useState('')
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    if (!isReceiptCodeFormat(receipt) || !/^[0-9]{6}$/.test(pin)) {
+      setError(t('recoveryFailed'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const code = normalizeReceiptCode(receipt)
+      const token = isSupabaseConfigured
+        ? (await reissueGuestRequestToken({ slug, receiptCode: code, pin }))
+            .token
+        : reissueDemoRequest({ slug, receiptCode: code, pin })
+      if (!token) {
+        setError(t('recoveryFailed'))
+        return
+      }
+      window.location.hash = token
+      window.location.reload()
+    } catch {
+      setError(t('recoveryFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
+      <h2 className="text-lg font-extrabold tracking-tight">
+        {t('recoveryTitle')}
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-neutral-600">
+        {t('recoveryIntro')}
+      </p>
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <label className="block text-sm font-semibold">
+          {t('receiptCodeLabel')}
+          <input
+            value={receipt}
+            onChange={(e) => setReceipt(e.target.value.toUpperCase())}
+            placeholder="XXXX-XXXX-XX"
+            autoComplete="off"
+            autoCapitalize="characters"
+            aria-label={t('receiptCodeLabel')}
+            className="mt-2 w-full rounded-lg border p-3 font-mono tracking-widest uppercase"
+          />
+        </label>
+        <label className="block text-sm font-semibold">
+          {t('recoveryPinLabel')}
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="current-password"
+            pattern="[0-9]*"
+            maxLength={6}
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ''))}
+            aria-label={t('recoveryPinLabel')}
+            className="mt-2 w-full rounded-lg border p-3 tracking-[0.5em]"
+          />
+        </label>
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+        <button
+          disabled={busy}
+          className="w-full rounded-lg bg-neutral-900 p-3 font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? t('submitting') : t('recoverySubmit')}
+        </button>
+      </form>
+    </section>
   )
 }
 
@@ -402,6 +631,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
 
   // 운영자 답변·상태 변경을 30초마다 확인한다.
   useEffect(() => {
+    if (!isTokenFormat(token)) return
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return
       loadStatus()
@@ -412,7 +642,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
         .catch(() => setPollFailed(true))
     }, 30000)
     return () => window.clearInterval(timer)
-  }, [loadStatus])
+  }, [loadStatus, token])
 
   // 확인 기준점은 요청별로 저장한다(토큰 원문은 저장하지 않는다).
   useEffect(() => {
@@ -452,8 +682,12 @@ export function MyRequestPage({ slug }: { slug: string }) {
   if (error || !status) {
     return (
       <main className="mx-auto max-w-xl px-5 pt-10 pb-36">
-        <h1 className="text-xl font-bold">{t('cannotCheckRequest')}</h1>
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <h1 className="mt-2 text-xl font-bold">{t('cannotCheckRequest')}</h1>
         <p className="mt-2 text-sm text-neutral-600">{error}</p>
+        <RecoveryForm slug={slug} />
         <a
           href={guideUrl(window.location.origin, slug)}
           className="mt-4 inline-block rounded-lg border px-4 py-2 font-semibold"

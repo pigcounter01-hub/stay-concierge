@@ -21,7 +21,7 @@
 | 부가서비스 | `service_items`/`service_requests` + 신청·조회·승인 RPC | 신청 시 `notification_logs`에 `service_request` 이메일 알림 pending 기록(기존 알림 흐름 재사용). 결제는 `payment_guide` 안내까지만 |
 | 예약 메시지 | `message_templates`/`scheduled_messages` + `claim_due_messages`/`complete_scheduled_message` | 예약 생성 시 활성 템플릿으로 발송 큐 자동 생성. 숙소 전용 템플릿이 같은 트리거·채널의 기본 템플릿보다 우선. `{{guest_label}}`, `{{property_name}}` 치환 |
 | 콘텐츠 다국어 | `content_translations` (en/ja/zh) | 공개+검수 콘텐츠 번역만 anon 조회. 번역 없으면 원문 표시(`localizedContent()`) |
-| 안내 검색 | (클라이언트) | `searchContents()` 제목·카테고리·본문 부분일치 점수 검색 |
+| 안내 검색 | (클라이언트) | `searchContents()` 원문·번역 제목, 카테고리, 원문·번역 본문 부분일치 점수 검색 |
 
 발송 시각 기준(`scheduledSendAt()`와 서버가 동일):
 
@@ -94,9 +94,15 @@
 
 ### 2.4 자동 번역 API
 
+- 현재 연동 지점: 기능 플래그 `autoTranslation`은 기본 꺼짐이고, 안내 폼의
+  자동 번역 버튼은 비활성이다. Edge Function `ai-assist`는 서버 키 등록 여부만
+  boolean으로 알려주며, 키가 없으면 `translate` 요청을 503으로 막는다.
+  자세한 순서: [ai-integration.md](ai-integration.md)
 - 붙일 곳: 운영자가 번역을 요청하면 Edge Function이 번역 API를 호출해
-  결과를 `content_translations`에 저장한다. 공개 조회는 지금 구조 그대로다.
-- 필요한 키·설정: 번역 API 키(서버 전용), 대상 언어(en/ja/zh) 설정.
+  운영자 확인용 초안을 돌려준다. 확인 후 저장하면 `content_translations`에 들어가고
+  공개 조회는 지금 구조 그대로다.
+- 필요한 키·설정: `AI_TRANSLATION_API_KEY`(Supabase Edge Function secrets 전용),
+  대상 언어(en/ja/zh) 설정. 클라이언트 키 입력란은 만들지 않는다.
   원문이 바뀌면 번역이 낡으므로, 원문 수정 시 번역 무효화/재번역 표시가
   함께 필요하다.
 - 비용 주의: 글자 수 기준 과금이 일반적이다. 같은 콘텐츠를 반복 번역하지
@@ -107,16 +113,22 @@
 
 ### 2.5 AI 챗봇 (안내 질의응답)
 
+- 현재 연동 지점: 기능 플래그 `aiChatbot`은 기본 꺼짐이고, 게스트 안내 검색의
+  AI 묻기 버튼은 비활성이다. Edge Function `ai-assist`는 서버 키 등록 여부만
+  boolean으로 알려주며, 키가 없으면 `chat` 요청을 503으로 막는다.
+  자세한 순서: [ai-integration.md](ai-integration.md)
 - 붙일 곳: 공개 안내 화면의 질문 입력 → Edge Function → LLM API.
   답변 근거는 공개+검수 콘텐츠와 주변 장소·부가서비스 항목으로 제한한다.
-- 필요한 키·설정: LLM API 키(서버 전용), 모델 선택, 응답 길이·호출 횟수 제한.
+- 필요한 키·설정: `AI_CHATBOT_API_KEY`(Supabase Edge Function secrets 전용),
+  모델 선택, 응답 길이·호출 횟수 제한. 클라이언트 키 입력란은 만들지 않는다.
 - 비용 주의: 토큰 단위 과금이라 질문 수가 곧 비용이다. 숙소·IP 기준 호출
   제한과 캐시(같은 질문 재사용), 월 예산 상한·알림을 먼저 정할 것.
 - 보안 주의: `access_guide`·`door_code`·예약 정보는 챗봇의 근거 자료와
   프롬프트에 절대 넣지 않는다. 챗봇이 비공개 정보를 추측해 답하는 사고를
   막기 위해, 근거에 없으면 운영자 문의로 넘기는 응답을 기본으로 한다.
-- 먼저 할 간단한 방법: `searchContents()` 기반 키워드 검색으로 시작한다
-  (현재 준비됨). 검색으로 해결이 안 되는 질문이 쌓이면 챗봇을 검토한다.
+- 먼저 할 간단한 방법: 원문·번역 제목·본문을 함께 보는 `searchContents()`
+  키워드 검색으로 시작한다(현재 준비됨). 검색으로 해결이 안 되는 질문이 쌓이면
+  챗봇을 검토한다.
 
 ### 2.6 PMS·채널 매니저 연동 (예약 자동 동기화)
 

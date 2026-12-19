@@ -64,11 +64,12 @@ DATABASE_URL='postgresql://...' ./scripts/backup-db.sh ~/stay-concierge-backups
 
 ## 3. Storage 파일 백업
 
-버킷은 세 개다. DB 덤프만으로는 사진이 복원되지 않는다.
+버킷은 네 개다. DB 덤프만으로는 사진·동영상이 복원되지 않는다.
 
 | 버킷 | 공개 여부 | 내용 |
 | --- | --- | --- |
 | `guide-photos` | 공개 | 안내 사진·숙소 대표사진 |
+| `guide-videos` | 공개 | 안내 동영상 |
 | `request-photos` | 비공개 | 도움 요청 첨부 사진 |
 | `cleaning-photos` | 비공개 | 청소 전·후 사진 |
 
@@ -81,7 +82,7 @@ node scripts/backup-storage.mjs ~/stay-concierge-backups/storage-YYYYMMDD
 - service role 키는 RLS를 우회하므로 **백업 실행 환경에만** 두고,
   프론트엔드 환경변수·Git·채팅에 넣지 않는다. 실행 후 셸 기록에
   남지 않게 주의한다.
-- 스크립트는 세 버킷의 객체를 목록 조회해 경로 구조 그대로 내려받고,
+- 스크립트는 네 버킷의 객체를 목록 조회해 경로 구조 그대로 내려받고,
   `manifest.json`(버킷·경로·크기)에 기록한다. 이미 있는 파일은
   덮어쓰지 않고 건너뛰므로 중단 후 다시 실행해도 된다.
 - `--dry-run`을 붙이면 내려받지 않고 객체 수만 센다.
@@ -141,7 +142,7 @@ node scripts/backup-storage.mjs ~/stay-concierge-backups/storage-YYYYMMDD
 
 - [ ] Supabase 자동 백업 제공 여부·보관 기간·PITR 확인해 1장 표 기록
 - [ ] `pg_dump` 수동 백업 1회 실행 + 체크섬 검증
-- [ ] Storage 세 버킷 백업 1회 실행 (`--dry-run` 먼저)
+- [ ] Storage 네 버킷 백업 1회 실행 (`--dry-run` 먼저)
 - [ ] 복원 테스트 1회 실시, 소요 시간 기록 (파일럿 전 필수)
 - [ ] 백업 보관소·암호화·접근 권한·삭제 주기 결정
 - [ ] 월 1회: 최근 백업 시각 확인 / 분기 1회: 복원 테스트

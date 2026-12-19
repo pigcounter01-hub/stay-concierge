@@ -200,7 +200,7 @@ describe('배치5 i18n', () => {
     const { servicePriceLabel } = await import('./competitor')
     const { validateTotpCode } = await import('./mfa')
     expect(validateEmail('bad', 'en')).toContain('valid email')
-    expect(validateNewPassword('12345678', '87654321', 'ja')).toContain('一致')
+    expect(validateNewPassword('stay-2026-home', 'other-2026-home', 'ja')).toContain('一致')
     expect(parseAuthHashError('#error_code=otp_expired', 'zh')).toContain('过期')
     expect(validateCheckoutReport({ checkedItems: [], note: '' }, 'en')).toContain('at least one')
     expect(

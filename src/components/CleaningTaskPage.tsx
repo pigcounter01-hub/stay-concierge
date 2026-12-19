@@ -167,23 +167,38 @@ export default function CleaningTaskPage() {
     }
     setUploadingKind(kind)
     setMessage('')
+    // 파일별로 처리한다. 한 장이 형식 검사·업로드에 실패해도
+    // 나머지 사진은 올리고, 실패한 파일만 이름과 함께 경고한다.
+    const warnings: string[] = []
+    let uploaded = 0
     try {
       for (const file of files) {
-        const prepared = await compressImage(file)
-        const sizeError = validateCleaningPhotos(
-          [{ type: prepared.type, size: prepared.size }],
-          0,
-          locale,
-        )
-        if (sizeError) throw new Error(sizeError)
-        const photoId = await uploadCleaningPhoto({ token, kind, file: prepared })
-        setPreviews((prev) => [
-          ...prev,
-          { photoId, kind, name: prepared.name, url: URL.createObjectURL(prepared) },
-        ])
+        try {
+          const prepared = await compressImage(file, locale)
+          const sizeError = validateCleaningPhotos(
+            [{ type: prepared.type, size: prepared.size }],
+            0,
+            locale,
+          )
+          if (sizeError) throw new Error(sizeError)
+          const photoId = await uploadCleaningPhoto({ token, kind, file: prepared })
+          uploaded += 1
+          setPreviews((prev) => [
+            ...prev,
+            { photoId, kind, name: prepared.name, url: URL.createObjectURL(prepared) },
+          ])
+        } catch (e) {
+          warnings.push(`${file.name}: ${friendlyErrorMessage(e, locale)}`)
+        }
       }
       await reload()
-      setMessage(t('clnTaskPhotoUploaded'))
+      if (warnings.length > 0) {
+        setMessage(
+          t('clnTaskPhotoPartialWarning', { warnings: warnings.join(' / ') }),
+        )
+      } else if (uploaded > 0) {
+        setMessage(t('clnTaskPhotoUploaded'))
+      }
     } catch (e) {
       setMessage(t('clnTaskPhotoFailed', { message: friendlyErrorMessage(e, locale) }))
       await reload()

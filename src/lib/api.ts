@@ -15,10 +15,23 @@ import {
   guidePhotoMimeType,
   validateGuidePhotoFile,
 } from './guidePhoto'
+import {
+  GUIDE_VIDEOS_BUCKET,
+  buildGuideVideoPath,
+  guideVideoExtension,
+  guideVideoMimeType,
+  validateGuideVideoFile,
+  validateGuideVideoSignature,
+} from './guideVideo'
 import { coverPhotoArrays, normalizeCoverPhotos } from './boardFeatures'
 import { parseLogCounts, type LogCounts, type LogKind } from './logPurge'
 import { CHECKOUT_LIST_LIMIT, LIST_LIMIT } from './listLimit'
 import { extractReissuedToken } from './edgeCases'
+import {
+  fallbackAiIntegrationStatus,
+  normalizeAiIntegrationStatus,
+  type AiIntegrationStatus,
+} from './aiFeatures'
 import {
   cleanPropertyBasics,
   EMPTY_PUBLIC_BASICS,
@@ -75,6 +88,7 @@ interface ContentRow {
   image_url: string
   image_storage_path?: string | null
   video_url?: string | null
+  video_storage_path?: string | null
   visibility: 'public' | 'private'
   sort_order: number
   reviewed_at: string | null
@@ -85,7 +99,7 @@ interface ContentRow {
 const PROPERTY_COLUMNS =
   'id,owner_id,name,type,public_slug,contact_guide,cover_image_url,cover_image_storage_path,cover_image_urls,cover_image_storage_paths,published,is_active,created_at,checkout_items,review_url,operator_name,address_area,address_detail,unit_info,operator_phone,operator_email,check_in_time,check_out_time,max_guests,show_address_public,show_contact_public'
 const CONTENT_COLUMNS =
-  'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,visibility,sort_order,reviewed_at,created_at,updated_at'
+  'id,property_id,category,title,body,product_name,link_url,image_url,image_storage_path,video_url,video_storage_path,visibility,sort_order,reviewed_at,created_at,updated_at'
 
 /**
  * 공개(anon) 조회는 컬럼 권한이 제한돼 있다.
@@ -170,6 +184,7 @@ function toContent(row: ContentRow): ContentItem {
     imageUrl: row.image_url,
     imageStoragePath: row.image_storage_path ?? '',
     videoUrl: row.video_url ?? '',
+    videoStoragePath: row.video_storage_path ?? '',
     visibility: row.visibility,
     sortOrder: row.sort_order,
     reviewedAt: row.reviewed_at,
@@ -190,6 +205,7 @@ function contentPayload(item: ContentItem) {
     image_url: item.imageUrl,
     image_storage_path: item.imageStoragePath ?? '',
     video_url: item.videoUrl ?? '',
+    video_storage_path: item.videoStoragePath ?? '',
     visibility: item.visibility,
     sort_order: item.sortOrder,
     reviewed_at: item.reviewedAt,
@@ -339,8 +355,39 @@ export async function uploadGuidePhoto(input: {
       upsert: false,
     })
   if (error) throw new Error(error.message)
+  // 서버 구조 검사(verify-photo)를 통과한 파일만 안내에 연결한다.
+  // 검사에 실패하거나 함수를 부르지 못하면 파일을 지우고 업로드를 막는다.
+  // 배포 순서: 마이그레이션 → verify-photo 배포 → 앱 배포(docs/photo-verification.md).
+  try {
+    await verifyGuidePhotoUpload(imageStoragePath)
+  } catch (err) {
+    await deleteGuidePhoto(imageStoragePath)
+    throw err
+  }
   const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(imageStoragePath)
   return { imageUrl: data.publicUrl, imageStoragePath }
+}
+
+/**
+ * 업로드된 안내 사진의 서버 구조 검사(Edge Function verify-photo).
+ * 함수가 구조가 맞지 않는 객체를 지우므로, 여기서 실패하면 연결하지 않는다.
+ */
+export async function verifyGuidePhotoUpload(
+  imageStoragePath: string,
+): Promise<void> {
+  const { data, error } = await client().functions.invoke('verify-photo', {
+    body: { bucket: GUIDE_PHOTOS_BUCKET, path: imageStoragePath },
+  })
+  if (error) {
+    throw new Error(
+      '사진 검증을 마치지 못했어요. 잠시 뒤 다시 저장해 주세요.',
+    )
+  }
+  if (!data || (data as { ok?: unknown }).ok !== true) {
+    throw new Error(
+      '사진 파일 형식이 올바르지 않아요. 다른 JPEG, PNG, WebP 사진을 선택해 주세요.',
+    )
+  }
 }
 
 /**
@@ -381,6 +428,87 @@ export async function copyGuidePhoto(input: {
   if (error) throw new Error(error.message)
   const { data } = db.storage.from(GUIDE_PHOTOS_BUCKET).getPublicUrl(imageStoragePath)
   return { imageUrl: data.publicUrl, imageStoragePath }
+}
+
+export interface UploadedGuideVideo {
+  videoUrl: string
+  videoStoragePath: string
+}
+
+/**
+ * 안내 동영상 업로드. 경로는 owner/property/content 규칙을 따르고,
+ * Storage RLS가 본인 숙소·안내인지 다시 검증한다.
+ * 안내 행이 먼저 저장돼 있어야 정책이 열린다.
+ * 길이(120초) 검사는 폼의 validateGuideVideo가 맡고, 여기서는
+ * 타입·크기·매직바이트를 다시 확인한다.
+ */
+export async function uploadGuideVideo(input: {
+  ownerId: string
+  propertyId: string
+  contentId: string
+  file: File
+}): Promise<UploadedGuideVideo> {
+  const validationError = validateGuideVideoFile(input.file)
+  if (validationError) throw new Error(validationError)
+  const signatureError = await validateGuideVideoSignature(input.file)
+  if (signatureError) throw new Error(signatureError)
+  const mimeType = guideVideoMimeType(input.file)
+  if (!mimeType) throw new Error('동영상은 MP4, WebM 파일만 올릴 수 있어요.')
+  const videoStoragePath = buildGuideVideoPath({
+    ownerId: input.ownerId,
+    propertyId: input.propertyId,
+    contentId: input.contentId,
+    fileId: crypto.randomUUID(),
+    extension: guideVideoExtension(mimeType),
+  })
+  const db = client()
+  const { error } = await db.storage
+    .from(GUIDE_VIDEOS_BUCKET)
+    .upload(videoStoragePath, input.file, {
+      contentType: mimeType,
+      cacheControl: '31536000',
+      upsert: false,
+    })
+  if (error) throw new Error(error.message)
+  const { data } = db.storage.from(GUIDE_VIDEOS_BUCKET).getPublicUrl(videoStoragePath)
+  return { videoUrl: data.publicUrl, videoStoragePath }
+}
+
+/** 업로드 동영상 정리. 실패 여부는 호출자가 오류 로그와 안내 문구로 남긴다. */
+export async function deleteGuideVideo(videoStoragePath: string): Promise<boolean> {
+  if (!videoStoragePath) return true
+  try {
+    const { error } = await client()
+      .storage.from(GUIDE_VIDEOS_BUCKET)
+      .remove([videoStoragePath])
+    return !error
+  } catch {
+    return false
+  }
+}
+
+/** 숙소 복제 시 업로드 동영상을 새 안내 전용 경로로 복사한다. */
+export async function copyGuideVideo(input: {
+  sourcePath: string
+  ownerId: string
+  propertyId: string
+  contentId: string
+}): Promise<UploadedGuideVideo> {
+  const extension = input.sourcePath.split('.').pop()?.toLowerCase() ?? ''
+  const videoStoragePath = buildGuideVideoPath({
+    ownerId: input.ownerId,
+    propertyId: input.propertyId,
+    contentId: input.contentId,
+    fileId: crypto.randomUUID(),
+    extension,
+  })
+  const db = client()
+  const { error } = await db.storage
+    .from(GUIDE_VIDEOS_BUCKET)
+    .copy(input.sourcePath, videoStoragePath)
+  if (error) throw new Error(error.message)
+  const { data } = db.storage.from(GUIDE_VIDEOS_BUCKET).getPublicUrl(videoStoragePath)
+  return { videoUrl: data.publicUrl, videoStoragePath }
 }
 
 export interface UploadedCoverPhoto {
@@ -782,6 +910,8 @@ export interface SubmittedRequest {
   token: string | null
   expiresAt: string
   alreadyExists: boolean
+  /** 접수번호. 구버전 접수분 중복 응답에서는 null일 수 있다. */
+  receiptCode: string | null
 }
 
 /** 공개 요청 접수: 서버 RPC가 검증·속도 제한·토큰 발급을 한다. */
@@ -790,12 +920,18 @@ export async function submitGuestRequest(input: {
   type: RequestType
   body: string
   idempotencyKey: string
+  /** 본인 재발급용 6자리 PIN. 서버에 해시로만 저장된다. */
+  pin: string
+  /** 기기 키. 서버에 해시로만 저장되고 속도 제한 버킷에 쓰인다. */
+  clientKey: string
 }): Promise<SubmittedRequest> {
-  const { data, error } = await client().rpc('submit_guest_request', {
+  const { data, error } = await client().rpc('submit_guest_request_v2', {
     p_slug: input.slug,
     p_type: input.type,
     p_body: input.body,
     p_idempotency_key: input.idempotencyKey,
+    p_pin: input.pin,
+    p_client_key: input.clientKey,
   })
   if (error) throw new Error(error.message)
   const row = (data as Array<Record<string, unknown>>)[0]
@@ -805,6 +941,30 @@ export async function submitGuestRequest(input: {
     token: (row.token as string | null) ?? null,
     expiresAt: row.expires_at as string,
     alreadyExists: Boolean(row.already_exists),
+    receiptCode: (row.receipt_code as string | null) ?? null,
+  }
+}
+
+/**
+ * 접수번호+PIN 본인 재발급. 실패 사유는 서버가 구분하지 않으므로
+ * token이 null이면 하나의 안내 문구로 보여준다.
+ */
+export async function reissueGuestRequestToken(input: {
+  slug: string
+  receiptCode: string
+  pin: string
+}): Promise<{ token: string | null; expiresAt: string | null }> {
+  const { data, error } = await client().rpc('reissue_guest_request_token', {
+    p_slug: input.slug,
+    p_receipt_code: input.receiptCode,
+    p_pin: input.pin,
+  })
+  if (error) throw new Error(error.message)
+  const row = (data as Array<Record<string, unknown>>)[0]
+  if (!row) return { token: null, expiresAt: null }
+  return {
+    token: (row.token as string | null) ?? null,
+    expiresAt: (row.expires_at as string | null) ?? null,
   }
 }
 
@@ -1137,6 +1297,24 @@ export async function saveOperatorSettings(
   return {
     notificationEmail: (row.notification_email as string) ?? '',
     emailNotificationsEnabled: Boolean(row.email_notifications_enabled),
+  }
+}
+
+/**
+ * 자동 번역·AI 챗봇 서버 연동 상태.
+ * Edge Function이 아직 배포되지 않았거나 응답 형식이 다르면 예외를 던지지
+ * 않고 미연결 폴백을 돌려준다. 키 값은 클라이언트로 오지 않는다.
+ */
+export async function fetchAiIntegrationStatus(): Promise<AiIntegrationStatus> {
+  if (!supabase) return fallbackAiIntegrationStatus()
+  try {
+    const { data, error } = await supabase.functions.invoke('ai-assist', {
+      body: { action: 'status' },
+    })
+    if (error) return fallbackAiIntegrationStatus(true)
+    return normalizeAiIntegrationStatus(data)
+  } catch {
+    return fallbackAiIntegrationStatus(true)
   }
 }
 

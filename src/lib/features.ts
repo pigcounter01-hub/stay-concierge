@@ -7,6 +7,10 @@ export const FEATURE_DEFAULTS = {
   errorLogging: true,
   pwaInstall: true,
   operatorSuspension: true,
+  // 외부 AI 제공자·서버 키·비용 정책이 확정되기 전에는 꺼 둔다.
+  // 플래그만 켜도 서버 키와 제공자 연동이 없으면 동작하지 않는다.
+  autoTranslation: false,
+  aiChatbot: false,
 } as const
 
 export type FeatureKey = keyof typeof FEATURE_DEFAULTS

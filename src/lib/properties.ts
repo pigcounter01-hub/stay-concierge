@@ -52,8 +52,13 @@ export interface ContentItem {
    * 외부 URL 사진은 비어 있고, 교체·삭제 정리 대상은 이 경로가 있는 파일만이다.
    */
   imageStoragePath?: string
-  /** 안내 동영상 URL(선택). 새 미디어 타입은 lib/media.ts에 추가한다. */
+  /** 안내 동영상 URL(선택). 직접 업로드 파일이면 공개 주소가 들어간다. */
   videoUrl?: string
+  /**
+   * 직접 업로드한 안내 동영상의 Storage 경로(선택).
+   * 외부 URL 동영상은 비어 있고, 교체·삭제 정리 대상은 이 경로가 있는 파일만이다.
+   */
+  videoStoragePath?: string
   visibility: 'public' | 'private'
   sortOrder: number
   reviewedAt: string | null
@@ -159,6 +164,7 @@ export function duplicateProperty(
       // 업로드 파일 경로는 원본 안내 전용이라 복제본에 그대로 넘기지 않는다.
       // 실제 복제에서는 파일을 새 경로로 복사한 뒤 이 값을 채운다.
       imageStoragePath: '',
+      videoStoragePath: '',
       // 복제본은 다시 검수해야 공개된다.
       visibility: 'private' as const,
       reviewedAt: null,

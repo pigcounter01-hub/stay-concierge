@@ -58,8 +58,8 @@ describe('데이터 보존 정책 문서', () => {
 })
 
 describe('백업·복원 문서와 스크립트', () => {
-  it('세 버킷을 모두 백업 대상으로 적는다', () => {
-    for (const bucket of ['guide-photos', 'request-photos', 'cleaning-photos']) {
+  it('네 버킷을 모두 백업 대상으로 적는다', () => {
+    for (const bucket of ['guide-photos', 'guide-videos', 'request-photos', 'cleaning-photos']) {
       expect(backup).toContain(bucket)
       expect(backupStorageScript).toContain(`'${bucket}'`)
     }

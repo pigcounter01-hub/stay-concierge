@@ -55,6 +55,7 @@ import { TERMS_VERSION, isRecoveryHash, parseAuthHashError } from './lib/auth'
 import {
   copyCoverPhoto,
   copyGuidePhoto,
+  copyGuideVideo,
   deleteContent,
   EMPTY_PROPERTY_ACCESS,
   fetchContentTranslations,
@@ -66,6 +67,7 @@ import {
   type TranslationLocale,
   deleteCoverPhoto,
   deleteGuidePhoto,
+  deleteGuideVideo,
   fetchContents,
   fetchMyCheckoutReports,
   fetchMyFeedback,
@@ -82,6 +84,7 @@ import {
   updateProperty,
   uploadCoverPhoto,
   uploadGuidePhoto,
+  uploadGuideVideo,
 } from './lib/api'
 import {
   duplicateProperty,
@@ -105,6 +108,7 @@ import {
   prepareGuidePhoto,
   validateGuidePhotoFile,
 } from './lib/guidePhoto'
+import { validateGuideVideo } from './lib/guideVideo'
 import { reportError } from './lib/errors'
 import {
   MAX_COVER_PHOTOS,
@@ -341,18 +345,22 @@ function OfflineBanner() {
 }
 
 function OnboardingChecklist({
+  userId,
   propertyCount,
   publicGuideCount,
   published,
 }: {
+  userId: string
   propertyCount: number
   publicGuideCount: number
   published: boolean
 }) {
   const { t, locale } = useI18n()
+  // 닫음 상태는 계정별로 둔다. 같은 브라우저의 다른 계정 온보딩을 숨기지 않는다.
+  const dismissedKey = `stay-concierge-onboarding-dismissed:${userId}`
   const [dismissed, setDismissed] = useState(() => {
     try {
-      return localStorage.getItem('stay-concierge-onboarding-dismissed') === '1'
+      return localStorage.getItem(dismissedKey) === '1'
     } catch {
       return false
     }
@@ -368,7 +376,7 @@ function OnboardingChecklist({
           type="button"
           onClick={() => {
             try {
-              localStorage.setItem('stay-concierge-onboarding-dismissed', '1')
+              localStorage.setItem(dismissedKey, '1')
             } catch {
               // 저장소가 막혀 있어도 닫기는 동작한다.
             }
@@ -911,6 +919,7 @@ function OperatorApp() {
     setPropertyFormNotice('')
     setCoverPhotoStatus(hasNewCoverPhoto ? t('savingProperty') : coverPhotoStatus)
     let saved: Property
+    let insertedProperty: Property | null = null
     let templateCount: number | null = null
     try {
       if (editing) {
@@ -942,6 +951,7 @@ function OperatorApp() {
           checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
         saved = demo ? property : await insertProperty(property)
+        insertedProperty = saved
         if (useTemplate) {
           const drafts = createTemplateContents(type, saved.id, () => crypto.randomUUID())
           const inserted = demo ? drafts : await insertContents(drafts)
@@ -952,7 +962,20 @@ function OperatorApp() {
     } catch (err) {
       // 입력값과 선택한 사진은 그대로 두고 오류만 알린다.
       setCoverPhotoStatus('')
-      setPropertyFormNotice(t('saveFailed', { error: errorMessage(err) }))
+      if (insertedProperty) {
+        // 숙소는 이미 생겼다. 재시도가 중복 숙소를 만들지 않게 수정 모드로 전환한다.
+        const partial = insertedProperty
+        setProperties((prev) =>
+          prev.some((p) => p.id === partial.id) ? prev : [...prev, partial],
+        )
+        setSelectedId(partial.id)
+        setEditing(partial)
+        setPropertyFormNotice(
+          t('propertySavedPartialRetry', { error: errorMessage(err) }),
+        )
+      } else {
+        setPropertyFormNotice(t('saveFailed', { error: errorMessage(err) }))
+      }
       setBusy(false)
       return
     }
@@ -1031,17 +1054,24 @@ function OperatorApp() {
         }
       }
       const wasEditing = Boolean(editing)
-      resetPropertyForm()
-      setPropertyFormNotice(
-        (cleanupOk
-          ? templateCount !== null
-            ? t('propertyRegisteredWithTemplates', { count: templateCount })
-            : wasEditing
-              ? t('propertyEdited')
-              : t('propertyRegistered')
-          : t('propertySavedCoverCleanupFailed')) +
-          accessSuffix,
-      )
+      if (accessSuffix) {
+        // 출입 정보만 실패하면 입력값을 남겨 다시 저장으로 재시도하게 한다.
+        setEditing(saved)
+        setPropertyFormNotice(
+          t('propertySavedPartialRetry', { error: accessSuffix }),
+        )
+      } else {
+        resetPropertyForm()
+        setPropertyFormNotice(
+          cleanupOk
+            ? templateCount !== null
+              ? t('propertyRegisteredWithTemplates', { count: templateCount })
+              : wasEditing
+                ? t('propertyEdited')
+                : t('propertyRegistered')
+            : t('propertySavedCoverCleanupFailed'),
+        )
+      }
     } catch (err) {
       // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
       setEditing(saved)
@@ -1113,6 +1143,7 @@ function OperatorApp() {
       let saved = demo ? property : await insertProperty(property)
       let inserted = demo ? copied : await insertContents(copied)
       let photoCopyFailures = 0
+      let videoCopyFailures = 0
       let coverCopyFailures = 0
       if (!demo) {
         const sourcePhotos = normalizeCoverPhotos({
@@ -1157,31 +1188,54 @@ function OperatorApp() {
         const sourceByIndex = sourceContents.filter((c) => c.propertyId === p.id)
         const next: ContentItem[] = []
         for (const [index, item] of inserted.entries()) {
-          const sourcePath = sourceByIndex[index]?.imageStoragePath ?? ''
-          if (!sourcePath) {
+          const sourcePhotoPath = sourceByIndex[index]?.imageStoragePath ?? ''
+          const sourceVideoPath = sourceByIndex[index]?.videoStoragePath ?? ''
+          if (!sourcePhotoPath && !sourceVideoPath) {
             next.push(item)
             continue
           }
-          try {
-            const copiedPhoto = await copyGuidePhoto({
-              sourcePath,
-              ownerId: saved.ownerId,
-              propertyId: saved.id,
-              contentId: item.id,
-            })
-            next.push(
-              await saveContent({
-                ...item,
+          // 원본 파일을 공유하면 원본 삭제 시 복제본이 깨지므로 새 경로로
+          // 복사하고, 실패한 미디어만 비운다.
+          let copiedItem = item
+          if (sourcePhotoPath) {
+            try {
+              const copiedPhoto = await copyGuidePhoto({
+                sourcePath: sourcePhotoPath,
+                ownerId: saved.ownerId,
+                propertyId: saved.id,
+                contentId: item.id,
+              })
+              copiedItem = {
+                ...copiedItem,
                 imageUrl: copiedPhoto.imageUrl,
                 imageStoragePath: copiedPhoto.imageStoragePath,
-              }),
-            )
-          } catch (err) {
-            // 원본 파일을 공유하면 원본 삭제 시 복제본 사진이 깨지므로 비운다.
-            photoCopyFailures += 1
-            void reportError('guide_photo_cleanup_failed', err)
-            next.push(await saveContent({ ...item, imageUrl: '', imageStoragePath: '' }))
+              }
+            } catch (err) {
+              photoCopyFailures += 1
+              void reportError('guide_photo_cleanup_failed', err)
+              copiedItem = { ...copiedItem, imageUrl: '', imageStoragePath: '' }
+            }
           }
+          if (sourceVideoPath) {
+            try {
+              const copiedVideo = await copyGuideVideo({
+                sourcePath: sourceVideoPath,
+                ownerId: saved.ownerId,
+                propertyId: saved.id,
+                contentId: item.id,
+              })
+              copiedItem = {
+                ...copiedItem,
+                videoUrl: copiedVideo.videoUrl,
+                videoStoragePath: copiedVideo.videoStoragePath,
+              }
+            } catch (err) {
+              videoCopyFailures += 1
+              void reportError('guide_video_cleanup_failed', err)
+              copiedItem = { ...copiedItem, videoUrl: '', videoStoragePath: '' }
+            }
+          }
+          next.push(await saveContent(copiedItem))
         }
         inserted = next
       }
@@ -1189,13 +1243,16 @@ function OperatorApp() {
       setContents((prev) => [...prev, ...inserted])
       setSelectedId(saved.id)
       setMessage(
-        photoCopyFailures || coverCopyFailures
+        photoCopyFailures || coverCopyFailures || videoCopyFailures
           ? t('propertyDuplicatedPartial') +
               (coverCopyFailures
                 ? t('coverCopyFailedPart', { count: coverCopyFailures })
                 : '') +
               (photoCopyFailures
                 ? t('guidePhotoCopyFailedPart', { count: photoCopyFailures })
+                : '') +
+              (videoCopyFailures
+                ? t('guideVideoCopyFailedPart', { count: videoCopyFailures })
                 : '')
           : t('propertyDuplicated'),
       )
@@ -1273,6 +1330,7 @@ function OperatorApp() {
         demo={demo}
         recovery={recovery}
         initialMessage={authMessage || message}
+        initialShowResend={Boolean(authMessage)}
         onDemoLogin={() => setUserId('demo-operator')}
         onRecoveryDone={() => {
           setRecovery(false)
@@ -1334,6 +1392,19 @@ function OperatorApp() {
             setSummaryError('')
             setProperties(demo ? properties : [])
             setSelectedId(null)
+            // 뒤로가기로 돌아와도 이전 계정 데이터가 화면에 남지 않게 비운다.
+            if (!demo) {
+              setContents([])
+              setSummaryRequests([])
+              setSummaryCheckouts([])
+              setSummaryFeedback([])
+              setSummaryServiceRequests([])
+              setSummaryCleaning([])
+              setSummaryHelpPosts([])
+              setSummaryMarketPosts([])
+              resetPropertyForm()
+            }
+            window.history.replaceState({ authMode: 'login' }, '')
           }}
           className="shrink-0 rounded-lg border px-3 py-2 text-sm"
         >
@@ -1406,9 +1477,14 @@ function OperatorApp() {
       {opMenu === 'summary' && (
         <div className="space-y-6">
           <OnboardingChecklist
+            userId={userId}
             propertyCount={mine.length}
-            publicGuideCount={publicCount}
-            published={Boolean(selected?.published)}
+            publicGuideCount={
+              contents.filter(
+                (c) => mine.some((p) => p.id === c.propertyId) && isPublicContent(c),
+              ).length || publicCount
+            }
+            published={mine.some((p) => p.published)}
           />
           {contents.filter((c) => isStaleReview(c)).length > 0 && (
             <button
@@ -1999,6 +2075,14 @@ function ContentEditor({
   const [photoPreviewFailed, setPhotoPreviewFailed] = useState(false)
   const [removePhoto, setRemovePhoto] = useState(false)
   const [photoStatus, setPhotoStatus] = useState('')
+  // 동영상은 파일 업로드와 URL 입력 중 하나만 저장한다(상호배타).
+  // videoUrl 상태는 수동 입력 URL만 담고, 업로드 파일 주소는 기존 안내에서 읽는다.
+  const [selectedVideo, setSelectedVideo] = useState<File | null>(null)
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState('')
+  const [videoPreviewFailed, setVideoPreviewFailed] = useState(false)
+  const [removeVideo, setRemoveVideo] = useState(false)
+  const [videoStatus, setVideoStatus] = useState('')
+  const videoSelectSeq = useRef(0)
   // 안내 번역(en/ja/zh). 비워 두면 원문(한국어)이 나간다.
   const [translations, setTranslations] = useState<
     Record<TranslationLocale, { title: string; body: string }>
@@ -2052,6 +2136,16 @@ function ContentEditor({
     setPhotoStatus('')
   }
 
+  function clearSelectedVideo() {
+    videoSelectSeq.current += 1
+    setSelectedVideo(null)
+    setVideoPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return ''
+    })
+    setVideoStatus('')
+  }
+
   function resetForm() {
     setTitleError(false)
     setEditingId(null)
@@ -2068,6 +2162,9 @@ function ContentEditor({
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
     clearSelectedPhoto()
+    setRemoveVideo(false)
+    setVideoPreviewFailed(false)
+    clearSelectedVideo()
   }
 
   function startEdit(item: ContentItem) {
@@ -2078,13 +2175,17 @@ function ContentEditor({
     setProductName(item.productName)
     setLinkUrl(item.linkUrl)
     setImageUrl(item.imageUrl)
-    setVideoUrl(item.videoUrl ?? '')
+    // 업로드 파일 주소는 URL 칸에 넣지 않는다. 파일 미리보기로 보여준다.
+    setVideoUrl(item.videoStoragePath ? '' : (item.videoUrl ?? ''))
     setVisibility(item.visibility)
     setSortOrder(item.sortOrder)
     setTranslations(translationsFor(item.id))
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
     clearSelectedPhoto()
+    setRemoveVideo(false)
+    setVideoPreviewFailed(false)
+    clearSelectedVideo()
     // 목록에서 눌렀으면 폼(위쪽)으로 데려가 저장 버튼을 찾게 한다.
     setFormNotice('')
     setTitleError(false)
@@ -2110,6 +2211,46 @@ function ContentEditor({
     setRemovePhoto(false)
     setPhotoPreviewFailed(false)
     setPhotoStatus(t('photoUploadOnSave'))
+  }
+
+  async function handleVideoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null
+    event.target.value = ''
+    if (!file) return
+    if (demo) {
+      setFormNotice(t('demoVideoUploadUnavailable'))
+      return
+    }
+    const seq = ++videoSelectSeq.current
+    setVideoStatus(t('videoChecking'))
+    const error = await validateGuideVideo(file, locale)
+    if (seq !== videoSelectSeq.current) return
+    if (error) {
+      setVideoStatus('')
+      setFormNotice(error)
+      return
+    }
+    clearSelectedVideo()
+    setSelectedVideo(file)
+    setVideoPreviewUrl(URL.createObjectURL(file))
+    // 파일과 URL은 상호배타라 입력해 둔 URL은 비운다.
+    setVideoUrl('')
+    setRemoveVideo(false)
+    setVideoPreviewFailed(false)
+    setVideoStatus(t('videoUploadOnSave'))
+  }
+
+  function handleVideoUrlChange(value: string) {
+    setVideoUrl(value)
+    if (!value.trim()) return
+    // URL을 입력하면 선택한 파일·업로드 파일 대신 URL이 저장된다.
+    if (selectedVideo) clearSelectedVideo()
+    const existing = contents.find((c) => c.id === editingId)
+    if (existing?.videoStoragePath) {
+      setRemoveVideo(true)
+      setVideoPreviewFailed(false)
+      setVideoStatus(t('videoDeletedOnSave'))
+    }
   }
 
   async function persist(
@@ -2145,6 +2286,18 @@ function ContentEditor({
     return ok
   }
 
+  async function cleanupGuideVideo(path: string): Promise<boolean> {
+    if (!path || demo) return true
+    const ok = await deleteGuideVideo(path)
+    if (!ok) {
+      void reportError(
+        'guide_video_cleanup_failed',
+        new Error('이전 안내 동영상 파일을 정리하지 못했습니다.'),
+      )
+    }
+    return ok
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault()
     if (busy) return
@@ -2169,6 +2322,18 @@ function ContentEditor({
       setFormNotice(t('demoPhotoUploadUnavailable'))
       return
     }
+    if (selectedVideo && demo) {
+      setFormNotice(t('demoVideoUploadUnavailable'))
+      return
+    }
+    if (selectedVideo) {
+      // 선택 시점에 검사했지만 저장 직전에도 다시 본다(길이·매직바이트).
+      const selectedVideoError = await validateGuideVideo(selectedVideo, locale)
+      if (selectedVideoError) {
+        setFormNotice(selectedVideoError)
+        return
+      }
+    }
 
     const existing = contents.find((c) => c.id === editingId)
     const contentId = editingId ?? crypto.randomUUID()
@@ -2177,6 +2342,22 @@ function ContentEditor({
     const manualImageUrl = removePhoto ? '' : oldImageUrl
     const photoChanged =
       Boolean(selectedPhoto) || removePhoto || manualImageUrl !== oldImageUrl
+    const oldVideoUrl = existing?.videoUrl ?? ''
+    const oldVideoStoragePath = existing?.videoStoragePath ?? ''
+    const manualVideoUrl = videoUrl.trim()
+    // 파일과 URL은 상호배타다. 새 파일을 올리는 동안에는 기존 동영상을
+    // 그대로 두고, URL을 입력했거나 삭제를 골랐으면 그 선택을 반영한다.
+    const videoChanged =
+      Boolean(selectedVideo) ||
+      removeVideo ||
+      manualVideoUrl !== (oldVideoStoragePath ? '' : oldVideoUrl)
+    const baseVideo = selectedVideo
+      ? { videoUrl: oldVideoUrl, videoStoragePath: oldVideoStoragePath }
+      : manualVideoUrl
+        ? { videoUrl: manualVideoUrl, videoStoragePath: '' }
+        : removeVideo
+          ? { videoUrl: '', videoStoragePath: '' }
+          : { videoUrl: oldVideoUrl, videoStoragePath: oldVideoStoragePath }
     const contentChanged =
       !existing ||
       existing.body !== body ||
@@ -2184,11 +2365,11 @@ function ContentEditor({
       existing.category !== category ||
       existing.productName !== productName.trim() ||
       existing.linkUrl !== linkUrl.trim() ||
-      existing.videoUrl !== videoUrl.trim() ||
-      photoChanged
+      photoChanged ||
+      videoChanged
 
     // 업로드 정책은 안내 행이 있어야 열리므로 먼저 안내를 저장한다.
-    // 새 사진을 올리는 동안에는 기존 사진을 그대로 둬서 실패해도 안내가 깨지지 않는다.
+    // 새 파일을 올리는 동안에는 기존 파일을 그대로 둬서 실패해도 안내가 깨지지 않는다.
     const baseItem: ContentItem = {
       id: contentId,
       propertyId: property.id,
@@ -2203,7 +2384,8 @@ function ContentEditor({
         : manualImageUrl === oldImageUrl
           ? oldStoragePath
           : '',
-      videoUrl: videoUrl.trim(),
+      videoUrl: baseVideo.videoUrl,
+      videoStoragePath: baseVideo.videoStoragePath,
       visibility,
       sortOrder,
       // 내용(제목·본문·분류·링크·영상·사진)을 고치면 다시 검수해야 공개된다. 서버 트리거도 같은 규칙을 강제한다.
@@ -2213,6 +2395,7 @@ function ContentEditor({
     setBusy(true)
     setFormNotice('')
     setPhotoStatus(selectedPhoto ? t('savingGuide') : '')
+    setVideoStatus(selectedVideo ? t('savingGuide') : videoStatus)
     let baseSaved: ContentItem
     let currentContents: ContentItem[]
     try {
@@ -2248,57 +2431,123 @@ function ContentEditor({
       }
     }
 
+    let currentSaved = baseSaved
+    let cleanupOk = true
+    let failedMedia: 'photo' | 'video' | null = null
     try {
       if (selectedPhoto) {
+        failedMedia = 'photo'
         setPhotoStatus(t('photoCompressing'))
         const prepared = await prepareGuidePhoto(selectedPhoto)
         setPhotoStatus(t('photoUploading'))
         const uploaded = await uploadGuidePhoto({
           ownerId: property.ownerId,
           propertyId: property.id,
-          contentId: baseSaved.id,
+          contentId: currentSaved.id,
           file: prepared,
         })
         try {
-          await persist(
+          const result = await persist(
             {
-              ...baseSaved,
+              ...currentSaved,
               imageUrl: uploaded.imageUrl,
               imageStoragePath: uploaded.imageStoragePath,
             },
             undefined,
             currentContents,
           )
+          currentSaved = result.saved
+          currentContents = result.next
         } catch (err) {
           // 안내에 연결되지 않은 새 파일은 남기지 않는다.
           await cleanupGuidePhoto(uploaded.imageStoragePath)
           throw err
         }
-        const cleanupOk =
-          oldStoragePath && oldStoragePath !== uploaded.imageStoragePath
-            ? await cleanupGuidePhoto(oldStoragePath)
-            : true
-        resetForm()
-        setFormNotice(
-          (cleanupOk ? t('guidePhotoSaved') : t('guidePhotoSavedCleanupFailed')) +
-            (translationNotice ? ` ${translationNotice}` : ''),
-        )
-        return
+        if (oldStoragePath && oldStoragePath !== uploaded.imageStoragePath) {
+          cleanupOk = (await cleanupGuidePhoto(oldStoragePath)) && cleanupOk
+        }
+        if (!translationNotice) clearSelectedPhoto()
+        failedMedia = null
       }
 
-      const cleanupOk =
-        oldStoragePath && baseSaved.imageStoragePath !== oldStoragePath
-          ? await cleanupGuidePhoto(oldStoragePath)
-          : true
-      resetForm()
+      if (selectedVideo) {
+        failedMedia = 'video'
+        setVideoStatus(t('videoUploading'))
+        const uploaded = await uploadGuideVideo({
+          ownerId: property.ownerId,
+          propertyId: property.id,
+          contentId: currentSaved.id,
+          file: selectedVideo,
+        })
+        try {
+          const result = await persist(
+            {
+              ...currentSaved,
+              videoUrl: uploaded.videoUrl,
+              videoStoragePath: uploaded.videoStoragePath,
+            },
+            undefined,
+            currentContents,
+          )
+          currentSaved = result.saved
+          currentContents = result.next
+        } catch (err) {
+          await cleanupGuideVideo(uploaded.videoStoragePath)
+          throw err
+        }
+        if (oldVideoStoragePath && oldVideoStoragePath !== uploaded.videoStoragePath) {
+          cleanupOk = (await cleanupGuideVideo(oldVideoStoragePath)) && cleanupOk
+        }
+        if (!translationNotice) clearSelectedVideo()
+        failedMedia = null
+      }
+
+      // 교체·삭제·URL 전환으로 연결이 끊긴 이전 파일 정리
+      if (
+        !selectedPhoto &&
+        oldStoragePath &&
+        currentSaved.imageStoragePath !== oldStoragePath
+      ) {
+        cleanupOk = (await cleanupGuidePhoto(oldStoragePath)) && cleanupOk
+      }
+      if (
+        !selectedVideo &&
+        oldVideoStoragePath &&
+        currentSaved.videoStoragePath !== oldVideoStoragePath
+      ) {
+        cleanupOk = (await cleanupGuideVideo(oldVideoStoragePath)) && cleanupOk
+      }
+
+      const savedMessage =
+        selectedPhoto && selectedVideo
+          ? cleanupOk
+            ? t('guideMediaSaved')
+            : t('guideMediaSavedCleanupFailed')
+          : selectedPhoto
+            ? cleanupOk
+              ? t('guidePhotoSaved')
+              : t('guidePhotoSavedCleanupFailed')
+            : selectedVideo
+              ? cleanupOk
+                ? t('guideVideoSaved')
+                : t('guideVideoSavedCleanupFailed')
+              : cleanupOk
+                ? t('guideSaved')
+                : t('guideSavedCleanupFailed')
+      // 번역만 실패하면 입력값을 남겨 다시 저장으로 재시도하게 한다.
+      if (!translationNotice) resetForm()
       setFormNotice(
-        (cleanupOk ? t('guideSaved') : t('guideSavedCleanupFailed')) +
-          (translationNotice ? ` ${translationNotice}` : ''),
+        savedMessage + (translationNotice ? ` ${translationNotice}` : ''),
       )
     } catch (err) {
-      // 안내 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
-      setPhotoStatus(t('photoSaveFailedRetry'))
-      setFormNotice(t('guideSavedPhotoFailed', { error: errorMessage(err) }))
+      // 안내 본문은 이미 저장됐고 실패한 파일은 그대로 둬서 다시 저장하면 재시도된다.
+      if (failedMedia === 'video') {
+        setVideoStatus(t('videoSaveFailedRetry'))
+        setFormNotice(t('guideSavedVideoFailed', { error: errorMessage(err) }))
+      } else {
+        setPhotoStatus(t('photoSaveFailedRetry'))
+        setFormNotice(t('guideSavedPhotoFailed', { error: errorMessage(err) }))
+      }
     } finally {
       setBusy(false)
     }
@@ -2311,8 +2560,13 @@ function ContentEditor({
       if (!demo) await deleteContent(item.id)
       onChange(contents.filter((c) => c.id !== item.id))
       if (editingId === item.id) resetForm()
-      const cleanupOk = await cleanupGuidePhoto(item.imageStoragePath ?? '')
-      onMessage(cleanupOk ? t('guideDeleted') : t('guideDeletedCleanupFailed'))
+      const photoCleanupOk = await cleanupGuidePhoto(item.imageStoragePath ?? '')
+      const videoCleanupOk = await cleanupGuideVideo(item.videoStoragePath ?? '')
+      onMessage(
+        photoCleanupOk && videoCleanupOk
+          ? t('guideDeleted')
+          : t('guideDeletedMediaCleanupFailed'),
+      )
     } catch (err) {
       onMessage(t('deleteFailed', { error: errorMessage(err) }))
     } finally {
@@ -2331,6 +2585,11 @@ function ContentEditor({
       setBusy(false)
     }
   }
+
+  const editingItem = contents.find((c) => c.id === editingId)
+  const existingUploadedVideoUrl =
+    editingItem?.videoStoragePath && !removeVideo ? editingItem.videoUrl : ''
+  const videoPreviewSrc = videoPreviewUrl || existingUploadedVideoUrl
 
   return (
     <section id="guide-editor" className="mt-6 scroll-mt-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
@@ -2394,13 +2653,6 @@ function ContentEditor({
             value={sortOrder}
             onChange={(e) => setSortOrder(Number(e.target.value))}
             placeholder={t('sortOrderPlaceholder')} aria-label={t('sortOrderPlaceholder')}
-            className="w-full rounded-lg border p-3"
-          />
-          <input
-            value={videoUrl}
-            onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder={t('videoUrlPlaceholder')}
-            aria-label={t('videoUrlLabel')}
             className="w-full rounded-lg border p-3"
           />
           <input
@@ -2495,6 +2747,100 @@ function ContentEditor({
             </p>
           )}
         </fieldset>
+        <fieldset className="rounded-lg border p-3">
+          <legend className="px-1 text-sm font-semibold">{t('guideVideoLegend')}</legend>
+          <p className="text-sm text-neutral-600">
+            {t('guideVideoHint')}
+          </p>
+          {demo && (
+            <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+              {t('demoVideoDisabled')}
+            </p>
+          )}
+          <input
+            value={videoUrl}
+            onChange={(e) => handleVideoUrlChange(e.target.value)}
+            placeholder={t('videoUrlPlaceholder')}
+            aria-label={t('videoUrlLabel')}
+            className="mt-3 w-full rounded-lg border p-3"
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label
+              className={`inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-semibold ${
+                demo || busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+              }`}
+            >
+              {selectedVideo || existingUploadedVideoUrl
+                ? t('replaceVideo')
+                : t('chooseVideo')}
+              <input
+                type="file"
+                accept="video/mp4,video/webm"
+                disabled={demo || busy}
+                onChange={(e) => void handleVideoSelect(e)}
+                className="sr-only"
+                aria-label={t('guideVideoFileLabel')}
+              />
+            </label>
+            {(selectedVideo || existingUploadedVideoUrl || videoUrl) &&
+              !removeVideo && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    clearSelectedVideo()
+                    setRemoveVideo(true)
+                    setVideoUrl('')
+                    setVideoPreviewFailed(false)
+                    setVideoStatus(t('videoDeletedOnSave'))
+                  }}
+                  className="min-h-11 rounded-lg border px-3 py-2 text-sm text-red-700 disabled:opacity-50"
+                >
+                  {t('deleteVideo')}
+                </button>
+              )}
+            {removeVideo && editingItem?.videoStoragePath && !videoUrl && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setRemoveVideo(false)
+                  setVideoStatus('')
+                }}
+                className="min-h-11 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                {t('cancelDelete')}
+              </button>
+            )}
+          </div>
+          {selectedVideo && (
+            <p className="mt-2 text-xs break-all text-neutral-600">
+              {t('selectedFile', { name: selectedVideo.name })}
+            </p>
+          )}
+          {videoPreviewSrc &&
+            (videoPreviewFailed ? (
+              <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">
+                {t('videoPreviewFailed')}
+              </p>
+            ) : (
+              <video
+                key={videoPreviewSrc}
+                controls
+                playsInline
+                preload="metadata"
+                src={videoPreviewSrc}
+                aria-label={t('guideVideoPreviewAlt')}
+                onError={() => setVideoPreviewFailed(true)}
+                className="mt-3 max-h-64 w-full rounded-lg border bg-black"
+              />
+            ))}
+          {videoStatus && (
+            <p className="mt-2 text-sm text-neutral-700" aria-live="polite">
+              {videoStatus}
+            </p>
+          )}
+        </fieldset>
         <details className="rounded-lg border p-3">
           <summary className="min-h-11 cursor-pointer text-sm font-semibold break-words">
             {t('translationInputSummary')}
@@ -2503,6 +2849,22 @@ function ContentEditor({
             {t('translationInputHint')}
             {demo ? t('translationDemoNote') : ''}
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled
+              aria-describedby="auto-translation-disabled-reason"
+              className="min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t('aiAutoTranslateButton')}
+            </button>
+            <p
+              id="auto-translation-disabled-reason"
+              className="min-w-0 flex-1 text-sm text-neutral-600 break-words"
+            >
+              {t('aiAutoTranslateDisabledReason')}
+            </p>
+          </div>
           {(
             [
               ['en', 'English'],

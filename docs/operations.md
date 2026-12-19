@@ -8,7 +8,8 @@
   [RLS 통합 검증](rls-verification.md),
   [다국가 정책 검토](global-policy-review.md),
   [데이터 보존·자동 정리](data-retention.md),
-  [백업·복원 절차](backup-restore.md)
+  [백업·복원 절차](backup-restore.md),
+  [동영상 업로드·사진 파일 검사](photo-verification.md)
 
 ## 1. 개발/운영 Supabase 분리
 
@@ -100,8 +101,8 @@ cp .env.example .env   # 개발용. 운영 값은 배포 플랫폼 환경변수�
 - Free 플랜에서 자동 백업이 부족하면 선택지는 (a) Pro 전환 후 일일
   백업+PITR 사용, (b) `pg_dump` 등으로 수동/자동 논리 백업을 별도
   보관소에 쌓는 방식이다. 비용이 드는 결정이라 사용자 승인이 필요하다.
-- DB 백업에는 Storage 버킷(`guide-photos`, `request-photos`,
-  `cleaning-photos`)의 실제 파일이 포함되지 않는다. 사진 파일은
+- DB 백업에는 Storage 버킷(`guide-photos`, `guide-videos`,
+  `request-photos`, `cleaning-photos`)의 실제 파일이 포함되지 않는다. 사진·동영상 파일은
   `scripts/backup-storage.mjs`로 별도 백업한다(backup-restore.md 3장).
 
 ### 백업 절차 (설계)
@@ -133,7 +134,7 @@ cp .env.example .env   # 개발용. 운영 값은 배포 플랫폼 환경변수�
 - [ ] 현재 플랜의 자동 백업 제공 여부·보관 기간·PITR 가능 여부 확인
 - [ ] 백업이 실제로 쌓이는지 대시보드에서 최근 백업 시각 확인 (월 1회)
 - [ ] 개발 프로젝트에 복원 테스트 1회 실시, 소요 시간 기록 (파일럿 전 필수)
-- [x] Storage 세 버킷 파일 백업 방식·스크립트 준비 (실행·복원 검증은 미실시)
+- [x] Storage 네 버킷 파일 백업 방식·스크립트 준비 (실행·복원 검증은 미실시)
 - [ ] 수동 덤프 보관소·암호화·접근 권한·삭제 주기 결정
 - [ ] 마이그레이션 적용 전 백업 여부 판단 기준 합의
 
