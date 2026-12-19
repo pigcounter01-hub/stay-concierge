@@ -47,6 +47,10 @@ import {
   TableHead,
 } from './dashboardUi'
 import MasterShell from './MasterShell'
+import { useMasterMenu } from './useMasterMenu'
+import ListTruncatedNotice from './ListNotice'
+import { LIST_LIMIT } from '../lib/listLimit'
+import { appRootUrl } from '../lib/basePath'
 import PropertyBasicsFields from './PropertyBasicsFields'
 import {
   normalizePropertyBasics,
@@ -119,7 +123,7 @@ export default function MasterPanel({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
-  const [menu, setMenu] = useState<MasterMenu>('summary')
+  const [menu, setMenu] = useMasterMenu()
   const [requestFilter, setRequestFilter] = useState('')
   const [now] = useState(() => new Date())
   // 전체 숙소·요청은 관리자 전용 목록 RPC로 불러온다(요약도 전체 기준).
@@ -131,6 +135,7 @@ export default function MasterPanel({
   const [propertySearch, setPropertySearch] = useState('')
   const [requestSearch, setRequestSearch] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [backgroundFailed, setBackgroundFailed] = useState(false)
 
 
 
@@ -185,8 +190,8 @@ export default function MasterPanel({
     // 오류 로그도 처음부터 불러와 새 오류 강조 기준점을 잡는다.
     if (access === 'allowed') {
       masterListErrorLogs(50)
-        .then(setErrorLogs)
-        .catch(() => {})
+        .then((rows) => { setErrorLogs(rows); setBackgroundFailed(false) })
+        .catch(() => setBackgroundFailed(true))
     }
     // 검색 입력마다 다시 부르지 않고 처음 열릴 때만 자동 조회한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -202,8 +207,8 @@ export default function MasterPanel({
         .then(setOperators)
         .catch(() => {})
       masterListErrorLogs(50)
-        .then(setErrorLogs)
-        .catch(() => {})
+        .then((rows) => { setErrorLogs(rows); setBackgroundFailed(false) })
+        .catch(() => setBackgroundFailed(true))
     }, 60000)
     return () => window.clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,6 +237,17 @@ export default function MasterPanel({
     enabled: access === 'allowed' && Boolean(userId),
   })
 
+  // 새로고침으로 감사/오류 메뉴가 복원돼도 데이터가 비지 않게 불러온다.
+  useEffect(() => {
+    if (access !== 'allowed') return
+    if (menu === 'audit' && auditLogs === null) void loadAuditLogs()
+    if (menu === 'errors' && errorLogs === null) void loadErrorLogs()
+    if ((menu === 'audit' || menu === 'errors') && logCounts === null) {
+      void reloadLogCounts()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access, menu])
+
   if (access === 'not_master') return null
 
   if (access === 'mfa_required') {
@@ -240,7 +256,7 @@ export default function MasterPanel({
         <h2 className="text-xl font-extrabold tracking-tight text-neutral-950">{t('mstTitle')}</h2>
         <p className="mt-2 text-[15px] leading-relaxed text-amber-950">{t('mstMfaRequired')}</p>
         <a
-          href="#mfa-settings"
+          href={`${appRootUrl(window.location.origin)}#mfa-settings`}
           className="mt-3 inline-flex min-h-11 items-center rounded-lg border bg-white px-4 py-2 font-semibold"
         >
           {t('mstGoMfa')}
@@ -387,6 +403,11 @@ export default function MasterPanel({
         onOpen={selectMenu}
         onDismiss={dismissMasterAlert}
       />
+      {backgroundFailed && (
+        <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 break-words">
+          {t('backgroundLoadFailed')}
+        </p>
+      )}
       {loadError && (
         <p role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[15px] font-semibold text-red-950">
           {loadError}
@@ -418,6 +439,8 @@ export default function MasterPanel({
           errors: logCounts?.errorTotal ?? errorLogs?.length ?? 0,
         }}
       >
+      <ListTruncatedNotice count={allProperties.length} limit={LIST_LIMIT} />
+      <ListTruncatedNotice count={allRequests.length} limit={LIST_LIMIT} />
       {menu === 'summary' && (
         <div className="space-y-6">
           <div>

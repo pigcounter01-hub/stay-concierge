@@ -25,6 +25,8 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { loadDemoGuide } from '../lib/demoGuide'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { safeExternalUrl } from '../lib/security'
+import { withLoadTimeout } from '../lib/loadTimeout'
+import { LoadingSpinner } from './ListNotice'
 
 
 function useGuide(slug: string) {
@@ -44,7 +46,7 @@ function useGuide(slug: string) {
           () => fetchCheckoutGuide(slug),
         )
       : Promise.resolve({ guide: loadDemoGuide(slug), partial: false })
-    load
+    withLoadTimeout(load)
       .then((result) => {
         if (cancelled) return
         setGuide(result.guide)
@@ -89,7 +91,7 @@ function GuideShell({
         <div className="flex justify-end">
           <LanguageSwitcher />
         </div>
-        <p className="mt-4 text-sm text-neutral-600">{t('loadingGuide')}</p>
+        <LoadingSpinner label={t('loadingGuide')} />
       </main>
     )
   }
@@ -198,7 +200,10 @@ export function CheckoutPage({ slug }: { slug: string }) {
   async function handleSubmit(e: FormEvent, current: PublicGuide) {
     e.preventDefault()
     if (busy) return
-    const validation = validateCheckoutReport({ checkedItems: checked, note }, locale)
+    const validation = validateCheckoutReport(
+      { checkedItems: checked, note, allowedItems: current.property.checkoutItems },
+      locale,
+    )
     if (validation) {
       setMessage(validation)
       return

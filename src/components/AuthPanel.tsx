@@ -21,6 +21,7 @@ import { APP_ENV_LABEL_KEYS } from '../lib/env'
 import { appRootUrl } from '../lib/basePath'
 import { sampleUrl } from '../lib/publicGuide'
 import PasswordInput from './PasswordInput'
+import { useFocusTrap } from './useFocusTrap'
 import Logo from './Logo'
 
 type Mode = 'login' | 'signup' | 'forgot'
@@ -67,7 +68,25 @@ export default function AuthPanel({
     setPassword('')
     setMessage('')
     setNotice(null)
+    // 로그인/가입/재설정 전환을 히스토리에 남겨 뒤로가기가 화면을 떠나지 않게 한다.
+    if (window.history.state?.authMode !== next) {
+      window.history.pushState({ authMode: next }, '')
+    }
   }
+
+  useEffect(() => {
+    window.history.replaceState({ authMode: 'login' }, '')
+    function onPopState(event: PopStateEvent) {
+      const next = event.state?.authMode
+      if (next === 'login' || next === 'signup' || next === 'forgot') {
+        setMode(next)
+        setPassword('')
+        setNotice(null)
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -227,7 +246,11 @@ export default function AuthPanel({
         </p>
       )}
       <form onSubmit={handleSubmit} className="mt-6 space-y-3">
+        <label htmlFor="auth-email" className="block text-sm font-semibold">
+          {t('email')}
+        </label>
         <input
+          id="auth-email"
           type="email"
           required
           value={email}
@@ -238,7 +261,12 @@ export default function AuthPanel({
           className="w-full rounded-lg border p-3"
         />
         {mode !== 'forgot' && (
+          <>
+          <label htmlFor="auth-password" className="block text-sm font-semibold">
+            {t('password')}
+          </label>
           <PasswordInput
+            id="auth-password"
             key={mode}
             required
             value={password}
@@ -248,6 +276,7 @@ export default function AuthPanel({
             aria-label={t('password')}
             className="w-full rounded-lg border p-3"
           />
+          </>
         )}
         {mode === 'signup' && (
           <div className="space-y-2 rounded-lg border p-3 text-sm">
@@ -476,15 +505,7 @@ function AuthNoticeModal({
 }) {
   const { t } = useI18n()
   const firstButtonRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    firstButtonRef.current?.focus()
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const trapRef = useFocusTrap<HTMLDivElement>(true, onClose)
 
   const title =
     notice === 'duplicate'
@@ -509,6 +530,8 @@ function AuthNoticeModal({
       onClick={onClose}
     >
       <div
+        ref={trapRef}
+        tabIndex={-1}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="auth-notice-title"
@@ -571,17 +594,24 @@ function LegalModal({
   onClose: () => void
 }) {
   const { t } = useI18n()
+  const trapRef = useFocusTrap<HTMLDivElement>(true, onClose)
   const sections = view === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS
   const title = view === 'terms' ? t('termsTitle') : t('privacyTitle')
   const version = view === 'terms' ? TERMS_VERSION : PRIVACY_VERSION
   return (
     <div
       className="fixed inset-0 z-10 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
+      onClick={onClose}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+      <div
+        ref={trapRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">{title}</h2>

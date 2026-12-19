@@ -1261,6 +1261,16 @@ const ja: Record<MessageKey, string> = {
   clnTaskProgress: "チェックリスト {done}/{total}",
   mpCleaningTitle: "清掃業務（サンプル）",
   mpCleaningHint: "運営者が割り当てた清掃業務と完了提出の状態を示すサンプルです。",
+  listTruncatedNotice: '最新の{count}件のみ表示しています。さらにある場合があります。',
+  propertyLimitReached: '宿の上限（{limit}件）に達したため、新しい宿を追加できません。既存の宿はそのまま利用できます。',
+  propertyLimitUsage: '宿 {count}件 / 上限 {limit}件',
+  clearSearch: '検索をクリア',
+  logoAria: 'Stay Concierge',
+  validateCancelReasonMin: 'キャンセル理由を2文字以上入力してください。',
+  validateCancelReasonMax: 'キャンセル理由は500文字以内で入力してください。',
+  reservationTooFar: '予約は今日から10年以内の日付のみ登録できます。',
+  validateCheckoutItemNotAllowed: 'この宿に登録されたチェックアウト項目のみ選択できます。',
+  backgroundLoadFailed: '一部の情報を更新できませんでした。表示内容は前回の取得結果の場合があります。',
 }
 
 export default ja

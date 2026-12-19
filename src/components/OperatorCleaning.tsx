@@ -48,6 +48,8 @@ import {
 } from '../lib/notifications'
 import { Badge, FieldRow, SectionCard } from './dashboardUi'
 import Toast from './Toast'
+import ListTruncatedNotice from './ListNotice'
+import { CLEANING_LIST_LIMIT } from '../lib/listLimit'
 
 const EVENT_LABEL_KEYS: Record<CleaningEvent['eventType'], MessageKey> = {
   created: 'clnEventCreated',
@@ -478,6 +480,7 @@ export default function OperatorCleaning({
             {t('clnDemoNotice')}
           </p>
         )}
+        <ListTruncatedNotice count={jobs.length} limit={CLEANING_LIST_LIMIT} />
         {loadError && (
           <div className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
             <p>{loadError}</p>

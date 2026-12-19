@@ -40,6 +40,9 @@ import type { Property } from '../lib/properties'
 import { stayUrl } from '../lib/publicGuide'
 import { CopyButton } from './GuestExtras'
 import { NoPropertyNotice } from './OperatorMenuState'
+import ListTruncatedNotice from './ListNotice'
+import { LIST_LIMIT } from '../lib/listLimit'
+import { isReservationTooFar, maxReservationDate } from '../lib/reservation'
 
 const errorMessage = friendlyErrorMessage
 
@@ -192,6 +195,9 @@ export default function OperatorExtras({
     <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-extrabold tracking-tight text-neutral-950 break-words">{t('opxTitle')}</h2>
       <p className="mt-1 text-sm text-neutral-600 break-words">{t('opxIntro')}</p>
+      <ListTruncatedNotice count={reservations.length} limit={LIST_LIMIT} />
+      <ListTruncatedNotice count={serviceRequests.length} limit={LIST_LIMIT} />
+      <ListTruncatedNotice count={scheduled.length} limit={LIST_LIMIT} />
       <select
         value={effectivePropertyId}
         onChange={(e) => setPropertyId(e.target.value)}
@@ -548,6 +554,9 @@ function ReservationsSection({
     e.preventDefault()
     if (!guestLabel.trim() || !checkinAt || !checkoutAt) return
     await run(async () => {
+      if (isReservationTooFar(checkinAt, checkoutAt)) {
+        throw new Error(t('reservationTooFar'))
+      }
       const created = await createReservation({
         propertyId: property.id,
         guestLabel: guestLabel.trim(),
@@ -584,6 +593,7 @@ function ReservationsSection({
             <span className="font-semibold">{t('opxCheckinAt')}</span>
             <input
               type="datetime-local"
+              max={maxReservationDate().toISOString().slice(0, 16)}
               value={checkinAt}
               onChange={(e) => setCheckinAt(e.target.value)}
               className={`${inputClass} mt-1`}
@@ -593,6 +603,7 @@ function ReservationsSection({
             <span className="font-semibold">{t('opxCheckoutAt')}</span>
             <input
               type="datetime-local"
+              max={maxReservationDate().toISOString().slice(0, 16)}
               value={checkoutAt}
               min={checkinAt || undefined}
               onChange={(e) => setCheckoutAt(e.target.value)}

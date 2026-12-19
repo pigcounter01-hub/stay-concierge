@@ -8,6 +8,7 @@ import {
   type LogKind,
 } from '../lib/logPurge'
 import { Badge, SectionCard } from './dashboardUi'
+import { useFocusTrap } from './useFocusTrap'
 
 const KIND_LABEL_KEY = {
   error: 'logKindError',
@@ -36,6 +37,12 @@ export default function LogPurgePanel({
   const { t } = useI18n()
   const [confirmDays, setConfirmDays] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const trapRef = useFocusTrap<HTMLDivElement>(
+    confirmDays !== null,
+    () => {
+      if (!deleting) setConfirmDays(null)
+    },
+  )
   const total = counts ? logKindTotal(counts, kind) : null
   const kindLabel = t(KIND_LABEL_KEY[kind])
 
@@ -107,6 +114,8 @@ export default function LogPurgePanel({
           onClick={() => !deleting && setConfirmDays(null)}
         >
           <div
+            ref={trapRef}
+            tabIndex={-1}
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >

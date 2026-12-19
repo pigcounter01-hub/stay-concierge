@@ -5,6 +5,7 @@ import { loadSeenState, saveSeenState } from '../lib/newAlerts'
 import { notifyBrowser } from './useNewAlerts'
 import {
   fetchGuestRequestStatus,
+  fetchPublicGuide,
   submitGuestRequest,
   uploadRequestPhoto,
   type GuestRequestStatus,
@@ -27,6 +28,9 @@ import type { Property } from '../lib/properties'
 import { formatDateTime } from '../lib/format'
 import { LanguageSwitcher, useI18n } from '../lib/i18n'
 import { compressImage } from '../lib/image'
+import { loadDemoGuide } from '../lib/demoGuide'
+import { withLoadTimeout } from '../lib/loadTimeout'
+import { LoadingSpinner } from './ListNotice'
 
 
 const REQUEST_TYPE_LABEL_KEYS: Record<RequestType, import('../lib/i18nCore').MessageKey> = {
@@ -66,6 +70,26 @@ export function RequestFormPage({ slug }: { slug: string }) {
   const [photoWarning, setPhotoWarning] = useState('')
   // 같은 폼 제출을 다시 눌러도 중복 요청이 생기지 않게 한 번만 만든다.
   const [idempotencyKey] = useState(() => crypto.randomUUID())
+  // 없는·미발행 숙소면 폼 자체를 열지 않는다(제출 시점에야 실패하지 않게).
+  const [propertyState, setPropertyState] = useState<
+    'checking' | 'ok' | 'missing' | 'error'
+  >('checking')
+  useEffect(() => {
+    let cancelled = false
+    const load = isSupabaseConfigured
+      ? fetchPublicGuide(slug)
+      : Promise.resolve(loadDemoGuide(slug))
+    withLoadTimeout(load)
+      .then((guide) => {
+        if (!cancelled) setPropertyState(guide ? 'ok' : 'missing')
+      })
+      .catch(() => {
+        if (!cancelled) setPropertyState('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [slug])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -124,6 +148,42 @@ export function RequestFormPage({ slug }: { slug: string }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (propertyState === 'checking') {
+    return (
+      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <LoadingSpinner label={t('loadingGuide')} />
+      </main>
+    )
+  }
+
+  if (propertyState !== 'ok') {
+    return (
+      <main className="mx-auto max-w-xl px-4 py-10 sm:px-5">
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <h1 className="mt-4 text-xl font-bold break-words">
+          {propertyState === 'missing' ? t('guideUnavailable') : t('guideLoadFailed')}
+        </h1>
+        <p className="mt-2 text-sm text-neutral-600 break-words">
+          {propertyState === 'missing' ? t('contactOperator') : t('networkRetry')}
+        </p>
+        {propertyState === 'error' && (
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 min-h-11 rounded-lg bg-neutral-900 px-4 py-2 font-semibold text-white"
+          >
+            {t('retry')}
+          </button>
+        )}
+        <EmergencyNotice />
+      </main>
+    )
   }
 
   if (doneUrl) {
@@ -216,6 +276,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [seenAt, setSeenAt] = useState('')
+  const [pollFailed, setPollFailed] = useState(false)
   const notifiedCountRef = useRef(0)
 
   const loadStatus = useCallback(async (): Promise<GuestRequestStatus | null> => {
@@ -240,7 +301,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
 
   useEffect(() => {
     let cancelled = false
-    loadStatus()
+    withLoadTimeout(loadStatus())
       .then((result) => {
         if (cancelled) return
         if (!result) setError(t('requestNotFound'))
@@ -264,8 +325,9 @@ export function MyRequestPage({ slug }: { slug: string }) {
       loadStatus()
         .then((result) => {
           if (result) setStatus(result)
+          setPollFailed(false)
         })
-        .catch(() => {})
+        .catch(() => setPollFailed(true))
     }, 30000)
     return () => window.clearInterval(timer)
   }, [loadStatus])
@@ -299,7 +361,7 @@ export function MyRequestPage({ slug }: { slug: string }) {
   if (loading) {
     return (
       <main className="mx-auto max-w-xl px-5 py-10">
-        <p className="text-sm text-neutral-600">{t('loadingRequestStatus')}</p>
+        <LoadingSpinner label={t('loadingRequestStatus')} />
       </main>
     )
   }
@@ -347,6 +409,11 @@ export function MyRequestPage({ slug }: { slug: string }) {
           t('photoCountPart', { count: status.attachmentCount })}
       </p>
 
+      {pollFailed && (
+        <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 break-words">
+          {t('backgroundLoadFailed')}
+        </p>
+      )}
       <section className="mt-6">
         <h2 className="text-lg font-extrabold tracking-tight text-neutral-950">{t('requestHistory')}</h2>
         <ul className="mt-3 space-y-2">
