@@ -341,18 +341,22 @@ function OfflineBanner() {
 }
 
 function OnboardingChecklist({
+  userId,
   propertyCount,
   publicGuideCount,
   published,
 }: {
+  userId: string
   propertyCount: number
   publicGuideCount: number
   published: boolean
 }) {
   const { t, locale } = useI18n()
+  // 닫음 상태는 계정별로 둔다. 같은 브라우저의 다른 계정 온보딩을 숨기지 않는다.
+  const dismissedKey = `stay-concierge-onboarding-dismissed:${userId}`
   const [dismissed, setDismissed] = useState(() => {
     try {
-      return localStorage.getItem('stay-concierge-onboarding-dismissed') === '1'
+      return localStorage.getItem(dismissedKey) === '1'
     } catch {
       return false
     }
@@ -368,7 +372,7 @@ function OnboardingChecklist({
           type="button"
           onClick={() => {
             try {
-              localStorage.setItem('stay-concierge-onboarding-dismissed', '1')
+              localStorage.setItem(dismissedKey, '1')
             } catch {
               // 저장소가 막혀 있어도 닫기는 동작한다.
             }
@@ -911,6 +915,7 @@ function OperatorApp() {
     setPropertyFormNotice('')
     setCoverPhotoStatus(hasNewCoverPhoto ? t('savingProperty') : coverPhotoStatus)
     let saved: Property
+    let insertedProperty: Property | null = null
     let templateCount: number | null = null
     try {
       if (editing) {
@@ -942,6 +947,7 @@ function OperatorApp() {
           checkoutItems: parseCheckoutItemsText(checkoutItemsText),
         }
         saved = demo ? property : await insertProperty(property)
+        insertedProperty = saved
         if (useTemplate) {
           const drafts = createTemplateContents(type, saved.id, () => crypto.randomUUID())
           const inserted = demo ? drafts : await insertContents(drafts)
@@ -952,7 +958,20 @@ function OperatorApp() {
     } catch (err) {
       // 입력값과 선택한 사진은 그대로 두고 오류만 알린다.
       setCoverPhotoStatus('')
-      setPropertyFormNotice(t('saveFailed', { error: errorMessage(err) }))
+      if (insertedProperty) {
+        // 숙소는 이미 생겼다. 재시도가 중복 숙소를 만들지 않게 수정 모드로 전환한다.
+        const partial = insertedProperty
+        setProperties((prev) =>
+          prev.some((p) => p.id === partial.id) ? prev : [...prev, partial],
+        )
+        setSelectedId(partial.id)
+        setEditing(partial)
+        setPropertyFormNotice(
+          t('propertySavedPartialRetry', { error: errorMessage(err) }),
+        )
+      } else {
+        setPropertyFormNotice(t('saveFailed', { error: errorMessage(err) }))
+      }
       setBusy(false)
       return
     }
@@ -1031,17 +1050,24 @@ function OperatorApp() {
         }
       }
       const wasEditing = Boolean(editing)
-      resetPropertyForm()
-      setPropertyFormNotice(
-        (cleanupOk
-          ? templateCount !== null
-            ? t('propertyRegisteredWithTemplates', { count: templateCount })
-            : wasEditing
-              ? t('propertyEdited')
-              : t('propertyRegistered')
-          : t('propertySavedCoverCleanupFailed')) +
-          accessSuffix,
-      )
+      if (accessSuffix) {
+        // 출입 정보만 실패하면 입력값을 남겨 다시 저장으로 재시도하게 한다.
+        setEditing(saved)
+        setPropertyFormNotice(
+          t('propertySavedPartialRetry', { error: accessSuffix }),
+        )
+      } else {
+        resetPropertyForm()
+        setPropertyFormNotice(
+          cleanupOk
+            ? templateCount !== null
+              ? t('propertyRegisteredWithTemplates', { count: templateCount })
+              : wasEditing
+                ? t('propertyEdited')
+                : t('propertyRegistered')
+            : t('propertySavedCoverCleanupFailed'),
+        )
+      }
     } catch (err) {
       // 숙소 본문은 이미 저장됐고 선택한 사진은 그대로 둬서 다시 저장하면 재시도된다.
       setEditing(saved)
@@ -1273,6 +1299,7 @@ function OperatorApp() {
         demo={demo}
         recovery={recovery}
         initialMessage={authMessage || message}
+        initialShowResend={Boolean(authMessage)}
         onDemoLogin={() => setUserId('demo-operator')}
         onRecoveryDone={() => {
           setRecovery(false)
@@ -1334,6 +1361,19 @@ function OperatorApp() {
             setSummaryError('')
             setProperties(demo ? properties : [])
             setSelectedId(null)
+            // 뒤로가기로 돌아와도 이전 계정 데이터가 화면에 남지 않게 비운다.
+            if (!demo) {
+              setContents([])
+              setSummaryRequests([])
+              setSummaryCheckouts([])
+              setSummaryFeedback([])
+              setSummaryServiceRequests([])
+              setSummaryCleaning([])
+              setSummaryHelpPosts([])
+              setSummaryMarketPosts([])
+              resetPropertyForm()
+            }
+            window.history.replaceState({ authMode: 'login' }, '')
           }}
           className="shrink-0 rounded-lg border px-3 py-2 text-sm"
         >
@@ -1406,9 +1446,14 @@ function OperatorApp() {
       {opMenu === 'summary' && (
         <div className="space-y-6">
           <OnboardingChecklist
+            userId={userId}
             propertyCount={mine.length}
-            publicGuideCount={publicCount}
-            published={Boolean(selected?.published)}
+            publicGuideCount={
+              contents.filter(
+                (c) => mine.some((p) => p.id === c.propertyId) && isPublicContent(c),
+              ).length || publicCount
+            }
+            published={mine.some((p) => p.published)}
           />
           {contents.filter((c) => isStaleReview(c)).length > 0 && (
             <button
@@ -2278,7 +2323,8 @@ function ContentEditor({
           oldStoragePath && oldStoragePath !== uploaded.imageStoragePath
             ? await cleanupGuidePhoto(oldStoragePath)
             : true
-        resetForm()
+        // 번역만 실패하면 입력값을 남겨 다시 저장으로 재시도하게 한다.
+        if (!translationNotice) resetForm()
         setFormNotice(
           (cleanupOk ? t('guidePhotoSaved') : t('guidePhotoSavedCleanupFailed')) +
             (translationNotice ? ` ${translationNotice}` : ''),
@@ -2290,7 +2336,7 @@ function ContentEditor({
         oldStoragePath && baseSaved.imageStoragePath !== oldStoragePath
           ? await cleanupGuidePhoto(oldStoragePath)
           : true
-      resetForm()
+      if (!translationNotice) resetForm()
       setFormNotice(
         (cleanupOk ? t('guideSaved') : t('guideSavedCleanupFailed')) +
           (translationNotice ? ` ${translationNotice}` : ''),

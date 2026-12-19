@@ -28,6 +28,27 @@ export function validateConsent(
   return null
 }
 
+const COMMON_PASSWORDS = new Set([
+  'password','password1','12345678','123456789','1234567890','qwerty123',
+  '11111111','00000000','abcd1234','iloveyou','letmein1','admin123',
+  'stay1234','concierge','비밀번호','비밀번호123',
+])
+
+/** 흔한 비밀번호·반복·연속 문자·한 종류 문자만 쓴 비밀번호를 약한 것으로 본다. */
+export function isWeakPassword(password: string): boolean {
+  const lower = password.toLowerCase()
+  if (COMMON_PASSWORDS.has(lower)) return true
+  if (/^(.)\1+$/.test(password)) return true
+  const classes = [/[a-zA-Z\u3131-\uD79D]/, /[0-9]/, /[^a-zA-Z0-9\u3131-\uD79D\s]/]
+    .filter((re) => re.test(password)).length
+  if (classes < 2) return true
+  // abcdefgh, 12345678 같은 연속 나열(거꾸로 포함)
+  const codes = [...lower].map((c) => c.codePointAt(0) ?? 0)
+  const ascending = codes.every((c, i) => i === 0 || c === codes[i - 1] + 1)
+  const descending = codes.every((c, i) => i === 0 || c === codes[i - 1] - 1)
+  return ascending || descending
+}
+
 export function validateSignupPassword(
   password: string,
   locale: Locale = 'ko',
@@ -35,6 +56,37 @@ export function validateSignupPassword(
   if (password.length < MIN_PASSWORD_LENGTH) {
     return getMessages(locale).passwordMinLength.replace('{min}', String(MIN_PASSWORD_LENGTH))
   }
+  if (isWeakPassword(password)) return getMessages(locale).passwordTooWeak
+  return null
+}
+
+/**
+ * 로그인 실패 반복 시 이 기기에서 잠시 지연시키는 규칙(UX·무차별 대입 완화).
+ * 실제 차단은 Supabase Auth 서버 rate limit이 담당한다.
+ */
+export interface LoginFailureState { count: number; lastAt: number }
+export const LOGIN_FAILURE_LIMIT = 5
+export function loginWaitMs(state: LoginFailureState | null, nowMs: number): number {
+  if (!state || state.count < LOGIN_FAILURE_LIMIT) return 0
+  const wait = Math.min(30_000 * 2 ** (state.count - LOGIN_FAILURE_LIMIT), 300_000)
+  return Math.max(0, state.lastAt + wait - nowMs)
+}
+export function nextLoginFailure(
+  state: LoginFailureState | null,
+  nowMs: number,
+): LoginFailureState {
+  // 한 시간 지난 실패 기록은 새로 센다.
+  if (!state || nowMs - state.lastAt > 60 * 60 * 1000) return { count: 1, lastAt: nowMs }
+  return { count: state.count + 1, lastAt: nowMs }
+}
+export function parseLoginFailureState(raw: string | null): LoginFailureState | null {
+  if (!raw) return null
+  try {
+    const p = JSON.parse(raw) as Partial<LoginFailureState>
+    if (typeof p.count === 'number' && typeof p.lastAt === 'number') {
+      return { count: p.count, lastAt: p.lastAt }
+    }
+  } catch { /* 깨진 값은 무시 */ }
   return null
 }
 

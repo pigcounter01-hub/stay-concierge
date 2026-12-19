@@ -410,7 +410,7 @@ export const ko = {
   supabaseNotConnectedDemo: 'Supabase가 아직 연결되지 않았어요. 아래 데모 로그인을 사용해 주세요.',
   resetCooldown: '재설정 메일은 1분에 한 번만 보낼 수 있어요. {seconds}초 뒤 다시 시도해 주세요.',
   resetEmailFailed: '재설정 메일을 보내지 못했어요: {error}',
-  resetEmailSent: '가입된 이메일이면 비밀번호 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정해 주세요.',
+  resetEmailSent: '가입된 이메일이면 비밀번호 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정해 주세요. 재설정 메일을 다시 요청하면 이전 링크는 사용할 수 없으니 가장 최근 메일의 링크만 눌러 주세요.',
   signupFailed: '가입하지 못했어요: {error}',
   signupDone: '가입이 완료됐어요.',
   signupVerifyEmail: '가입했어요. 입력한 이메일로 인증 메일을 보냈으니, 메일의 링크를 눌러 인증을 마친 뒤 로그인해 주세요. 메일이 안 보이면 스팸함을 확인하거나 아래에서 다시 보내세요.',
@@ -1550,6 +1550,16 @@ export const ko = {
   edgeNoshowButton: "노쇼 신고",
   edgeNoshowDone: "노쇼를 신고했어요. 반복되면 상대의 글쓰기·지원이 제한돼요.",
   edgeNoshowConfirm: "상대가 약속을 지키지 않았나요? 노쇼로 신고할까요?",
+  passwordTooWeak: "너무 쉬운 비밀번호예요. 영문·숫자·기호 중 두 가지 이상을 섞어 흔하지 않게 정해 주세요.",
+  loginLockedWait: "로그인 실패가 반복돼 잠시 기다려야 해요. {seconds}초 뒤 다시 시도하거나 비밀번호 찾기를 이용해 주세요.",
+  browserNotifyDenied: "브라우저 알림이 꺼져 있어요. 이 화면 알림은 그대로 쓸 수 있고, 켜려면 브라우저 주소창의 사이트 설정에서 알림을 허용해 주세요.",
+  browserNotifyUnsupported: "이 브라우저는 브라우저 알림을 지원하지 않아요. 이 화면 알림은 그대로 쓸 수 있어요.",
+  sessionPolicyTitle: "로그인 세션",
+  sessionPolicyBody: "같은 계정으로 여러 기기에서 동시에 로그인할 수 있어요. 이 기기에서 로그아웃해도 다른 기기는 그대로 유지됩니다. 기기를 잃어버렸거나 모르는 로그인이 걱정되면 아래 버튼으로 다른 기기의 로그인을 모두 끊어 주세요.",
+  sessionSignOutOthers: "다른 기기 모두 로그아웃",
+  sessionSignOutOthersDone: "다른 기기의 로그인을 모두 끊었어요. 이 기기는 그대로 로그인돼 있어요.",
+  sessionSignOutOthersFailed: "다른 기기 로그아웃에 실패했어요: {message}",
+  propertySavedPartialRetry: "숙소는 저장됐지만 일부 항목이 저장되지 않았어요: {error} 입력값이 그대로 남아 있으니 다시 저장해 주세요. 숙소가 중복으로 생기지 않아요.",
 } as const
 
 export type MessageKey = keyof typeof ko

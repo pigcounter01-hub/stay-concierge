@@ -40,9 +40,20 @@ export function loadSeenState(scope: string): SeenState {
   }
 }
 
+/** 두 확인 상태를 섹션별로 더 늦은 시각만 남겨 합친다(읽음이 되돌아가지 않게). */
+export function mergeSeenStates(a: SeenState, b: SeenState): SeenState {
+  const out: SeenState = { ...a }
+  for (const [key, value] of Object.entries(b)) {
+    if (!out[key] || Date.parse(value) > Date.parse(out[key])) out[key] = value
+  }
+  return out
+}
+
 export function saveSeenState(scope: string, seen: SeenState): void {
   try {
-    localStorage.setItem(seenStorageKey(scope), JSON.stringify(seen))
+    // 다른 탭이 먼저 확인한 기록을 오래된 상태로 덮지 않는다.
+    const merged = mergeSeenStates(loadSeenState(scope), seen)
+    localStorage.setItem(seenStorageKey(scope), JSON.stringify(merged))
   } catch {
     // 저장 못 해도 화면 강조 자체는 동작한다.
   }
@@ -95,8 +106,12 @@ export function markSectionSeen(
   nowIso: string,
 ): SeenState {
   const latest = latestAt(items)
-  const next =
+  let next =
     latest && Date.parse(latest) > Date.parse(nowIso) ? latest : nowIso
+  // 이미 확인한 기준점보다 뒤로 물러나지 않는다(항목 삭제·시계 차이에도 읽음 유지).
+  if (seen[section] && Date.parse(seen[section]) > Date.parse(next)) {
+    next = seen[section]
+  }
   if (seen[section] === next) return seen
   return { ...seen, [section]: next }
 }
